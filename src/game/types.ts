@@ -8,6 +8,7 @@ export interface Target {
   maxHp: number;
   alive: boolean;
   targetable: boolean;
+  shielded?: boolean;
   name: string;
   hit(dmg: number, at: THREE.Vector3): void;
 }

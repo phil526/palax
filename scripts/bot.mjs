@@ -20,7 +20,7 @@ await p.evaluate((skill) => {
   const railControls = () => {
     const f = w.flight, pos = f.pos;
     let tgt = null, best = 1e9;
-    for (const t of w.targets) { const dz = t.pos.z - pos.z, d = t.pos.distanceTo(pos); if (dz > 50 && d < 640 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
+    for (const t of w.targets) { if (t.shielded) continue; const dz = t.pos.z - pos.z, d = t.pos.distanceTo(pos); if (dz > 50 && d < 640 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
     let pick = null;
     for (const q of w.pickups) { const dz = q.pos.z - pos.z; if (q.active && dz > 0 && dz < 420 && (!pick || dz < pick.pos.z - pos.z)) pick = q; }
     const rp = f.rail(f.railZ);

@@ -390,7 +390,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.4', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.5', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
       } else h.dither();

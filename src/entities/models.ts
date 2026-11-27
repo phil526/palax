@@ -154,6 +154,63 @@ export function hunterDrone(): VoxModel {
 }
 export const DRONE_SCALE = 1.0;
 
+// ---- Shield drone ---------------------------------------------------------------
+// No sheet in the art pack: a Hunter Drone chassis carrying a teal projector dish and three
+// emitter prongs, so it reads as a relative of the drone but clearly not a gunner.
+export function shieldDrone(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, -0.5, 4.2, 3.6, 5.4, C.gunmetal);
+  m.box(0, 2.2, -0.8, 3, 0.8, 4, C.graphite);
+  m.box(0, 0, -3.8, 3, 2.6, 1.6, C.graphite);
+  // projector dish facing forward
+  m.box(0, 0, 2.5, 5.4, 5.4, 0.7, C.shadow);
+  m.box(0, 0, 2.95, 4.2, 4.2, 0.5, C.teal, true);
+  m.box(0, 0, 3.3, 1.8, 1.8, 0.4, C.pale, true);
+  // emitter prongs: one up, two down and out
+  m.box(0, 4.6, -0.4, 0.9, 4.4, 0.9, C.steel);
+  m.box(0, 7.1, -0.4, 1.5, 1, 1.5, C.teal, true);
+  m.sym(3.4, -2.6, -0.4, 4, 0.9, 0.9, C.steel);
+  m.sym(5.6, -3.2, -0.4, 1.4, 1.4, 1.4, C.teal, true);
+  // side fins and rear glow
+  m.sym(3, 1, -1.6, 2, 0.7, 3.6, C.rust);
+  m.sym(4.3, 1.6, -2.6, 1.2, 0.7, 3, C.desert2);
+  m.box(0, 0.2, -4.8, 1.8, 1.4, 0.4, C.teal, true);
+  return m;
+}
+export const SHIELDER_SCALE = 1.15;
+
+// ---- Sand skiff -------------------------------------------------------------------
+// No sheet in the art pack: a low Dust Jackal ground skimmer. Sand and rust hull on two long
+// skis, a tall marked sail fin, an exposed engine and a gunner's mount that points up.
+export function sandSkiff(): VoxModel {
+  const m = new VoxModel();
+  // hull and prow
+  m.box(0, 1.4, 0, 4.6, 2, 9, C.sand);
+  m.box(0, 1.2, 5.4, 3.2, 1.6, 2.4, C.desert2);
+  m.box(0, 1, 7.2, 1.8, 1.2, 1.6, C.rust);
+  m.box(0, 2.6, -0.6, 3.4, 0.6, 5, C.rust2);
+  m.box(1.6, 1.6, 1.5, 1.6, 1.7, 3, C.darkred);
+  // skis on outriggers
+  m.sym(4.6, 0.2, 0.6, 1.2, 0.6, 11, C.graphite);
+  m.sym(4.6, 0.5, 6.4, 1.2, 0.6, 1.4, C.steel);
+  m.sym(2.9, 0.9, 2.6, 2.4, 0.6, 1, C.gunmetal);
+  m.sym(2.9, 0.9, -2.6, 2.4, 0.6, 1, C.gunmetal);
+  // sail fin with the Jackal red
+  m.box(0, 5.2, -2.4, 0.6, 4.8, 3.4, C.rust);
+  m.box(0, 6.2, -2.6, 0.8, 2.2, 2.4, C.red);
+  m.box(0, 8, -3, 0.5, 1, 1.6, C.darkred);
+  // gunner's mount, barrels raised
+  m.box(0, 3.6, 2, 2.2, 1.4, 2.2, C.gunmetal);
+  m.sym(0.6, 4.9, 2.9, 0.6, 0.6, 3, C.shadow);
+  m.sym(0.6, 5.5, 4.2, 0.5, 0.5, 0.6, C.orange, true);
+  // exposed engine and teal lamp
+  m.box(0, 2, -5.2, 3, 2.4, 2.2, C.graphite);
+  m.box(0, 2, -6.5, 2, 1.6, 0.5, C.magma, true);
+  m.box(-1.6, 3.2, 3.6, 0.6, 0.6, 0.6, C.teal, true);
+  return m;
+}
+export const SKIFF_SCALE = 1.9;
+
 // ---- Sandsting interceptor --------------------------------------------------------
 // After the Sandsting canyon art: the original Dust Jackal fighter. Patchwork sand and
 // rust plates, a long nose, swept wings, one tall marked fin, one exposed engine, teal glow.
@@ -370,6 +427,8 @@ export function modelByName(name: string): THREE.Object3D | null {
     case 'razorwing': return one(razorwing(), RAZOR_SCALE);
     case 'drone': return one(hunterDrone(), DRONE_SCALE);
     case 'sandsting': return one(sandsting(), SANDSTING_SCALE);
+    case 'shielder': return one(shieldDrone(), SHIELDER_SCALE);
+    case 'skiff': return one(sandSkiff(), SKIFF_SCALE);
     case 'gunship': return one(gunship(), GUNSHIP_SCALE);
     case 'turret': { const g = new THREE.Group(); g.add(one(turretBase(), TURRET_SCALE)); const h = one(turretHead(), TURRET_SCALE); h.position.y = 4 * TURRET_SCALE; g.add(h); return g; }
     case 'nero': return one(nero(), 1);

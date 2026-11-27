@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5, 27 November 2026
+
+Two new enemies.
+
+- Shield Drones. A small teal drone hangs above another enemy and throws a shield over it, drawn as a turning cage with a beam back to the drone. Shots, missiles and plasma bombs do nothing to the shielded enemy until the drone is destroyed; the target brackets turn teal and the readout says SHIELDED. One guards a Hunter Drone at the bridge and one guards the gunship at the settlement.
+- Sand Skiffs. Low Jackal ground vehicles that race along the canyon floor ahead of you, trailing dust and firing upward. Two in the narrows and two in the storm. Like everything else on the rails they stay ahead and in view and never come back at you.
+- Nero calls out each new enemy the first time it appears.
+- 56 automated checks.
+
 ## 0.4, 27 November 2026
 
 The boss.

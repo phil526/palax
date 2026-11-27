@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.4, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.5, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,14 +31,14 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 54 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 56 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
 
 The scripts use Playwright with Chromium. Set `CHROMIUM_PATH` if Chromium is not at `/opt/pw-browsers/chromium`.
 
-A model sheet for checking ships against the concept art: open the game with `?test` and run `__palax.sheet(['sunlance','razorwing','sandsting','drone','gunship'], 30)` in the console.
+A model sheet for checking ships against the concept art: open the game with `?test` and run `__palax.sheet(['sunlance','razorwing','sandsting','drone','gunship','shielder','skiff'], 30)` in the console.
 
 Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the current area, `1` to `6` jump to an area. Adding `?autostart` to the address skips the menu.
 
@@ -68,8 +68,10 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 - Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself. Three Hunter Drones guard the rig; they use guns only and only shoot from in front of you.
 - Power-ups on the route, marked M and B: M adds a homing missile to each salvo (up to three), B adds a plasma bomb (carry up to three, start with one). The gunship drops a bomb. Two more wait in the arena.
 - Cannon, lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart.
-- Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white.
-- Encounters: 2 Sandstings at the rim, 3 Razorwings in the narrows, 2 drones and a turret at the bridge, the gunship with 2 Sandsting escorts and a turret at the settlement, 4 drones in the storm, then the boss. This follows the "recommended enemy placements" table in the brief.
+- Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Shield Drones, Sand Skiffs, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white.
+- Shield Drones (24 HP) throw a teal shield over one other enemy. Nothing hurts that enemy, and it cannot be locked for missiles or caught by a plasma bomb, until the drone is destroyed. The drone itself does not shoot.
+- Sand Skiffs (34 HP) race along the canyon floor ahead of the ship, kicking up dust and firing upward. Get low to hit them. They exist only on the rails.
+- Encounters: 2 Sandstings at the rim, 3 Razorwings and 2 Sand Skiffs in the narrows, 2 drones (one shielded) and a turret at the bridge, the shielded gunship with 2 Sandsting escorts and a turret at the settlement, 4 drones and 2 Sand Skiffs in the storm, then the boss. This follows the "recommended enemy placements" table in the brief.
 - Radio box with pixel portraits of Nero and Rixa at five moments in the mission.
 - 456x248 picture scaled with hard pixels, 30-colour Koran palette, dithered fog and dust, cyan player bolts, red and orange enemy bolts, voxel explosions, pixel HUD.
 - Start menu, mission select, controls, settings, pause, game over and mission complete with results.
@@ -99,7 +101,7 @@ src/palette.ts         the Koran colour table
 src/render/            low-resolution renderer, shaders, voxel model builder, particles and bolts
 src/level/terrain.ts   canyon route and heightmap voxel terrain
 src/level/koran.ts     landmarks, props, zones, collision boxes
-src/entities/models.ts Sunlance, Razorwing, Sandsting, Hunter Drone, Gunship, turret models
+src/entities/models.ts Sunlance, Razorwing, Sandsting, Hunter Drone, Shield Drone, Sand Skiff, Gunship, turret models
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/ui/                bitmap font, HUD, menus, radio portraits
 src/audio.ts           synthesised sound

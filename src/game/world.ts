@@ -25,6 +25,7 @@ const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (
 export interface Stats { kills: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), nrm = new THREE.Vector3();
+const UPV = new THREE.Vector3(0, 1, 0);
 const PROBES = [new THREE.Vector3(0, -0.4, 9), new THREE.Vector3(0, 0, -6), new THREE.Vector3(6, -0.3, -4), new THREE.Vector3(-6, -0.3, -4), new THREE.Vector3(0, -1.4, 0)];
 const FOG_CLEAR = new THREE.Color(C.sandHi), FOG_STORM = new THREE.Color(C.desert2);
 
@@ -154,17 +155,32 @@ export class World {
   private spawnStatic(): void {
     const L = this.level;
     const add = (e: Enemy) => { this.enemies.push(e); this.encounters[e.enc].enemies.push(e); this.scene.add(e.group); return e; };
-    const drone = (enc: number, x: number, y: number, z: number, slot: number, slots: number, z0: number, z1: number) => {
-      const e = add(new Enemy('drone', enc, this)); e.place(x, y, z); e.goal.set(x, y, z); e.slot = slot; e.slots = slots; e.zone = { z0, z1 };
+    const drone = (enc: number, x: number, y: number, z: number, slot: number, slots: number, z0: number, z1: number, kind: 'drone' | 'shielder' = 'drone') => {
+      const e = add(new Enemy(kind, enc, this)); e.place(x, y, z); e.goal.set(x, y, z); e.slot = slot; e.slots = slots; e.zone = { z0, z1 };
       e.group.position.copy(e.pos);
+      return e;
     };
+    // a shield drone covers one other enemy until it is shot down
+    const shield = (ward: Enemy, dy: number, dz: number) => {
+      const e = drone(ward.enc, ward.pos.x, ward.pos.y + dy, ward.pos.z + dz, 0.37, 1, ward.zone?.z0 ?? 0, ward.zone?.z1 ?? 0, 'shielder');
+      e.ward = ward; ward.shieldedBy = e;
+    };
+    // sand skiffs wait on the canyon floor and race off ahead of the player
+    const skiffs = (enc: number, zs: number[]) => zs.forEach((z, i) => {
+      const r = routeAt(z), x = r.cx + (i % 2 ? 34 : -34);
+      const e = add(new Enemy('skiff', enc, this)); e.place(x, this.ground(x, z) + 3.5, z); e.slot = i; e.slots = zs.length; e.fwd.set(0, 0, 1);
+      e.group.position.copy(e.pos);
+    });
+    skiffs(1, [1480, 1580]);
+    skiffs(4, [5020, 5120]);
     add(new Enemy('turret', 2, this)).place(L.turretBridge.x, L.turretBridge.y, L.turretBridge.z);
-    drone(2, 24, 128, 2790, 0, 2, 2480, 3260); drone(2, -6, 96, 2830, 1, 2, 2480, 3260);
+    shield(drone(2, 24, 128, 2790, 0, 2, 2480, 3260), 30, 40); drone(2, -6, 96, 2830, 1, 2, 2480, 3260);
     add(new Enemy('turret', 3, this)).place(L.turretOutpost.x, L.turretOutpost.y, L.turretOutpost.z);
     // the settlement is held by a heavy gunship; two Sandstings join it when the fight starts
     const go = routeAt(3900);
     const gs = add(new Enemy('gunship', 3, this)); gs.place(go.cx, go.floor + 96, 3900); gs.goal.copy(gs.pos); gs.zone = { z0: 3560, z1: 4330 };
     gs.fwd.set(0, 0, -1); gs.missileT = 6; gs.group.position.copy(gs.pos); gs.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    shield(gs, 44, 30);
     const s1 = routeAt(4840), s2 = routeAt(5260);
     drone(4, s1.cx + 60, 90, 4840, 0, 2, 4580, 5060); drone(4, s1.cx - 60, 70, 4880, 1, 2, 4580, 5060);
     drone(4, s2.cx - 55, 100, 5260, 0.5, 2, 5060, 5660); drone(4, s2.cx + 55, 75, 5300, 1.5, 2, 5060, 5660);
@@ -285,6 +301,7 @@ export class World {
     this.updateLock(dt, c);
     this.updateBolts(dt);
     this.updateBomb(dt);
+    this.specials();
     this.updateMissiles(dt);
     this.updatePickups(dt);
     this.flashT = Math.max(0, this.flashT - dt * 2.4);
@@ -297,6 +314,41 @@ export class World {
     this.audio.engine(this.flight.speed * (this.rails ? 1.7 : 1), this.flight.boosting, this.playerAlive);
     if (this.playerAlive && this.hp < 30 && !this.complete) this.audio.alarm(dt);
     else if (this.playerAlive && this.flight.stalled) this.audio.stallWarn(dt);
+  }
+
+  // ---- shield drones and skiffs -------------------------------------------------------------
+  // Draws each shield drone's cage and beam, and has Nero call out the new enemies the first time.
+  private specials(): void {
+    const P = this.flight.pos, R = this.boltR;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (e.kind === 'skiff' && e.pos.z - P.z < 430 && e.pos.z > P.z) this.radio('skiff', 'nero', ['SAND SKIFFS ON THE', 'CANYON FLOOR. GET', 'LOW AND HIT THEM.']);
+      if (e.kind !== 'shielder' || !e.ward || !e.ward.alive) continue;
+      const wd = e.ward, c = wd.pos;
+      if (c.z - P.z < 520 && c.z > P.z) this.radio('shield', 'nero', ['SHIELD DRONE. NOTHING', 'GETS THROUGH UNTIL', 'IT IS DOWN.']);
+      const hit = wd.shieldFlash > 0.3, col = hit ? C.pale : C.teal, wid = hit ? 1.2 : 0.7;
+      const s = wd.radius * 1.3 + 3, a = this.time * 1.4;
+      for (let k = 0; k < 4; k++) {
+        const a0 = a + (k * Math.PI) / 2, a1 = a0 + Math.PI / 2;
+        const x0 = Math.cos(a0) * s * 1.2, z0 = Math.sin(a0) * s * 1.2, x1 = Math.cos(a1) * s * 1.2, z1 = Math.sin(a1) * s * 1.2;
+        R.add(c.x + x0, c.y, c.z + z0, UPV, s * 2, wid, col);
+        v1.set(x1 - x0, 0, z1 - z0); const len = v1.length(); v1.divideScalar(len);
+        for (const sy of [-1, 1]) R.add(c.x + (x0 + x1) / 2, c.y + sy * s, c.z + (z0 + z1) / 2, v1, len, wid, col);
+      }
+      // projector beam from the drone
+      v1.copy(c).sub(e.pos); const d = v1.length();
+      if (d > 1 && Math.sin(this.time * 38) > -0.6) { v1.divideScalar(d); R.add((c.x + e.pos.x) / 2, (c.y + e.pos.y) / 2, (c.z + e.pos.z) / 2, v1, d, 0.6, C.teal); }
+    }
+  }
+  onShieldHit(e: Enemy, at: THREE.Vector3): void {
+    this.particles.sparks(at.x, at.y, at.z, C.teal, 5, 40);
+    this.audio.shield();
+    if (this.noticeT < 0.3 && this.playerAlive) this.say('SHIELDED. DESTROY THE SHIELD DRONE', C.teal, 1.4);
+    void e;
+  }
+  onShieldDown(e: Enemy): void {
+    this.particles.sparks(e.pos.x, e.pos.y, e.pos.z, C.teal, 22, 90);
+    if (this.playerAlive) this.say('SHIELD DOWN', C.teal, 1.8);
   }
 
   // ---- player damage and collisions -----------------------------------------------
@@ -550,7 +602,7 @@ export class World {
     const fl = this.flight, out: Target[] = [this.lockTarget!];
     const near: [number, Target][] = [];
     for (const t of this.targets) {
-      if (t === this.lockTarget || !t.targetable || !t.alive) continue;
+      if (t === this.lockTarget || !t.targetable || !t.alive || t.shielded) continue;
       v3.copy(t.pos).sub(fl.pos); const d = v3.length();
       const a = v3.dot(fl.fwd) / Math.max(d, 0.01);
       if (d < WEAPON.lockRange * 1.2 && a > Math.cos(45 * D2R)) near.push([-a, t]);
@@ -600,7 +652,7 @@ export class World {
     const angDist = (t: Target): [number, number] => { v3.copy(t.pos).sub(fl.pos); const d = v3.length(); return [Math.acos(clamp(v3.dot(fl.fwd) / Math.max(d, 0.01), -1, 1)) / D2R, d]; };
     if (this.locked && this.lockTarget) {
       const t = this.lockTarget;
-      if (!t.alive || !t.targetable) { this.locked = false; this.lockTarget = null; this.lockProgress = 0; return; }
+      if (!t.alive || !t.targetable || t.shielded) { this.locked = false; this.lockTarget = null; this.lockProgress = 0; return; }
       const [a, d] = angDist(t);
       const cone = c.lock ? 55 : WEAPON.lockCone;
       if (a < cone && d < WEAPON.lockRange * 1.35) this.lockLost = 0; else this.lockLost += dt;
@@ -609,7 +661,7 @@ export class World {
     }
     let best: Target | null = null, bestA = WEAPON.lockCone;
     for (const t of this.targets) {
-      if (!t.targetable) continue;
+      if (!t.targetable || t.shielded) continue;
       const [a, d] = angDist(t);
       if (d < WEAPON.lockRange && a < bestA) { bestA = a; best = t; }
     }

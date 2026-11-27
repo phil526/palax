@@ -86,6 +86,8 @@ export const ENEMY: Record<string, EnemyStats> = {
   sandsting: { hp: 40, speed: 145, damage: 6, fire: 0.7, radius: 7.5, name: 'SANDSTING', score: 90 },
   gunship: { hp: 220, speed: 65, damage: 12, fire: 0.6, radius: 15, name: 'JACKAL GUNSHIP', score: 400 },
   drone: { hp: 20, speed: 115, damage: 4, fire: 0.9, radius: 6.5, name: 'HUNTER DRONE', score: 60 },
+  shielder: { hp: 24, speed: 120, damage: 0, fire: 9, radius: 7, name: 'SHIELD DRONE', score: 120 },
+  skiff: { hp: 34, speed: 120, damage: 5, fire: 1.1, radius: 9.5, name: 'SAND SKIFF', score: 110 },
   turret: { hp: 70, speed: 0, damage: 10, fire: 1.2, radius: 7.5, name: 'ENERGY TURRET', score: 150 },
 };
 

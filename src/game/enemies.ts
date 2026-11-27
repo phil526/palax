@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { ENEMY, EnemyStats } from '../config';
 import { C } from '../palette';
-import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, TURRET_SCALE, gunship, hunterDrone, razorwing, sandsting, turretBase, turretHead } from '../entities/models';
+import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, SHIELDER_SCALE, SKIFF_SCALE, TURRET_SCALE, gunship, hunterDrone, razorwing, sandSkiff, sandsting, shieldDrone, turretBase, turretHead } from '../entities/models';
 import { voxMaterial } from '../render/materials';
 import { D2R, Target, clamp, ease, faceAlong, rand, turnToward } from './types';
 import type { RailPoint } from './flight';
 import type { World } from './world';
 
-export type EnemyKind = 'razorwing' | 'sandsting' | 'gunship' | 'drone' | 'turret';
+export type EnemyKind = 'razorwing' | 'sandsting' | 'gunship' | 'drone' | 'turret' | 'shielder' | 'skiff';
 
 // Finite-state machine names used by the fighters and drones.
 export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | 'tail' | 'swarm' | 'leave' | 'destroyed';
@@ -46,6 +46,10 @@ export class Enemy implements Target {
   holdZ = -1e9; // on the rails an enemy never comes back along the route past this point
   settled = false;
   zone: { z0: number; z1: number } | null = null;
+  ward: Enemy | null = null; // shield drone: the enemy it protects
+  shieldedBy: Enemy | null = null; // and the other way round
+  shieldFlash = 0;
+  private dustT = 0; private gy = -1e9;
   barrel = 1;
 
   constructor(public kind: EnemyKind, public enc: number, private w: World) {
@@ -61,7 +65,8 @@ export class Enemy implements Target {
       this.colours = h.colours;
     } else {
       const g = kind === 'razorwing' ? geo('rz', razorwing, RAZOR_SCALE) : kind === 'sandsting' ? geo('ss', sandsting, SANDSTING_SCALE)
-        : kind === 'gunship' ? geo('gs', gunship, GUNSHIP_SCALE) : geo('dr', hunterDrone, DRONE_SCALE);
+        : kind === 'gunship' ? geo('gs', gunship, GUNSHIP_SCALE) : kind === 'shielder' ? geo('sh', shieldDrone, SHIELDER_SCALE)
+        : kind === 'skiff' ? geo('sk', sandSkiff, SKIFF_SCALE) : geo('dr', hunterDrone, DRONE_SCALE);
       this.group.add(new THREE.Mesh(g.geo, this.mat));
       this.colours = g.colours;
     }
@@ -74,8 +79,11 @@ export class Enemy implements Target {
     return this;
   }
 
+  get shielded(): boolean { return !!this.shieldedBy && this.shieldedBy.alive; }
+
   hit(dmg: number, at: THREE.Vector3): void {
     if (!this.alive) return;
+    if (this.shielded) { this.shieldFlash = 1; this.w.onShieldHit(this, at); return; } // nothing gets through until the shield drone is gone
     this.hp -= dmg; this.flash = 1;
     this.w.particles.sparks(at.x, at.y, at.z, C.orange, 4, 30);
     if (this.hp <= 0) { this.die(); return; }
@@ -96,6 +104,7 @@ export class Enemy implements Target {
       this.w.onShake(0.9);
     }
     this.w.audio.explosion(huge);
+    if (this.ward) { const wd = this.ward; this.ward = null; if (wd.shieldedBy === this) { wd.shieldedBy = null; if (wd.alive) this.w.onShieldDown(wd); } }
     if (this.kind === 'turret' && this.head) this.head.visible = false; else this.group.visible = false;
     this.w.onEnemyKilled(this);
   }
@@ -110,6 +119,7 @@ export class Enemy implements Target {
 
   update(dt: number): void {
     this.flash = Math.max(0, this.flash - dt * 6);
+    this.shieldFlash = Math.max(0, this.shieldFlash - dt * 5);
     this.mat.uniforms.uFlash.value = this.flash > 0.3 ? 1 : 0;
     if (!this.alive) return;
     if (this.w.rails) {
@@ -117,10 +127,23 @@ export class Enemy implements Target {
       if (this.kind === 'turret') { if (this.pos.z < this.w.flight.pos.z - 110) { this.escape(); return; } }
       else { this.updateRail(dt); return; }
     }
+    if (this.kind === 'skiff') return; // skiffs only run on the rails
     if (this.kind === 'razorwing' || this.kind === 'sandsting') this.updateRazor(dt);
     else if (this.kind === 'gunship') this.updateGunship(dt);
     else if (this.kind === 'drone') this.updateDrone(dt);
+    else if (this.kind === 'shielder') this.updateShielder(dt);
     else this.updateTurret(dt);
+  }
+
+  // Off the rails a shield drone just hangs above whatever it is guarding.
+  private updateShielder(dt: number): void {
+    const wd = this.ward;
+    if (wd && wd.alive) {
+      v1.copy(wd.pos); v1.y += 34;
+      this.pos.lerp(v1, 1 - Math.exp(-dt * 1.5));
+    }
+    this.group.position.copy(this.pos);
+    this.group.rotation.y += dt * 1.2;
   }
 
   private shoot(from: THREE.Vector3, speed: number, spread: number, lead: number, col: number, len = 5, wid = 0.9): void {
@@ -163,16 +186,19 @@ export class Enemy implements Target {
     if (leaving) { this.t += dt; if (this.t > 2.8) { this.escape(); return; } }
     // station: a distance ahead along the rail and a weaving offset inside the flight window
     const ph = w.time + (this.slot / Math.max(1, this.slots)) * Math.PI * 2;
-    let D = k === 'gunship' ? 270 : k === 'drone' ? 190 : k === 'sandsting' ? 215 : 225, ox = 0, oy = 0;
+    let D = k === 'gunship' ? 270 : k === 'drone' ? 190 : k === 'sandsting' ? 215 : k === 'shielder' ? 250 : k === 'skiff' ? 255 : 225, ox = 0, oy = 0;
+    const skiff = k === 'skiff';
     if (k === 'drone') { ox = Math.cos(ph * 0.8) * 0.5; oy = Math.sin(ph * 0.8) * 26 + 6; }
     else if (k === 'sandsting') { ox = Math.sin(ph * 0.7) * 0.7; oy = Math.sin(ph * 1.3 + 1) * 20 + 10; D += Math.sin(ph * 0.5) * 20; }
     else if (k === 'razorwing') { ox = Math.sin(ph * 1.15) * 0.72; oy = Math.sin(ph * 2.3) * 28 + 4; D += Math.sin(ph * 0.9) * 30; }
+    else if (k === 'shielder') { ox = Math.sin(ph * 0.6 + 2) * 0.45; oy = 38 + Math.sin(ph * 1.1) * 8; } // above and behind what it protects
+    else if (skiff) { ox = Math.sin(ph * 0.45) * 0.8; D += Math.sin(ph * 0.6) * 25; }
     else { ox = Math.sin(ph * 0.3 + 1) * 0.3; oy = 16; }
     if (leaving) { D += this.t * 190; oy += this.t * this.t * 60; }
     // round a bend the canyon ahead swings off to one side: close up until the station is back in
     // front of the nose, where the player can see it and bring the guns onto it
     const hx = fl.heading.x, hz = fl.heading.z;
-    const side = (r: RailPoint) => clamp(ox * r.hw + fl.offX * 0.4, -r.hw, r.hw); // the formation drifts part of the way with the player
+    const side = (r: RailPoint) => clamp(ox * r.hw + fl.offX * (skiff ? 0.2 : 0.4), -r.hw, r.hw); // the formation drifts part of the way with the player
     if (!leaving) {
       let kk = 1;
       for (; kk > 0.7; kk -= 0.1) {
@@ -185,7 +211,7 @@ export class Enemy implements Target {
     const z = Math.max(P.z + D, this.holdZ);
     const r = w.railAt(z), r2 = w.railAt(z + 12);
     this.goal.set(r.x - side(r), r.y + oy + fl.offY * 0.45, z);
-    this.goal.y = clamp(this.goal.y, P.y - (z - P.z) * 0.22, P.y + (z - P.z) * 0.3); // and never above or below the picture
+    if (!skiff) this.goal.y = clamp(this.goal.y, P.y - (z - P.z) * 0.22, P.y + (z - P.z) * 0.3); // and never above or below the picture
     if (!leaving) {
       // still off to one side: slide across the canyon toward the line of flight
       const dx = this.goal.x - P.x, dz = z - P.z, ang = Math.atan2(dx * hz - dz * hx, dz * hz + dx * hx);
@@ -196,6 +222,7 @@ export class Enemy implements Target {
     }
     const gy = w.ground(this.goal.x, this.goal.z) + (k === 'gunship' ? 40 : 18);
     if (this.goal.y < gy) this.goal.y = gy;
+    if (skiff) this.goal.y = this.pos.y; // a skiff stays on the ground: only x and z are steered
     des.copy(this.goal).sub(this.pos);
     const dg = des.length();
     this.settled = dg < 80;
@@ -209,15 +236,25 @@ export class Enemy implements Target {
     this.pos.addScaledVector(this.vel, dt);
     if (this.pos.z < P.z + 120) this.pos.z = P.z + 120; // never alongside or behind
     const g = w.ground(this.pos.x, this.pos.z) + 8; if (this.pos.y < g) this.pos.y = g;
+    if (skiff) {
+      // rides the canyon floor, throwing up dust
+      const gh = w.ground(this.pos.x, this.pos.z) + 3.5;
+      this.gy = this.gy < -1e8 ? gh : this.gy + (gh - this.gy) * ease(dt, 0.12);
+      this.pos.y = this.gy; this.vel.y = 0;
+      this.dustT -= dt;
+      if (this.dustT <= 0) { this.dustT = 0.05; w.particles.spawn({ x: this.pos.x + rand(-4, 4), y: this.pos.y - 2, z: this.pos.z - 9, vx: rand(-8, 8), vy: rand(4, 12), vz: this.vel.z * 0.5, life: 0.7, s0: 3, s1: 8, c0: C.sandHi, c1: C.desert2, a0: 0.8, a1: 0.05 }); }
+    }
     // faces the player, banks with its weave
     v3.copy(v2).normalize();
     if (leaving) v3.set(0, 0.3, 1).normalize();
+    if (skiff) v3.set((r2.x - r.x) / 12, 0, 1).normalize(); // a skiff points where it is going
     turnToward(this.fwd, v3, (k === 'gunship' ? 60 : 240) * D2R * dt);
+    if (skiff) this.fwd.copy(v3);
     const lat = this.vel.x - ((r2.x - r.x) / 12) * fl.vel.z * pace;
     this.bank += (clamp(lat * 0.012, -0.7, 0.7) - this.bank) * ease(dt, 0.2);
     this.group.position.copy(this.pos);
-    faceAlong(this.group.quaternion, this.fwd, k === 'gunship' ? this.bank * 0.3 : this.bank);
-    if (leaving || !this.settled || !w.playerAlive || dist > 620) return;
+    faceAlong(this.group.quaternion, this.fwd, k === 'gunship' || skiff ? this.bank * 0.3 : this.bank);
+    if (leaving || !this.settled || !w.playerAlive || dist > 620 || k === 'shielder') return;
     this.fireRail(dt, dist);
   }
 
@@ -225,7 +262,7 @@ export class Enemy implements Target {
     const w = this.w, P = w.flight.pos, S = this.stats, k = this.kind;
     this.fireT -= dt; this.missileT -= dt;
     if (this.fireT <= 0) {
-      if (!w.level.terrain.lineClear(this.pos, P)) this.fireT = 0.3;
+      if (!w.level.terrain.lineClear(k === 'skiff' ? des.set(this.pos.x, this.pos.y + 9, this.pos.z) : this.pos, P)) this.fireT = 0.3;
       else if (k === 'razorwing') {
         this.burst++; this.fireT = this.burst % 2 === 0 ? 2.7 + rand(0, 1.1) : 0.18;
         v3.copy(this.pos).addScaledVector(this.fwd, 8);
@@ -233,6 +270,11 @@ export class Enemy implements Target {
       } else if (k === 'sandsting') {
         this.burst++; this.fireT = this.burst % 2 === 0 ? 3 + rand(0, 1.1) : 0.22;
         v3.copy(this.pos).addScaledVector(this.fwd, 8);
+        this.shoot(v3, 300, 0.07, 0.75, C.orange, 6, 1.1);
+      } else if (k === 'skiff') {
+        // the gunner fires up at the player, two shots and a pause
+        this.burst++; this.fireT = this.burst % 2 === 0 ? 2.8 + rand(0, 1.2) : 0.24;
+        v3.set(this.pos.x, this.pos.y + 7, this.pos.z + 3);
         this.shoot(v3, 300, 0.07, 0.75, C.orange, 6, 1.1);
       } else if (k === 'drone') {
         this.fireT = S.fire * 2.1 + rand(0, 1);

@@ -89,7 +89,7 @@ export class Hud {
         const k = 1 - Math.min(1, w.lockProgress / WEAPON.lockTime);
         this.brackets(p.x, p.y, s + 2 + k * 14, blink ? COL.white : COL.amber, 3);
         this.brackets(p.x, p.y, s, COL.red, 2);
-      } else this.brackets(p.x, p.y, s, COL.red, 2);
+      } else this.brackets(p.x, p.y, s, (e as { shielded?: boolean }).shielded ? COL.teal : COL.red, 2);
     }
     // off-screen threat arrows
     for (const e of edge) {
@@ -136,7 +136,7 @@ export class Hud {
     this.text(w.objectiveText + (left > 0 && w.zone < 5 && !w.encounters[w.zone].cleared && w.encounters[w.zone].active ? '  ' + left + ' LEFT' : ''), W - 6, 15, COL.pale, 2);
     if (w.lockTarget && (w.locked || w.lockProgress > 0)) {
       const tg = w.lockTarget;
-      this.text('TARGET: ' + tg.name, W - 6, 27, COL.red, 2);
+      this.text('TARGET: ' + tg.name + ((tg as { shielded?: boolean }).shielded ? ' / SHIELDED' : ''), W - 6, 27, COL.red, 2);
       this.bar(W - 6 - 60, 37, 60, 4, tg.hp / tg.maxHp, COL.red);
     }
     // --- boss bar

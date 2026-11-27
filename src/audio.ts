@@ -74,6 +74,7 @@ export class Audio {
   missile(): void { this.burst(0.5, 0.2, 2400, 300, 'bandpass'); this.tone('sawtooth', 180, 60, 0.4, 0.06); }
   lockTick(): void { this.tone('square', 1400, 1400, 0.04, 0.04); }
   lockOn(): void { this.tone('square', 1500, 1500, 0.07, 0.07); this.tone('square', 2100, 2100, 0.12, 0.07, 0.08); }
+  shield(): void { this.tone('square', 1400, 1900, 0.06, 0.05); }
   hit(): void { this.tone('triangle', 900, 500, 0.05, 0.07); }
   clank(): void { this.tone('square', 260, 180, 0.06, 0.05); }
   hurt(): void { this.burst(0.25, 0.3, 900, 120); this.tone('sawtooth', 160, 50, 0.25, 0.12); }
