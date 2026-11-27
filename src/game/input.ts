@@ -1,0 +1,269 @@
+import { Settings } from '../settings';
+
+export interface Controls {
+  pitch: number; yaw: number; roll: number; throttle: number;
+  boost: boolean; fire: boolean; lock: boolean; missile: boolean; dodge: number;
+}
+
+export interface TouchBtn { id: string; x: number; y: number; r: number; label: string; down: boolean }
+
+export class Input {
+  private keys = new Set<string>();
+  private pressed = new Set<string>();
+  cursor = { x: 0, y: 0 }; // virtual stick from the mouse, -1..1, +y is up
+  mouseActive = false;
+  private mouseIdle = 0;
+  mouseL = false; mouseR = false;
+  pointer = { x: -1, y: -1 }; // position in game pixels
+  click = false; // primary press this frame (mouse or touch)
+  mouseMoved = false;
+  wantLock = false; // ask for pointer lock on the next click
+  locked = false;
+  device: 'kbm' | 'pad' | 'touch' = 'kbm';
+  padConnected = false;
+  // edges from the gamepad
+  private padPrev: boolean[] = [];
+  private padNow: boolean[] = [];
+  private padAxes = [0, 0, 0, 0];
+  private navRepeat = 0;
+  private navDir = 0;
+  // touch
+  touchUsed = false;
+  stick = { active: false, id: -1, cx: 62, cy: 184, x: 0, y: 0 };
+  buttons: TouchBtn[] = [];
+  private touchIds = new Map<number, string>();
+  private lastTap: Record<string, number> = {};
+  private dodgeQueued = 0;
+  capture: ((code: string) => void) | null = null;
+  onFirstGesture: (() => void) | null = null;
+  anyKey = false;
+
+  constructor(private hud: HTMLCanvasElement, private s: Settings, private dims: () => { w: number; h: number }) {
+    window.addEventListener('keydown', (e) => {
+      if (this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c(e.code); return; }
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
+      if (!e.repeat) { this.pressed.add(e.code); this.tapCheck(e.code); }
+      this.keys.add(e.code);
+      this.device = 'kbm'; this.anyKey = true;
+      this.gesture();
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouseL = this.mouseR = false; });
+    hud.addEventListener('contextmenu', (e) => e.preventDefault());
+    hud.addEventListener('pointerdown', (e) => this.pDown(e));
+    hud.addEventListener('pointermove', (e) => this.pMove(e));
+    const up = (e: PointerEvent) => this.pUp(e);
+    hud.addEventListener('pointerup', up); hud.addEventListener('pointercancel', up);
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === hud; });
+    window.addEventListener('gamepadconnected', () => { this.padConnected = true; });
+    this.layoutTouch();
+  }
+
+  private gesture(): void { if (this.onFirstGesture) { const f = this.onFirstGesture; this.onFirstGesture = null; f(); } }
+
+  layoutTouch(): void {
+    const { w, h } = this.dims();
+    this.stick.cx = 60; this.stick.cy = h - 62;
+    const b = (id: string, x: number, y: number, r: number, label: string): TouchBtn => ({ id, x, y, r, label, down: false });
+    this.buttons = [
+      b('fire', w - 44, h - 50, 25, 'FIRE'),
+      b('missile', w - 96, h - 28, 16, 'MSL'),
+      b('boost', w - 92, h - 76, 17, 'BST'),
+      b('lock', w - 38, h - 106, 14, 'LCK'),
+      b('rollL', 136, h - 24, 17, 'R<'),
+      b('rollR', w - 142, h - 24, 17, 'R>'),
+      b('pause', Math.round(w / 2), h - 13, 10, 'II'),
+    ];
+  }
+
+  private toGame(e: PointerEvent): { x: number; y: number } {
+    const r = this.hud.getBoundingClientRect();
+    const { w, h } = this.dims();
+    return { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h };
+  }
+
+  private pDown(e: PointerEvent): void {
+    this.gesture();
+    const g = this.toGame(e);
+    this.pointer = g;
+    if (e.pointerType === 'touch') {
+      e.preventDefault();
+      this.touchUsed = true; this.device = 'touch';
+      this.click = true;
+      const { w } = this.dims();
+      for (const b of this.buttons) {
+        if (Math.hypot(g.x - b.x, g.y - b.y) < b.r + 5) {
+          b.down = true; this.touchIds.set(e.pointerId, b.id); this.pressed.add('touch:' + b.id);
+          if (b.id === 'rollL' || b.id === 'rollR') this.tapCheck('touch:' + b.id);
+          return;
+        }
+      }
+      if (g.x < w * 0.42 && !this.stick.active) {
+        this.stick.active = true; this.stick.id = e.pointerId; this.stick.cx = g.x; this.stick.cy = g.y; this.stick.x = this.stick.y = 0;
+      }
+      return;
+    }
+    this.device = 'kbm';
+    if (e.button === 0) { this.mouseL = true; this.click = true; }
+    if (this.wantLock) this.requestLock();
+    if (e.button === 2) this.mouseR = true;
+  }
+
+  private pMove(e: PointerEvent): void {
+    const g = this.toGame(e);
+    if (e.pointerType === 'touch') {
+      if (this.stick.active && e.pointerId === this.stick.id) {
+        const R = 30; let dx = (g.x - this.stick.cx) / R, dy = (g.y - this.stick.cy) / R;
+        const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+        this.stick.x = dx; this.stick.y = dy;
+      }
+      return;
+    }
+    this.pointer = g;
+    this.mouseMoved = true;
+    const { w, h } = this.dims();
+    if (this.locked) {
+      const r = this.hud.getBoundingClientRect();
+      const k = (this.s.sens * 2.4) / r.height;
+      this.cursor.x += e.movementX * k; this.cursor.y -= e.movementY * k;
+    } else {
+      const k = 1 / (h * 0.36);
+      this.cursor.x = (g.x - w / 2) * k; this.cursor.y = -(g.y - h / 2) * k;
+    }
+    const l = Math.hypot(this.cursor.x, this.cursor.y);
+    if (l > 1) { this.cursor.x /= l; this.cursor.y /= l; }
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 0) { this.mouseActive = true; this.mouseIdle = 0; this.device = 'kbm'; }
+  }
+
+  private pUp(e: PointerEvent): void {
+    if (e.pointerType === 'touch') {
+      if (this.stick.active && e.pointerId === this.stick.id) { this.stick.active = false; this.stick.x = this.stick.y = 0; }
+      const id = this.touchIds.get(e.pointerId);
+      if (id) { const b = this.buttons.find((q) => q.id === id); if (b) b.down = false; this.touchIds.delete(e.pointerId); }
+      return;
+    }
+    if (e.button === 0) this.mouseL = false;
+    if (e.button === 2) this.mouseR = false;
+  }
+
+  requestLock(): void {
+    if (this.locked || this.touchUsed) return;
+    try { const p = (this.hud as any).requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); } catch { /* not allowed here */ }
+  }
+  releaseLock(): void { try { if (document.pointerLockElement) document.exitPointerLock(); } catch { /* ignore */ } }
+  centreCursor(): void { this.cursor.x = this.cursor.y = 0; this.mouseActive = false; }
+
+  private tapCheck(code: string): void {
+    const now = performance.now();
+    const isL = this.is('rollL', code) || code === 'touch:rollL', isR = this.is('rollR', code) || code === 'touch:rollR';
+    if (isL || isR) {
+      const k = isL ? 'L' : 'R';
+      if (now - (this.lastTap[k] || 0) < 260) this.dodgeQueued = isL ? -1 : 1;
+      this.lastTap[k] = now;
+    }
+  }
+
+  private is(action: string, code: string): boolean { return (this.s.keys[action] || []).includes(code); }
+  held(action: string): boolean { for (const c of this.s.keys[action] || []) if (this.keys.has(c)) return true; return false; }
+  hit(action: string): boolean { for (const c of this.s.keys[action] || []) if (this.pressed.has(c)) return true; return false; }
+  keyHit(code: string): boolean { return this.pressed.has(code); }
+  private tb(id: string): boolean { const b = this.buttons.find((q) => q.id === id); return !!b && b.down; }
+  private padHit(i: number): boolean { return !!this.padNow[i] && !this.padPrev[i]; }
+
+  // Read the gamepad once per frame.
+  poll(dt: number): void {
+    this.padPrev = this.padNow;
+    this.padNow = [];
+    this.padAxes = [0, 0, 0, 0];
+    let pads: (Gamepad | null)[] = [];
+    try { pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : []; } catch { pads = []; }
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      this.padConnected = true;
+      for (let i = 0; i < p.buttons.length; i++) this.padNow[i] = p.buttons[i].pressed || p.buttons[i].value > 0.4;
+      for (let i = 0; i < 4; i++) this.padAxes[i] = p.axes[i] || 0;
+      if (this.padNow.some(Boolean) || Math.hypot(this.padAxes[0], this.padAxes[1]) > 0.5) { this.device = 'pad'; this.gesture(); }
+      break;
+    }
+    // recentre mode: the virtual stick eases home when the mouse rests
+    this.mouseIdle += dt;
+    if (this.s.mouseMode === 1 && this.locked && this.mouseIdle > 0.1) {
+      const k = Math.max(0, 1 - 3 * dt); this.cursor.x *= k; this.cursor.y *= k;
+    }
+  }
+
+  private dz(v: number): number {
+    const d = this.s.deadzone, a = Math.abs(v);
+    return a < d ? 0 : Math.sign(v) * (a - d) / (1 - d);
+  }
+
+  // Flight controls from every device, summed and clamped.
+  controls(): Controls {
+    let pitch = 0, yaw = 0, roll = 0, throttle = 0;
+    // keyboard
+    const kp = (this.held('noseUp') ? 1 : 0) - (this.held('noseDown') ? 1 : 0);
+    const ky = (this.held('yawR') ? 1 : 0) - (this.held('yawL') ? 1 : 0);
+    if (kp !== 0 || ky !== 0) this.centreCursor();
+    pitch += this.s.stickFlight ? kp : -kp; yaw += ky;
+    roll += (this.held('rollR') ? 1 : 0) - (this.held('rollL') ? 1 : 0);
+    throttle += (this.held('throttleUp') ? 1 : 0) - (this.held('throttleDown') ? 1 : 0);
+    // mouse
+    if (this.mouseActive) {
+      const curve = (v: number) => Math.sign(v) * Math.pow(Math.min(1, Math.abs(v)), 1.35);
+      const l = Math.hypot(this.cursor.x, this.cursor.y);
+      if (l > 0.05) { yaw += curve(this.cursor.x); pitch += curve(this.cursor.y) * (this.s.mouseInvert ? -1 : 1); }
+    }
+    // gamepad
+    // left stick, with the D-pad as a full-deflection stick
+    const c1 = (v: number) => Math.max(-1, Math.min(1, v));
+    const lx = c1(this.dz(this.padAxes[0]) + (this.padNow[15] ? 1 : 0) - (this.padNow[14] ? 1 : 0));
+    const ly = c1(this.dz(this.padAxes[1]) + (this.padNow[13] ? 1 : 0) - (this.padNow[12] ? 1 : 0));
+    const rx = this.dz(this.padAxes[2]);
+    if (lx !== 0 || ly !== 0) this.centreCursor();
+    yaw += lx; pitch += this.s.stickFlight ? ly : -ly; roll += rx;
+    if (this.padNow[4]) throttle -= 1;
+    // touch
+    if (this.stick.active) { yaw += this.stick.x; pitch += this.s.stickFlight ? this.stick.y : -this.stick.y; }
+    roll += (this.tb('rollR') ? 1 : 0) - (this.tb('rollL') ? 1 : 0);
+    if (this.s.invertX) yaw = -yaw;
+    if (this.s.invertRoll) roll = -roll;
+    const c = (v: number) => Math.max(-1, Math.min(1, v));
+    let dodge = this.dodgeQueued; this.dodgeQueued = 0;
+    if (this.hit('dodgeL')) dodge = -1;
+    if (this.hit('dodgeR')) dodge = 1;
+    if (this.padHit(2)) dodge = -1;
+    if (this.padHit(1)) dodge = 1;
+    return {
+      pitch: c(pitch), yaw: c(yaw), roll: c(roll), throttle: c(throttle),
+      boost: this.held('boost') || !!this.padNow[5] || this.tb('boost'),
+      fire: this.held('fire') || this.mouseL || !!this.padNow[7] || this.tb('fire'),
+      lock: this.held('lock') || this.mouseR || !!this.padNow[6] || this.tb('lock'),
+      missile: this.hit('missile') || this.padHit(0) || this.pressed.has('touch:missile'),
+      dodge,
+    };
+  }
+
+  pauseHit(): boolean { return this.hit('pause') || this.padHit(9) || this.pressed.has('touch:pause'); }
+  restartHeld(): boolean { return this.held('restart'); }
+
+  // Menu navigation edges.
+  nav(dt: number): { dy: number; dx: number; ok: boolean; back: boolean } {
+    let dy = 0, dx = 0;
+    if (this.keyHit('ArrowUp') || this.keyHit('KeyW') || this.padHit(12)) dy = -1;
+    if (this.keyHit('ArrowDown') || this.keyHit('KeyS') || this.padHit(13)) dy = 1;
+    if (this.keyHit('ArrowLeft') || this.keyHit('KeyA') || this.padHit(14)) dx = -1;
+    if (this.keyHit('ArrowRight') || this.keyHit('KeyD') || this.padHit(15)) dx = 1;
+    const sy = Math.abs(this.padAxes[1]) > 0.55 ? Math.sign(this.padAxes[1]) : 0;
+    if (sy !== 0) {
+      if (this.navDir !== sy) { this.navDir = sy; this.navRepeat = 0.35; dy = sy; }
+      else { this.navRepeat -= dt; if (this.navRepeat <= 0) { this.navRepeat = 0.14; dy = sy; } }
+    } else this.navDir = 0;
+    return {
+      dy, dx,
+      ok: this.keyHit('Enter') || this.keyHit('Space') || this.keyHit('NumpadEnter') || this.padHit(0),
+      back: this.keyHit('Escape') || this.keyHit('Backspace') || this.padHit(1),
+    };
+  }
+
+  endFrame(): void { this.pressed.clear(); this.click = false; this.mouseMoved = false; }
+}

@@ -1,0 +1,57 @@
+// Saved options. localStorage can be missing or blocked, so every access is guarded.
+export interface Settings {
+  res: number; integer: boolean; sens: number; mouseInvert: boolean; stickFlight: boolean; autoLevel: boolean;
+  deadzone: number; volume: number; mouseMode: number; keys: Record<string, string[]>; shake: boolean;
+  invertX: boolean; invertRoll: boolean;
+  upIsUp: boolean; // one-time flag: saved settings from before 'up is up' became the default are switched over once
+}
+
+export const DEFAULT_KEYS: Record<string, string[]> = {
+  rollL: ['KeyA'], rollR: ['KeyD'], throttleUp: ['KeyW'], throttleDown: ['KeyS'],
+  boost: ['ShiftLeft', 'ShiftRight'], fire: ['KeyJ'], missile: ['Space', 'KeyK'], lock: ['KeyL'],
+  dodgeL: ['KeyQ'], dodgeR: ['KeyE'], noseUp: ['ArrowDown'], noseDown: ['ArrowUp'],
+  yawL: ['ArrowLeft'], yawR: ['ArrowRight'], pause: ['Escape', 'KeyP'], restart: ['KeyR'],
+};
+
+export const ACTION_LABELS: [string, string][] = [
+  ['rollL', 'ROLL LEFT'], ['rollR', 'ROLL RIGHT'], ['throttleUp', 'THROTTLE UP'], ['throttleDown', 'BRAKE'],
+  ['boost', 'BOOST'], ['fire', 'FIRE'], ['missile', 'MISSILE'], ['lock', 'HOLD LOCK'],
+  ['dodgeL', 'DODGE LEFT'], ['dodgeR', 'DODGE RIGHT'], ['noseUp', 'NOSE UP'], ['noseDown', 'NOSE DOWN'],
+  ['yawL', 'YAW LEFT'], ['yawR', 'YAW RIGHT'],
+];
+
+const KEY = 'palax-settings-v1';
+
+export function defaults(): Settings {
+  return {
+    res: 0, integer: false, sens: 1, mouseInvert: false, stickFlight: false, autoLevel: true,
+    deadzone: 0.15, volume: 0.7, mouseMode: 0, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), shake: true,
+    invertX: false, invertRoll: false, upIsUp: true,
+  };
+}
+
+export function loadSettings(): Settings {
+  const s = defaults();
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const o = JSON.parse(raw);
+      Object.assign(s, o);
+      s.keys = { ...JSON.parse(JSON.stringify(DEFAULT_KEYS)), ...(o.keys || {}) };
+      if (!o.upIsUp) { s.stickFlight = false; s.upIsUp = true; }
+    }
+  } catch { /* storage unavailable */ }
+  return s;
+}
+
+export function saveSettings(s: Settings): void {
+  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ }
+}
+
+export function keyName(code: string): string {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Arrow')) return code.slice(5).toUpperCase();
+  const m: Record<string, string> = { ShiftLeft: 'L-SHIFT', ShiftRight: 'R-SHIFT', Space: 'SPACE', Escape: 'ESC', ControlLeft: 'L-CTRL', ControlRight: 'R-CTRL', Enter: 'ENTER', Tab: 'TAB', AltLeft: 'L-ALT', AltRight: 'R-ALT' };
+  return m[code] ?? code.toUpperCase().slice(0, 8);
+}

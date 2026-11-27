@@ -1,0 +1,74 @@
+import { Audio } from '../audio';
+import { Input } from '../game/input';
+import { COL, Hud } from './hud';
+import { textWidth } from './font';
+
+export interface Item { label: () => string; act?: () => void; left?: () => void; right?: () => void; disabled?: () => boolean }
+export interface MenuOpts {
+  w?: number; x?: number; y?: number; plain?: boolean; border?: string; titleCol?: string;
+  lines?: () => [string, string?][]; back?: () => void; cols?: number; lineH?: number;
+}
+
+export class Menu {
+  sel = 0;
+  rects: { x: number; y: number; w: number; h: number }[] = [];
+  constructor(public title: string, public items: Item[], public o: MenuOpts = {}) {
+    while (this.sel < items.length - 1 && items[this.sel].disabled?.()) this.sel++;
+  }
+}
+
+export function updateMenu(m: Menu, inp: Input, dt: number, audio: Audio): void {
+  const n = inp.nav(dt);
+  const move = (d: number) => {
+    let s = m.sel;
+    for (let i = 0; i < m.items.length; i++) { s = (s + d + m.items.length) % m.items.length; if (!m.items[s].disabled?.()) break; }
+    if (s !== m.sel) { m.sel = s; audio.menu(); }
+  };
+  if (n.dy !== 0) move(n.dy);
+  // pointer
+  let over = -1;
+  for (let i = 0; i < m.rects.length; i++) {
+    const r = m.rects[i];
+    if (inp.pointer.x >= r.x && inp.pointer.x < r.x + r.w && inp.pointer.y >= r.y && inp.pointer.y < r.y + r.h) over = i;
+  }
+  if (over >= 0 && !m.items[over].disabled?.() && (inp.click || (inp.device === 'kbm' && inp.mouseMoved))) { if (m.sel !== over) { m.sel = over; if (!inp.click) audio.menu(); } }
+  const it = m.items[m.sel];
+  if (!it) { if (n.back || n.ok || inp.click) m.o.back?.(); return; }
+  if (n.dx < 0 && it.left) { it.left(); audio.menu(); }
+  if (n.dx > 0 && it.right) { it.right(); audio.menu(); }
+  if ((n.ok || (inp.click && over === m.sel)) && !it.disabled?.()) {
+    if (it.act) { audio.select(); it.act(); } else if (it.right) { it.right(); audio.menu(); }
+  } else if (n.back && m.o.back) { audio.menu(); m.o.back(); }
+}
+
+export function drawMenu(h: Hud, m: Menu, t: number): void {
+  const lines = m.o.lines ? m.o.lines() : [];
+  const lh = m.o.lineH ?? 10, ih = 13;
+  const cols = m.o.cols ?? 1;
+  const rows = Math.ceil(m.items.length / cols);
+  const w = m.o.w ?? 210;
+  const titleH = m.title ? 20 : 6;
+  const hh = titleH + lines.length * lh + (lines.length ? 6 : 0) + rows * ih + 8;
+  const x = m.o.x ?? Math.round((h.w - w) / 2), y = m.o.y ?? Math.round((h.h - hh) / 2);
+  if (!m.o.plain) h.panel(x, y, w, hh, m.o.border ?? COL.cyan);
+  let cy = y + 7;
+  if (m.title) {
+    h.text(m.title, m.o.plain ? x + 4 : x + w / 2, cy, m.o.titleCol ?? COL.amber, m.o.plain ? 0 : 1);
+    if (!m.o.plain) h.rect(x + 8, cy + 10, w - 16, 1, COL.graphite);
+    cy += 16;
+  }
+  for (const [s, c] of lines) { h.text(s, x + 10, cy, c ?? COL.white); cy += lh; }
+  if (lines.length) cy += 6;
+  m.rects = [];
+  const cw = Math.floor((w - 12) / cols);
+  m.items.forEach((it, i) => {
+    const col = Math.floor(i / rows), row = i % rows;
+    const ix = x + 6 + col * cw, iy = cy + row * ih;
+    const dis = !!it.disabled?.();
+    const sel = i === m.sel;
+    if (sel) { h.rect(ix, iy - 2, cw, 11, COL.shadow); h.rect(ix, iy - 2, 2, 11, COL.amber); }
+    const label = it.label();
+    h.text((sel && Math.floor(t * 3) % 2 === 0 ? '>' : ' ') + ' ' + label, ix + 4, iy, dis ? COL.graphite : sel ? COL.amber : COL.white);
+    m.rects.push({ x: ix, y: iy - 2, w: Math.max(cw, textWidth(label) + 20), h: ih - 1 });
+  });
+}

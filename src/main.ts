@@ -1,0 +1,399 @@
+import * as THREE from 'three';
+import { Audio } from './audio';
+import { RES_PRESETS, TUNE } from './config';
+import { ChaseCamera } from './game/camera';
+import { Controls, Input } from './game/input';
+import { World } from './game/world';
+import { BOSS_POS } from './level/koran';
+import { C, KORAN_PALETTE, css } from './palette';
+import { PixelRenderer } from './render/pixel';
+import { ACTION_LABELS, DEFAULT_KEYS, Settings, keyName, loadSettings, saveSettings } from './settings';
+import { drawText } from './ui/font';
+import { COL, Hud } from './ui/hud';
+import { Menu, drawMenu, updateMenu } from './ui/menus';
+
+const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, dodge: 0 };
+const params = new URLSearchParams(location.search);
+const TEST = params.has('test');
+
+class Game {
+  settings: Settings = loadSettings();
+  audio = new Audio();
+  px: PixelRenderer;
+  hud: Hud;
+  input: Input;
+  world: World;
+  cam: THREE.PerspectiveCamera;
+  chase: ChaseCamera;
+  mode: 'menu' | 'play' = 'menu';
+  menu: Menu | null = null;
+  stack: Menu[] = [];
+  debug = false;
+  frozen = false; // tests step the simulation themselves
+  private last = performance.now();
+  private t = 0;
+  private fps = 60;
+  private restartHold = 0;
+  private endShown = false;
+  private logo: HTMLCanvasElement;
+  private wasLocked = false;
+  private remap: string | null = null;
+  private tris = 0;
+
+  constructor() {
+    const gl = document.getElementById('gl') as HTMLCanvasElement;
+    const hudC = document.getElementById('hud') as HTMLCanvasElement;
+    const view = document.getElementById('view') as HTMLElement;
+    const [w, h] = RES_PRESETS[this.settings.res] ?? RES_PRESETS[0];
+    this.px = new PixelRenderer(gl, hudC, view, w, h, KORAN_PALETTE);
+    this.px.integer = this.settings.integer; this.px.layout();
+    this.hud = new Hud(hudC);
+    this.cam = new THREE.PerspectiveCamera(TUNE.fov, w / h, 1, 3400);
+    this.chase = new ChaseCamera(this.cam);
+    this.input = new Input(hudC, this.settings, () => ({ w: this.hud.w, h: this.hud.h }));
+    this.input.onFirstGesture = () => { this.audio.start(); this.audio.setVolume(this.settings.volume); };
+    this.world = new World(this.audio);
+    this.world.onShake = (a) => this.chase.addShake(a);
+    this.logo = this.makeLogo();
+    this.applySettings();
+    window.addEventListener('blur', () => { if (this.running) this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.running) this.pause(); });
+    this.openMain();
+    if (params.has('autostart')) this.startMission(false);
+    requestAnimationFrame(() => this.loop());
+  }
+
+  get running(): boolean { return this.mode === 'play' && !this.menu; }
+
+  private applySettings(): void {
+    const s = this.settings;
+    this.world.flight.autoLevel = s.autoLevel;
+    this.chase.shakeOn = s.shake;
+    this.audio.setVolume(s.volume);
+    this.px.integer = s.integer; this.px.layout();
+    saveSettings(s);
+  }
+
+  private setRes(i: number): void {
+    this.settings.res = (i + RES_PRESETS.length) % RES_PRESETS.length;
+    const [w, h] = RES_PRESETS[this.settings.res];
+    this.px.setResolution(w, h);
+    this.hud.resize();
+    this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    this.input.layoutTouch();
+    saveSettings(this.settings);
+  }
+
+  private makeLogo(): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    const sc = 6; c.width = 5 * 6 * sc + 8; c.height = 7 * sc + 8;
+    const g = c.getContext('2d')!; g.imageSmoothingEnabled = false;
+    drawText(g, 'PALAX', 4, 4, css(C.navy), 0, sc, null);
+    drawText(g, 'PALAX', 2, 2, css(C.orange), 0, sc, null);
+    const f = document.createElement('canvas'); f.width = c.width; f.height = c.height;
+    const fg = f.getContext('2d')!; fg.imageSmoothingEnabled = false;
+    drawText(fg, 'PALAX', 0, 0, css(C.white), 0, sc, null);
+    fg.globalCompositeOperation = 'source-atop';
+    fg.fillStyle = css(C.pale); fg.fillRect(0, 0, c.width, sc);
+    fg.fillStyle = css(C.steel); fg.fillRect(0, sc * 4, c.width, sc * 3);
+    fg.fillStyle = css(C.cyan); fg.fillRect(0, sc * 4, c.width, 2);
+    fg.fillStyle = css(C.gunmetal); fg.fillRect(0, sc * 6, c.width, sc);
+    g.drawImage(f, 0, 0);
+    return c;
+  }
+
+  // ---- menus -------------------------------------------------------------------
+  private open(m: Menu, push = true): void { if (push && this.menu) this.stack.push(this.menu); this.menu = m; this.input.releaseLock(); this.input.wantLock = false; }
+  private back(): void { this.menu = this.stack.pop() ?? null; if (!this.menu && this.mode === 'play') this.resume(); }
+
+  private openMain(): void {
+    this.mode = 'menu'; this.stack = []; this.endShown = false;
+    this.world.menuPose();
+    this.menu = new Menu('', [
+      { label: () => 'PLAY', act: () => this.startMission(false) },
+      { label: () => 'MISSION SELECT', act: () => this.open(this.missionMenu()) },
+      { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
+      { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
+    ], { plain: true, x: 22, y: 142, w: 130 });
+    this.input.releaseLock(); this.input.wantLock = false;
+  }
+
+  private missionMenu(): Menu {
+    const off = () => true;
+    return new Menu('MISSION SELECT', [
+      { label: () => 'KORAN    CANYON RUN', act: () => this.startMission(false) },
+      { label: () => 'VELTA    SKYROOT PURSUIT  NOT BUILT', disabled: off },
+      { label: () => 'DRAXIS   FORGE SIEGE      NOT BUILT', disabled: off },
+      { label: () => 'NEXUS    RINGFALL ASSAULT NOT BUILT', disabled: off },
+      { label: () => 'LYRIA    NO DESIGN YET', disabled: off },
+      { label: () => 'BACK', act: () => this.back() },
+    ], { w: 270, back: () => this.back(), lines: () => [['DUST JACKALS HOLD THE KORAN CANYONS.', COL.pale], ['FLY THE SUNLANCE THROUGH AND BREAK', COL.pale], ['THE SCRAP-HAULER COMMAND RIG.', COL.pale]] });
+  }
+
+  private controlsMenu(): Menu {
+    const k = (a: string) => (this.settings.keys[a] || []).map(keyName).join('/');
+    return new Menu('CONTROLS', [
+      { label: () => 'REMAP KEYBOARD', act: () => this.open(this.remapMenu()) },
+      { label: () => 'BACK', act: () => this.back() },
+    ], {
+      w: 420, back: () => this.back(), lineH: 9, lines: () => [
+        ['KEYBOARD AND MOUSE', COL.cyan],
+        ['MOUSE  STEER, PITCH AND YAW    ' + k('rollL') + ' ' + k('rollR') + '  ROLL', COL.white],
+        [k('throttleUp') + ' THROTTLE  ' + k('throttleDown') + ' BRAKE     ' + k('boost').split('/')[0] + '  BOOST', COL.white],
+        ['LEFT CLICK / ' + k('fire') + '  FIRE     RIGHT CLICK / ' + k('lock') + '  HOLD LOCK', COL.white],
+        [k('missile') + '  MISSILE, NEEDS A LOCK', COL.white],
+        [k('dodgeL') + ' ' + k('dodgeR') + ' OR DOUBLE-TAP ROLL  BARREL ROLL, DEFLECTS FIRE', COL.white],
+        ['ARROWS  STEER WITHOUT MOUSE     ESC  PAUSE     HOLD R  RESTART', COL.white],
+        ['CONTROLLER', COL.cyan],
+        ['LEFT STICK / D-PAD STEER  RIGHT STICK ROLL  RT FIRE  LT HOLD LOCK', COL.white],
+        ['A MISSILE  X / B BARREL ROLL  RB BOOST  LB BRAKE  START PAUSE', COL.white],
+        ['TOUCH', COL.cyan],
+        ['LEFT STICK STEER   R< R> ROLL   FIRE  MSL  BST  LCK   AUTO THROTTLE', COL.white],
+        ['FLYING', COL.cyan],
+        ['DIVES GAIN SPEED. CLIMBS AND HARD TURNS BLEED IT.', COL.pale],
+        ['BELOW ' + TUNE.stall + ' YOU STALL: PUSH THE NOSE DOWN OR BOOST.', COL.pale],
+        ['KEEP A TARGET NEAR THE CROSSHAIR TO LOCK ON. STAY BELOW THE RIM.', COL.pale],
+      ],
+    });
+  }
+
+  private remapMenu(): Menu {
+    const items = ACTION_LABELS.map(([id, label]) => ({
+      label: () => (this.settings.stickFlight ? label : id === 'noseUp' ? 'NOSE DOWN' : id === 'noseDown' ? 'NOSE UP' : label).padEnd(14, ' ') + (this.remap === id ? 'PRESS A KEY' : (this.settings.keys[id] || []).map(keyName).join(' / ')),
+      act: () => {
+        this.remap = id;
+        this.input.capture = (code) => {
+          this.remap = null;
+          if (code === 'Escape') return;
+          for (const a of Object.keys(this.settings.keys)) this.settings.keys[a] = this.settings.keys[a].filter((c) => c !== code);
+          this.settings.keys[id] = [code];
+          saveSettings(this.settings);
+        };
+      },
+    }));
+    return new Menu('REMAP KEYBOARD', [
+      ...items,
+      { label: () => 'RESET DEFAULTS', act: () => { this.settings.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); (this.input as any).s = this.settings; saveSettings(this.settings); } },
+      { label: () => 'BACK', act: () => this.back() },
+    ], { w: 400, cols: 2, back: () => this.back() });
+  }
+
+  private settingsMenu(): Menu {
+    const s = this.settings;
+    const tog = (label: string, get: () => boolean, set: (v: boolean) => void, on = 'ON', off = 'OFF') => {
+      const f = () => { set(!get()); this.applySettings(); };
+      return { label: () => label.padEnd(18, ' ') + (get() ? on : off), left: f, right: f };
+    };
+    const num = (label: string, get: () => number, set: (v: number) => void, step: number, min: number, max: number, fmt: (v: number) => string) => ({
+      label: () => label.padEnd(18, ' ') + fmt(get()),
+      left: () => { set(Math.max(min, +(get() - step).toFixed(2))); this.applySettings(); },
+      right: () => { set(Math.min(max, +(get() + step).toFixed(2))); this.applySettings(); },
+    });
+    return new Menu('SETTINGS', [
+      tog('STICK AND ARROWS', () => !s.stickFlight, (v) => (s.stickFlight = !v), 'UP = CLIMB', 'DOWN = CLIMB'),
+      tog('MOUSE UP / DOWN', () => !s.mouseInvert, (v) => (s.mouseInvert = !v), 'MOUSE UP = CLIMB', 'MOUSE DOWN = CLIMB'),
+      tog('LEFT / RIGHT', () => !s.invertX, (v) => (s.invertX = !v), 'NORMAL', 'REVERSED'),
+      tog('ROLL', () => !s.invertRoll, (v) => (s.invertRoll = !v), 'NORMAL', 'REVERSED'),
+      { label: () => 'RESOLUTION'.padEnd(18, ' ') + RES_PRESETS[s.res][2], left: () => this.setRes(s.res - 1), right: () => this.setRes(s.res + 1) },
+      tog('SCALING', () => s.integer, (v) => (s.integer = v), 'INTEGER ONLY', 'FILL WINDOW'),
+      num('MOUSE SENSITIVITY', () => s.sens, (v) => (s.sens = v), 0.1, 0.3, 2.5, (v) => v.toFixed(1)),
+      tog('MOUSE STEERING', () => s.mouseMode === 0, (v) => (s.mouseMode = v ? 0 : 1), 'HOLD POSITION', 'RECENTRE'),
+      tog('AUTO-LEVEL', () => s.autoLevel, (v) => (s.autoLevel = v)),
+      num('PAD DEAD ZONE', () => s.deadzone, (v) => (s.deadzone = v), 0.05, 0, 0.5, (v) => Math.round(v * 100) + '%'),
+      tog('CAMERA SHAKE', () => s.shake, (v) => (s.shake = v)),
+      num('VOLUME', () => s.volume, (v) => (s.volume = v), 0.1, 0, 1, (v) => Math.round(v * 100) + '%'),
+      { label: () => 'BACK', act: () => this.back() },
+    ], { w: 270, back: () => this.back(), lines: () => [['LEFT / RIGHT OR CLICK TO CHANGE', COL.steel]] });
+  }
+
+  private pauseMenu(): Menu {
+    return new Menu('PAUSED', [
+      { label: () => 'RESUME', act: () => this.resume() },
+      { label: () => 'RESTART', act: () => this.startMission(false) },
+      { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
+      { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
+      { label: () => 'EXIT TO MENU', act: () => this.openMain() },
+    ], { w: 150, back: () => this.resume() });
+  }
+
+  private fmtTime(t: number): string { const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); }
+
+  private statLines(): [string, string?][] {
+    const st = this.world.stats;
+    const acc = st.shots > 0 ? Math.round((st.hits / st.shots) * 100) : 0;
+    return [
+      ['ENEMIES DESTROYED   ' + st.kills, COL.white],
+      ['TIME TAKEN          ' + this.fmtTime(st.time), COL.white],
+      ['DAMAGE RECEIVED     ' + Math.round(st.damage), COL.white],
+      ['OBJECTIVES CLEARED  ' + st.objectives + ' / 6', COL.white],
+      ['CANNON ACCURACY     ' + acc + '%', COL.steel],
+    ];
+  }
+
+  private endMenu(won: boolean): Menu {
+    const items = [];
+    if (!won && this.world.checkpoint) items.push({ label: () => 'RETRY FROM CHECKPOINT', act: () => this.startMission(true) });
+    items.push({ label: () => (won ? 'PLAY AGAIN' : 'RESTART MISSION'), act: () => this.startMission(false) });
+    items.push({ label: () => 'EXIT TO MENU', act: () => this.openMain() });
+    return new Menu(won ? 'MISSION COMPLETE' : 'MISSION FAILED', items, {
+      w: 220, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red,
+      lines: () => [[won ? 'THE SCRAP-HAULER IS BURNING.' : 'SUNLANCE N-01 LOST OVER KORAN.', COL.pale], ['', COL.pale], ...this.statLines()],
+    });
+  }
+
+  // ---- flow ---------------------------------------------------------------------
+  startMission(fromCheckpoint: boolean): void {
+    this.world.freezePlayer = false;
+    this.world.reset(fromCheckpoint);
+    this.chase.snap(this.world.flight);
+    this.mode = 'play'; this.menu = null; this.stack = []; this.endShown = false; this.restartHold = 0;
+    this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock();
+    this.audio.start();
+  }
+  pause(): void { if (!this.running) return; this.stack = []; this.menu = this.pauseMenu(); this.input.releaseLock(); this.input.wantLock = false; this.audio.engine(0, false, false); }
+  resume(): void { this.menu = null; this.stack = []; this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock(); this.last = performance.now(); }
+
+  // ---- frame --------------------------------------------------------------------
+  private loop(): void {
+    requestAnimationFrame(() => this.loop());
+    const now = performance.now();
+    const real = (now - this.last) / 1000; this.last = now;
+    const dt = Math.min(0.05, real);
+    this.t += real;
+    if (real > 0) this.fps += (1 / real - this.fps) * 0.08;
+    const inp = this.input, w = this.world;
+    inp.poll(dt);
+
+    // debug keys
+    if (inp.keyHit('F3')) this.debug = !this.debug;
+    if (this.debug) {
+      if (inp.keyHit('F4')) w.god = !w.god;
+      if (inp.keyHit('F6')) w.warp(w.zone);
+      for (let i = 0; i < 6; i++) if (inp.keyHit('Digit' + (i + 1))) w.warp(i);
+    }
+
+    if (this.mode === 'menu') {
+      // slow orbit around the landing pad
+      const pad = w.level.padPos, a = this.t * 0.14 + 0.6;
+      this.cam.position.set(pad.x + Math.cos(a) * 25, pad.y + 10 + Math.sin(this.t * 0.2) * 2, pad.z + Math.sin(a) * 25);
+      this.cam.up.set(0, 1, 0); this.cam.lookAt(pad.x - 3, pad.y + 4, pad.z + 1);
+      if (this.cam.fov !== 50) { this.cam.fov = 50; this.cam.updateProjectionMatrix(); }
+      w.particles.update(dt);
+      this.audio.engine(0, false, false);
+    } else {
+      // lost pointer lock while flying means the player pressed Esc
+      if (this.wasLocked && !inp.locked && this.running) this.pause();
+      if (this.running) {
+        if (inp.pauseHit()) this.pause();
+        else if (!this.frozen) {
+          if (inp.restartHeld() && !w.complete) { this.restartHold += dt; if (this.restartHold > 0.7) { this.startMission(false); } } else this.restartHold = 0;
+          const c = w.complete || w.failed ? ZERO : inp.controls();
+          w.step(dt, c);
+        }
+      } else if (this.menu && this.endShown && !this.frozen) {
+        w.step(dt, ZERO); // the world keeps moving behind the results
+      } else if (this.menu && inp.keyHit(this.settings.keys.restart?.[0] ?? 'KeyR') && !inp.capture) this.startMission(false);
+      if (!this.endShown && (w.complete || w.failed) && !this.menu) {
+        this.endShown = true; w.freezePlayer = true;
+        if (w.complete) w.rig.root.visible = false;
+        this.open(this.endMenu(w.complete), false);
+      }
+      this.placeCamera(dt);
+    }
+    this.wasLocked = inp.locked;
+
+    if (this.menu) updateMenu(this.menu, inp, dt, this.audio);
+
+    // hurt tint goes through the palette pass so it stays on-palette
+    const hf = this.mode === 'play' ? w.hurtFlash : 0;
+    this.px.setTint(0.9, 0.28, 0.22, hf > 0.5 ? 0.3 : 0);
+    this.px.render(w.scene, this.cam);
+    this.tris = this.px.tris;
+    this.drawHud();
+    inp.endFrame();
+  }
+
+  private placeCamera(dt: number): void {
+    const w = this.world;
+    if (w.complete && this.endShown) {
+      const a = this.t * 0.2;
+      this.cam.position.set(BOSS_POS.x + Math.cos(a) * 210, w.boss.origin.y + 95, BOSS_POS.z + Math.sin(a) * 210);
+      this.cam.up.set(0, 1, 0); this.cam.lookAt(BOSS_POS.x, w.boss.origin.y + 35, BOSS_POS.z);
+      return;
+    }
+    if (!w.playerAlive) return; // camera holds where the ship went down
+    if (this.running || this.frozen) this.chase.update(dt, w.flight, (x, z) => w.ground(x, z));
+  }
+
+  private drawHud(): void {
+    const h = this.hud, w = this.world;
+    h.clear();
+    if (this.mode === 'menu') {
+      if (this.menu && this.menu.o.plain) {
+        h.g.drawImage(this.logo, 20, 26);
+        h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.1', 24, 100, COL.pale);
+        h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
+        h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
+      } else h.dither();
+    } else {
+      if (!this.endShown) {
+        h.flight(w, this.cam, this.input, this.t);
+        if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
+        // first seconds of a mission: remind the player of the basics
+        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu) {
+          const d = this.input.device;
+          const l = d === 'pad' ? ['LEFT STICK STEER   RIGHT STICK ROLL', 'RT FIRE   A MISSILE   RB BOOST']
+            : d === 'touch' ? ['LEFT THUMB STEERS', 'FIRE AT ANYTHING WITH RED BRACKETS']
+            : ['MOUSE OR ARROWS STEER   A / D ROLL', 'CLICK OR J FIRE   SPACE MISSILE   SHIFT BOOST'];
+          h.text(l[0], h.w / 2, h.h - 58, COL.white, 1); h.text(l[1], h.w / 2, h.h - 48, COL.pale, 1);
+        }
+        if (this.debug) h.debug(w, this.fps, this.tris);
+        if (this.menu) h.dither();
+      }
+    }
+    if (this.menu) drawMenu(h, this.menu, this.t);
+    // pixel pointer for menus
+    if (this.menu && this.input.device === 'kbm' && this.input.pointer.x >= 0) {
+      const x = Math.round(this.input.pointer.x), y = Math.round(this.input.pointer.y);
+      for (let i = 0; i < 6; i++) { h.rect(x, y + i, i + 1, 1, COL.navy); }
+      for (let i = 0; i < 5; i++) { h.rect(x, y + i, Math.max(1, i), 1, COL.white); }
+    }
+  }
+}
+
+function boot(): void {
+  try {
+    const game = new Game();
+    if (TEST) {
+      (window as any).__palax = {
+        game, world: game.world, input: game.input,
+        // run the simulation without waiting for frames
+        sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.dodge = 0; } },
+      };
+    }
+  } catch (e) {
+    const f = document.getElementById('fail')!;
+    f.style.display = 'block';
+    f.textContent = 'PALAX could not start: ' + (e as Error).message + '. A browser with WebGL 2 is needed.';
+    (document.getElementById('view') as HTMLElement).style.display = 'none';
+    console.error(e);
+  }
+}
+// Keeps a copy for offline play when the game is on its own web address (never inside a frame,
+// on test pages, or where the build has no manifest and sw.js next to the page).
+async function registerOffline(): Promise<void> {
+  try {
+    if (TEST || !('serviceWorker' in navigator) || !document.querySelector('link[rel="manifest"]')) return;
+    let framed = true;
+    try { framed = window.top !== window.self; } catch { /* cross-origin frame */ }
+    if (framed) return;
+    if (!(location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) return;
+    const url = new URL('sw.js', location.href);
+    const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
+    if (!head || !head.ok) return;
+    await navigator.serviceWorker.register(url, { scope: './' });
+  } catch { /* the game still works online */ }
+}
+boot();
+void registerOffline();

@@ -1,0 +1,200 @@
+import * as THREE from 'three';
+import { PLAYER, TUNE, WEAPON } from '../config';
+import { C, css } from '../palette';
+import { Input } from '../game/input';
+import { World } from '../game/world';
+import { Target } from '../game/types';
+import { drawText } from './font';
+
+export const COL = {
+  cyan: css(C.cyan), white: css(C.white), pale: css(C.pale), amber: css(C.amber), red: css(C.red), navy: css(C.navy),
+  shadow: css(C.shadow), graphite: css(C.graphite), orange: css(C.orange), steel: css(C.steel), blue: css(C.blue), green: css(C.green), yellow: css(C.yellow), darkred: css(C.darkred),
+};
+
+const v = new THREE.Vector3();
+
+export class Hud {
+  g: CanvasRenderingContext2D;
+  w = 456; h = 248;
+  private dim: HTMLCanvasElement | null = null;
+  constructor(public canvas: HTMLCanvasElement) {
+    this.g = canvas.getContext('2d')!;
+    this.resize();
+  }
+  resize(): void { this.w = this.canvas.width; this.h = this.canvas.height; this.g.imageSmoothingEnabled = false; this.dim = null; }
+  clear(): void { this.g.clearRect(0, 0, this.w, this.h); }
+
+  rect(x: number, y: number, w: number, h: number, col: string): void { this.g.fillStyle = col; this.g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+  frame(x: number, y: number, w: number, h: number, col: string): void { this.rect(x, y, w, 1, col); this.rect(x, y + h - 1, w, 1, col); this.rect(x, y, 1, h, col); this.rect(x + w - 1, y, 1, h, col); }
+  panel(x: number, y: number, w: number, h: number, border = COL.cyan): void { this.rect(x, y, w, h, COL.navy); this.frame(x, y, w, h, border); this.frame(x + 2, y + 2, w - 4, h - 4, COL.shadow); }
+  text(s: string, x: number, y: number, col = COL.white, align = 0, scale = 1): void { drawText(this.g, s, x, y, col, align, scale); }
+
+  // Segmented bar: hard blocks, no gradients.
+  bar(x: number, y: number, w: number, h: number, frac: number, col: string, back = COL.shadow): void {
+    this.rect(x - 1, y - 1, w + 2, h + 2, COL.navy);
+    this.rect(x, y, w, h, back);
+    const segs = Math.floor(w / 4), on = Math.round(segs * Math.max(0, Math.min(1, frac)));
+    this.g.fillStyle = col;
+    for (let i = 0; i < on; i++) this.g.fillRect(x + i * 4, y, 3, h);
+  }
+
+  // Checkerboard dim behind menus.
+  dither(): void {
+    if (!this.dim) {
+      this.dim = document.createElement('canvas'); this.dim.width = this.w; this.dim.height = this.h;
+      const d = this.dim.getContext('2d')!; d.fillStyle = COL.navy;
+      for (let y = 0; y < this.h; y++) for (let x = y & 1; x < this.w; x += 2) d.fillRect(x, y, 1, 1);
+    }
+    this.g.drawImage(this.dim, 0, 0);
+  }
+
+  project(p: THREE.Vector3, cam: THREE.PerspectiveCamera): { x: number; y: number; front: boolean } {
+    v.copy(p).project(cam);
+    const front = v.z < 1 && v.z > -1;
+    return { x: (v.x * 0.5 + 0.5) * this.w, y: (-v.y * 0.5 + 0.5) * this.h, front };
+  }
+
+  private brackets(x: number, y: number, s: number, col: string, len = 3): void {
+    x = Math.round(x); y = Math.round(y); s = Math.round(s);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const cx = x + sx * s, cy = y + sy * s;
+      this.rect(sx < 0 ? cx : cx - len + 1, cy, len, 1, col);
+      this.rect(cx, sy < 0 ? cy : cy - len + 1, 1, len, col);
+    }
+  }
+
+  flight(w: World, cam: THREE.PerspectiveCamera, inp: Input, t: number): void {
+    const g = this.g, W = this.w, H = this.h, fl = w.flight;
+    const blink = Math.floor(t * 5) % 2 === 0;
+    const touch = inp.device === 'touch';
+    const focal = (H / 2) / Math.tan((cam.fov * Math.PI) / 360);
+
+    // --- enemy markers
+    const edge: Target[] = [];
+    for (const e of w.targets) {
+      const d = e.pos.distanceTo(fl.pos);
+      if (d > 1100) continue;
+      const p = this.project(e.pos, cam);
+      const on = p.front && p.x > 4 && p.x < W - 4 && p.y > 4 && p.y < H - 4;
+      if (!on) { if (d < 700) edge.push(e); continue; }
+      const s = Math.max(5, Math.min(34, (e.radius / d) * focal + 3));
+      if (e === w.lockTarget && w.locked) {
+        this.brackets(p.x, p.y, s + 1, COL.amber, 4);
+        this.rect(p.x - s - 1, p.y, 3, 1, COL.amber); this.rect(p.x + s - 1, p.y, 3, 1, COL.amber);
+        this.rect(p.x, p.y - s - 1, 1, 3, COL.amber); this.rect(p.x, p.y + s - 1, 1, 3, COL.amber);
+        this.text('LOCK', p.x, p.y + s + 3, COL.amber, 1);
+        this.text(Math.round(d) + '', p.x, p.y - s - 10, COL.amber, 1);
+      } else if (e === w.lockTarget && w.lockProgress > 0) {
+        const k = 1 - Math.min(1, w.lockProgress / WEAPON.lockTime);
+        this.brackets(p.x, p.y, s + 2 + k * 14, blink ? COL.white : COL.amber, 3);
+        this.brackets(p.x, p.y, s, COL.red, 2);
+      } else this.brackets(p.x, p.y, s, COL.red, 2);
+    }
+    // off-screen threat arrows
+    for (const e of edge) {
+      v.copy(e.pos).applyMatrix4(cam.matrixWorldInverse);
+      let ax = v.x, ay = v.y; const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
+      const px = W / 2 + ax * (W / 2 - 12) * 0.92, py = H / 2 - ay * (H / 2 - 12) * 0.92;
+      this.rect(px - 2, py - 2, 5, 5, COL.navy); this.rect(px - 1, py - 1, 3, 3, blink ? COL.red : COL.orange);
+      this.rect(px + Math.round(ax * 3), py - Math.round(ay * 3), 1, 1, COL.red);
+    }
+
+    // --- crosshair where the cannons converge
+    v.copy(fl.pos).addScaledVector(fl.fwd, 380);
+    const ch = this.project(v, cam);
+    const cx = Math.round(ch.x), cy = Math.round(ch.y);
+    const cc = w.locked ? COL.amber : COL.cyan;
+    for (const [dx, dy, ww, hh] of [[-7, 0, 4, 1], [4, 0, 4, 1], [0, -7, 1, 4], [0, 4, 1, 4]] as number[][]) { this.rect(cx + dx + 1, cy + dy + 1, ww, hh, COL.navy); this.rect(cx + dx, cy + dy, ww, hh, cc); }
+    this.rect(cx, cy, 1, 1, COL.white);
+    // mouse steering cursor
+    if (inp.mouseActive && inp.device === 'kbm') {
+      const mx = Math.round(W / 2 + inp.cursor.x * H * 0.36), my = Math.round(H / 2 - inp.cursor.y * H * 0.36);
+      this.frame(mx - 2, my - 2, 5, 5, COL.navy); this.frame(mx - 1, my - 1, 3, 3, COL.white);
+    }
+
+    // --- top left: title and armour
+    this.text('PALAX / KORAN', 6, 5, COL.cyan);
+    const hpF = w.hp / PLAYER.hp, lowHp = hpF < 0.3;
+    this.text('ARMOUR', 6, 17, lowHp && blink ? COL.red : COL.white);
+    this.bar(46, 17, 80, 7, hpF, lowHp ? COL.red : hpF < 0.6 ? COL.amber : COL.cyan);
+    // --- top right: objective and target
+    this.text('OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 6, 5, COL.white, 2);
+    const left = w.objectiveLeft;
+    this.text(w.objectiveText + (left > 0 && w.zone < 5 && !w.encounters[w.zone].cleared && w.encounters[w.zone].active ? '  ' + left + ' LEFT' : ''), W - 6, 15, COL.pale, 2);
+    if (w.lockTarget && (w.locked || w.lockProgress > 0)) {
+      const tg = w.lockTarget;
+      this.text('TARGET: ' + tg.name, W - 6, 27, COL.red, 2);
+      this.bar(W - 6 - 60, 37, 60, 4, tg.hp / tg.maxHp, COL.red);
+    }
+    // --- boss bar
+    if (w.boss.active) {
+      const bw = 168, bx = (W - bw) / 2;
+      this.text('SCRAP-HAULER COMMAND RIG', W / 2, 26, COL.red, 1);
+      this.bar(bx, 36, bw, 5, w.boss.totalHp / w.boss.totalMax, COL.red);
+      w.boss.turrets.forEach((tu, i) => { this.rect(bx - 9 + i * (bw + 13), 35, 6, 7, COL.navy); this.rect(bx - 8 + i * (bw + 13), 36, 4, 5, tu.alive ? COL.orange : COL.graphite); });
+    }
+    // --- bottom left: speed and boost (moved up on touch so thumbs do not cover them)
+    const by = touch ? 29 : H - 30, bxl = 6;
+    const stalled = fl.stalled;
+    this.text('SPEED ' + String(Math.round(fl.speed)).padStart(3, ' '), bxl, by, stalled && blink ? COL.red : COL.cyan);
+    this.bar(bxl + 58, by, 68, 7, fl.speed / TUNE.boostSpeed, stalled ? COL.red : fl.boosting ? COL.white : COL.cyan);
+    this.rect(bxl + 58 + Math.round((TUNE.stall / TUNE.boostSpeed) * 68), by - 2, 1, 2, COL.red);
+    this.text('BOOST', bxl, by + 12, fl.boostLock ? COL.red : COL.white);
+    this.bar(bxl + 58, by + 12, 68, 7, fl.boost / TUNE.boostMax, fl.boosting ? COL.white : COL.blue);
+    // --- bottom right: weapons
+    const wy = touch ? 49 : H - 30, wx = W - 6;
+    this.text('GUN', wx - 78, wy, COL.amber);
+    this.text('PULSE', wx, wy, COL.amber, 2);
+    this.text('MSL', wx - 78, wy + 12, COL.amber);
+    if (w.missileCd > 0) this.bar(wx - 48, wy + 12, 48, 7, 1 - w.missileCd / WEAPON.missileCooldown, COL.amber);
+    else this.text(w.locked ? 'LOCKED' : 'READY', wx, wy + 12, w.locked ? (blink ? COL.white : COL.amber) : COL.amber, 2);
+
+    // --- messages
+    if (w.bannerT > 0 && w.bannerTitle) {
+      const tw = w.bannerTitle.length * 6 + 16;
+      this.rect(W / 2 - tw / 2, 46, tw, 11, COL.navy); this.rect(W / 2 - tw / 2, 57, tw, 1, COL.cyan);
+      this.text(w.bannerTitle, W / 2, 48, COL.white, 1);
+      if (w.bannerSub) this.text(w.bannerSub, W / 2, 61, COL.amber, 1);
+    }
+    if (w.warn && blink) this.text(w.warn, W / 2, 74, COL.red, 1);
+    if (w.noticeT > 0) this.text(w.notice, W / 2, 122, css(w.noticeCol), 1);
+    if (stalled && w.playerAlive) { if (blink) this.text('STALL', W / 2, 132, COL.red, 1, 2); this.text('DIVE OR BOOST TO RECOVER', W / 2, 150, COL.white, 1); }
+    if (w.completeT >= 0) this.text('RIG DESTROYED', W / 2, 74, COL.amber, 1, 2);
+
+    // --- damage and low armour: hard red frame
+    if (w.hurtFlash > 0.4 || (lowHp && blink && w.playerAlive)) { this.frame(0, 0, W, H, COL.red); this.frame(1, 1, W - 2, H - 2, COL.red); if (w.hurtFlash > 0.7) this.frame(2, 2, W - 4, H - 4, COL.darkred); }
+
+    if (touch) this.touch(inp);
+    else this.text('ESC MENU', W / 2, H - 10, COL.steel, 1);
+    void g;
+  }
+
+  private touch(inp: Input): void {
+    const s = inp.stick;
+    this.frame(s.cx - 31, s.cy - 31, 62, 62, COL.steel);
+    this.frame(s.cx - 30, s.cy - 30, 60, 60, COL.navy);
+    const kx = Math.round(s.cx + s.x * 24), ky = Math.round(s.cy + s.y * 24);
+    this.rect(kx - 8, ky - 8, 16, 16, COL.navy); this.frame(kx - 8, ky - 8, 16, 16, COL.cyan); this.rect(kx - 2, ky - 2, 4, 4, COL.cyan);
+    for (const b of inp.buttons) {
+      const col = b.id === 'fire' ? COL.amber : b.id === 'boost' ? COL.blue : b.id === 'missile' ? COL.orange : COL.white;
+      const r = b.r;
+      this.frame(b.x - r, b.y - r, r * 2, r * 2, COL.navy);
+      this.frame(b.x - r + 1, b.y - r + 1, r * 2 - 2, r * 2 - 2, col);
+      if (b.down) this.rect(b.x - r + 3, b.y - r + 3, r * 2 - 6, r * 2 - 6, col);
+      this.text(b.label, b.x, b.y - 3, b.down ? COL.navy : col, 1);
+    }
+  }
+
+  debug(w: World, fps: number, tris: number): void {
+    const fl = w.flight, R = 180 / Math.PI;
+    const lines = [
+      'FPS ' + fps.toFixed(0) + '  TRIS ' + tris,
+      'SPD ' + fl.speed.toFixed(0) + '  POS ' + fl.pos.x.toFixed(0) + ' ' + fl.pos.y.toFixed(0) + ' ' + fl.pos.z.toFixed(0),
+      'PITCH ' + (Math.asin(fl.fwd.y) * R).toFixed(0) + ' YAW ' + (Math.atan2(-fl.fwd.x, fl.fwd.z) * R).toFixed(0) + ' ROLL ' + (fl.rollAngle * R).toFixed(0),
+      'ZONE ' + (w.zone + 1) + '  ENEMIES ' + w.targets.length + '  PARTICLES ' + w.particles.count,
+      'F4 GOD ' + (w.god ? 'ON' : 'OFF') + '  F6 RESTART ZONE  1-6 WARP',
+    ];
+    this.rect(4, 96, 220, lines.length * 9 + 4, COL.navy);
+    lines.forEach((l, i) => this.text(l, 7, 99 + i * 9, COL.green, 0, 1));
+  }
+}
