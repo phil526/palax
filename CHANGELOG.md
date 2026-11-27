@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10, 27 November 2026
+
+The graphics pass. All twelve ideas.
+
+- Explosions: white flash, fireball of cubes, shock ring, tumbling debris, embers and lingering smoke. Big ones close by white the frame out for an instant. Plasma and shield blasts burn teal and blue.
+- Lighting: a low sun with long shadows across the canyon, a rim of light on every model, and up to four moving lights at once, so bolts, missiles, explosions, the bomb and the boost exhaust light the rock and the ships around them.
+- Speed: streaks under boost and a camera hum.
+- Sky: drifting high cloud, Solaris with a halo and rays, ringed Nexus, Velta and Draxis.
+- Richer canyon: turning bucket wheels and wind pumps, pump jacks, cranes, cable cars, pipelines, wrecks, camps, blinking beacons, and banded strata in the rock.
+- Weapons: bolts with a hot core and a fading tail, sparks thrown along the shot, dust from ground hits.
+- Enemy damage: two worn stages with lost plates, scorching and smoke. Most fliers and the gunship now burn and spiral down before they blow up. A wreck never comes toward the ship.
+- Dust storm: sand blown across the picture, silhouettes of hulks, lightning and thunder.
+- HUD: pulsing lock reticle with a lock-on ring, icons for pick-ups and weapons, a wedge that points at where a hit came from, 40x40 radio portraits.
+- Colour grade for each of the six zones.
+- Slow motion on the shot that kills the Scrap-Hauler and on its final blast.
+- Ship detail, the twelfth idea, was built in 0.9.
+- 113 automated checks.
+
 ## 0.9, 27 November 2026
 
 The Sunlance, rebuilt. All twelve ship ideas.

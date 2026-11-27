@@ -8,11 +8,12 @@ import { GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, tu
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
 import { CHECKPOINT, Koran, START, STORM, ZONES, AABB } from '../level/koran';
 import { routeAt } from '../level/terrain';
-import { BoltRenderer, Particles } from '../render/effects';
+import { BoltRenderer, PLASMA, Particles } from '../render/effects';
 import { shared, voxMaterial } from '../render/materials';
 import { ScrapHauler } from './boss';
 import { Enemy, EnemyKind, Entry } from './enemies';
 import { Flight, RailPoint } from './flight';
+import { Fx } from './fx';
 import { Controls } from './input';
 import { Powers } from './powers';
 import { Bolt, D2R, Missile, Target, clamp, rand, turnToward } from './types';
@@ -50,14 +51,16 @@ const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3
 const UPV = new THREE.Vector3(0, 1, 0);
 const PROBES = [new THREE.Vector3(0, -0.4, 9), new THREE.Vector3(0, 0, -6), new THREE.Vector3(6, -0.3, -4), new THREE.Vector3(-6, -0.3, -4), new THREE.Vector3(0, -1.4, 0)];
 const FOG_CLEAR = new THREE.Color(C.sandHi), FOG_STORM = new THREE.Color(C.desert2);
+const MENU_LIGHT = 2.5; // the menu camera stands on this bearing from the pad
 
 export class World {
   scene = new THREE.Scene();
   level = new Koran();
   flight = new Flight();
   rig: SunlanceRig = buildSunlance();
-  particles = new Particles(1500);
-  boltR = new BoltRenderer(280);
+  particles = new Particles(2600);
+  boltR = new BoltRenderer(700);
+  fx: Fx;
   boss: ScrapHauler;
   pw!: Powers;
   enemies: Enemy[] = [];
@@ -89,6 +92,7 @@ export class World {
   private saved = { missileLevel: 1, bombs: WEAPON.bombStart };
   bomb = { active: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0 };
   flashT = 0; // plasma flash
+  got: { kind: PickupKind; t: number } = { kind: 'bomb', t: 0 }; // the pick-up just collected (HUD icon)
   private pickupMat = voxMaterial({ unlit: true, fogAmt: 0.5 });
   private pickupGeo: Record<string, THREE.BufferGeometry> = {};
   private trailL = new THREE.Vector3(); private trailR = new THREE.Vector3(); private trailInit = false;
@@ -121,6 +125,8 @@ export class World {
     this.scene.add(this.turntable);
     this.flight.rail = (z) => this.railAt(z);
     this.pw = new Powers(this);
+    this.fx = new Fx(this);
+    this.particles.onBoom = (x, y, z, size, col) => this.fx.boom(x, y, z, size, col);
     this.reset(false);
   }
 
@@ -142,6 +148,7 @@ export class World {
   }
   encounterActive(i: number): boolean { return !!this.encounters[i] && this.encounters[i].active; }
   shake(a: number): void { this.onShake(a); }
+  thunder(dist: number): void { this.audio.thunder(dist); this.shake(dist < 300 ? 0.35 : 0.15); }
   banner(title: string, sub: string, t = 3.5): void { this.bannerTitle = title; this.bannerSub = sub; this.bannerT = t; }
   say(text: string, col: number = C.amber, t = 2.2): void { this.notice = text; this.noticeT = t; this.noticeCol = col; }
   // Radio message with a portrait. Lines are placeholder wording, not canon.
@@ -158,7 +165,7 @@ export class World {
     this.enemies = [];
     for (const b of this.bolts) b.active = false;
     for (const m of this.missiles) m.active = false;
-    this.particles.clear();
+    this.particles.clear(); this.fx.reset();
     const keep = fromCheckpoint && this.checkpoint;
     const labels = ['CLEAR THE RIM PATROL', 'SURVIVE THE CANYON CHASE', 'BREAK THE BRIDGE DEFENCE', 'DESTROY THE GUNSHIP AND ESCORTS', 'CROSS THE DUST STORM', 'DESTROY THE SCRAP-HAULER'];
     const trig = [140, 1000, 2380, 3380, 4480, 5800];
@@ -183,10 +190,10 @@ export class World {
     this.boss.reset(keep && this.introSeen);
     this.pw.reset(keep, keep ? CHECKPOINT.z : -1e9);
     this.hp = this.pw.maxHp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
-    this.hitCd = 1; this.hurtFlash = 0; this.deadT = 0; this.missileCd = 0;
+    this.hitCd = 1; this.hurtFlash = 0; this.hurtDir.t = 0; this.deadT = 0; this.missileCd = 0;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
     this.bannerT = 0; this.noticeT = 0; this.msgZone = -1; this.trailInit = false;
-    this.bomb.active = false; this.flashT = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false;
+    this.bomb.active = false; this.flashT = 0; this.got.t = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false;
     this.spawnPickups(keep ? CHECKPOINT.z : -1e9);
     this.radioT = 0; if (!keep) this.radioDone.clear();
     this.rig.root.visible = true;
@@ -326,6 +333,7 @@ export class World {
       text = (this.hp > before ? 'ARMOUR +' + Math.round(this.hp - before) + '  ' : '') + 'BONUS +' + POWER.surplusScore;
     }
     const col = PICKUP_INFO[p.kind].col;
+    this.got = { kind: p.kind, t: 1.6 };
     this.say(text, col, 2.4);
     this.particles.sparks(p.pos.x, p.pos.y, p.pos.z, col, 14, 70);
     this.audio.pickup();
@@ -343,6 +351,7 @@ export class World {
   step(dt: number, c: Controls): void {
     this.time += dt;
     shared.uTime.value = this.time;
+    this.level.animate(this.time);
     this.warn = '';
     if (this.launch) { this.stepLaunch(dt, c); return; }
     if (this.cine) { this.stepIntro(dt, c); return; }
@@ -368,7 +377,7 @@ export class World {
     }
     this.hitCd = Math.max(0, this.hitCd - dt);
     this.volleyT = Math.max(0, this.volleyT - dt); this.missileGapT = Math.max(0, this.missileGapT - dt);
-    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3);
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3); this.hurtDir.t = Math.max(0, this.hurtDir.t - dt);
     this.targets.length = 0;
     for (const e of this.enemies) { e.update(dt); if (e.alive) this.targets.push(e); }
     this.boss.update(dt);
@@ -380,9 +389,10 @@ export class World {
     this.pw.update(dt);
     this.updateMissiles(dt);
     this.updatePickups(dt);
-    this.flashT = Math.max(0, this.flashT - dt * 2.4);
+    this.flashT = Math.max(0, this.flashT - dt * 2.4); this.got.t = Math.max(0, this.got.t - dt);
     this.mission(dt);
     this.effects(dt);
+    this.fx.update(dt);
     this.particles.update(dt);
     this.syncShip(dt);
     this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioT = Math.max(0, this.radioT - dt);
@@ -428,10 +438,17 @@ export class World {
   }
 
   // ---- player damage and collisions -----------------------------------------------
-  damagePlayer(dmg: number): void {
+  // `from`: where the hit came from, for the direction flash on the HUD.
+  hurtDir = { x: 0, y: 0, t: 0 };
+  damagePlayer(dmg: number, from?: THREE.Vector3): void {
     if (!this.playerAlive || this.god || this.completeT >= 0 || this.complete) return;
     if (this.pw.invuln > 0 || this.pw.absorb()) return;
     this.hp -= dmg; this.stats.damage += dmg; this.hurtFlash = 1;
+    if (from) {
+      const fl = this.flight, dx = from.x - fl.pos.x, dy = from.y - fl.pos.y, dz = from.z - fl.pos.z;
+      const x = dx * fl.right.x + dy * fl.right.y + dz * fl.right.z, y = dx * fl.up.x + dy * fl.up.y + dz * fl.up.z, l = Math.hypot(x, y);
+      if (l > 0.01) { this.hurtDir.x = x / l; this.hurtDir.y = y / l; this.hurtDir.t = 0.9; }
+    }
     if (this.rolls === 0 && this.rollHints < 4 && this.rollHintT <= 0 && this.hp > 0) { this.rollHints++; this.rollHintT = 4; }
     this.shake(0.5 + dmg * 0.02); this.audio.hurt();
     if (this.hp > 0) this.pw.bigHit(dmg);
@@ -486,7 +503,7 @@ export class World {
       fl.offVX *= 0.2; fl.offVY *= 0.2;
       if (this.hitCd <= 0) {
         this.hitCd = 0.9;
-        this.damagePlayer(10);
+        this.damagePlayer(10, v4);
         this.particles.sparks(v4.x, v4.y, v4.z, C.sand, 10, 45);
         this.audio.clank();
       }
@@ -516,7 +533,7 @@ export class World {
         fl.speed = Math.max(70, fl.speed * (0.8 - 0.3 * impact));
         if (this.hitCd <= 0) {
           this.hitCd = 0.75;
-          this.damagePlayer(Math.round(9 + 30 * impact));
+          this.damagePlayer(Math.round(9 + 30 * impact), v1);
           this.particles.sparks(v1.x, v1.y, v1.z, C.sand, 10, 45);
           this.audio.clank();
         }
@@ -536,7 +553,7 @@ export class World {
     for (const e of this.enemies) {
       if (!e.alive || (this.rails && e.pos.z < fl.pos.z - 6)) continue;
       if (e.pos.distanceToSquared(fl.pos) < (e.radius + 2.5) ** 2) {
-        this.hitCd = 0.75; e.hit(60, e.pos); this.damagePlayer(18);
+        this.hitCd = 0.75; e.hit(60, e.pos); this.damagePlayer(18, e.pos);
         v2.copy(fl.pos).sub(e.pos).normalize();
         if (this.rails) fl.nudge(v2.x * 6, v2.y * 6); else fl.pos.addScaledVector(v2, 6);
         break;
@@ -567,6 +584,7 @@ export class World {
     if (ci.t > 0.7 && ci.t < ci.dur - 0.3 && (c.fire || c.missile || c.bomb)) ci.t = ci.dur;
     this.boss.intro(ci.t, dt);
     this.boss.update(dt);
+    this.fx.update(dt);
     this.particles.update(dt);
     this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioT = Math.max(0, this.radioT - dt);
     this.hurtFlash = 0;
@@ -688,6 +706,7 @@ export class World {
     const pulse = 3.2 + Math.sin(this.time * 30) * 0.7;
     this.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, pulse, pulse, C.teal);
     this.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, pulse * 0.55, pulse * 0.55, C.pale);
+    this.fx.light(b.pos.x, b.pos.y, b.pos.z, C.teal, 95, 0, 1.1);
     this.particles.spawn({ x: b.pos.x + rand(-1.5, 1.5), y: b.pos.y + rand(-1.5, 1.5), z: b.pos.z, life: 0.4, s0: 2.2, s1: 0.4, c0: C.pale, c1: C.teal, a0: 1, a1: 0.3 });
   }
 
@@ -699,12 +718,13 @@ export class World {
     for (const q of this.bolts) if (q.active && q.owner === 1 && Math.hypot(q.x - b.pos.x, q.y - b.pos.y, q.z - b.pos.z) < R * 1.15) q.active = false;
     for (const m of this.missiles) if (m.active && m.owner === 1 && m.pos.distanceTo(b.pos) < R * 1.15) m.active = false;
     const P = this.particles;
-    P.explosion(b.pos.x, b.pos.y, b.pos.z, 26, [C.teal, C.pale, C.white, C.cyan]);
+    P.explosion(b.pos.x, b.pos.y, b.pos.z, 26, [C.teal, C.pale, C.white, C.cyan], 0, 0, 0, PLASMA);
     for (let i = 0; i < 70; i++) {
       // expanding shell
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = R / 0.45;
       P.spawn({ x: b.pos.x, y: b.pos.y, z: b.pos.z, vx: Math.cos(a) * s * sp, vy: u * sp, vz: Math.sin(a) * s * sp, life: 0.45, s0: 5, s1: 1.2, c0: C.pale, c1: C.teal, a0: 1, a1: 0.4 });
     }
+    this.fx.light(b.pos.x, b.pos.y, b.pos.z, C.teal, 380, 0.6, 1.5);
     this.flashT = 1; this.shake(1.3);
     this.audio.explosion(true); this.audio.bomb();
   }
@@ -742,14 +762,22 @@ export class World {
   private updateBolts(dt: number): void {
     const fl = this.flight, R = this.boltR;
     R.begin();
+    // the bolts that light the rock: the newest and the farthest of the player's, and the enemy shot closest to the ship
+    let lNew: Bolt | null = null, lFar: Bolt | null = null, lEn: Bolt | null = null, enD = 1e12;
     for (const b of this.bolts) {
       if (!b.active) continue;
       const px = b.x, py = b.y, pz = b.z;
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.life -= dt;
       if (b.life <= 0) { b.active = false; continue; }
-      if (b.y < this.ground(b.x, b.z)) { b.active = false; this.particles.sparks(px, py, pz, C.sand, 3, 25); continue; }
+      const sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 1;
+      if (b.y < this.ground(b.x, b.z)) {
+        // a shot into the ground: sparks thrown back up the line of fire and a puff of dust
+        b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.sand, 4);
+        this.particles.spawn({ x: px, y: py + 1, z: pz, vx: rand(-4, 4), vy: rand(5, 11), vz: rand(-4, 4), life: 0.6, s0: 1.2, s1: 3.4, c0: C.sandHi, c1: C.desert2, a0: 0.6, a1: 0.04, drag: 1.5 });
+        continue;
+      }
       // The rig's own fire leaves through its hull: only the player's bolts stop on it.
-      if (b.owner === 0 ? this.solidHit(b.x, b.y, b.z, 0.3) : this.level.solidAt(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.sparks(px, py, pz, C.orange, 3, 25); if (b.owner === 0) this.audio.clank(); continue; }
+      if (b.owner === 0 ? this.solidHit(b.x, b.y, b.z, 0.3) : this.level.solidAt(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.orange, 4); if (b.owner === 0) this.audio.clank(); continue; }
       const dx = b.x - px, dy = b.y - py, dz = b.z - pz, l2 = dx * dx + dy * dy + dz * dz || 1;
       const near = (c: THREE.Vector3, r: number): boolean => {
         let t = ((c.x - px) * dx + (c.y - py) * dy + (c.z - pz) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -769,14 +797,22 @@ export class World {
       } else if (this.playerAlive && near(fl.pos, PLAYER.radius * (fl.deflecting ? 2.2 : 1) + b.wid * 0.5)) {
         b.active = false;
         if (fl.deflecting) { this.particles.sparks(v4.x, v4.y, v4.z, C.cyan, 8, 60); this.audio.clank(); this.deflects++; if (this.noticeT < 0.3) this.say('DEFLECTED', C.cyan, 0.7); }
-        else { this.particles.sparks(v4.x, v4.y, v4.z, C.red, 6, 40); this.damagePlayer(b.dmg); }
+        else { this.particles.sparks(v4.x, v4.y, v4.z, C.red, 6, 40); this.damagePlayer(b.dmg, v3.set(px - b.vx, py - b.vy, pz - b.vz)); }
         continue;
       }
-      const sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 1;
       v1.set(b.vx / sp, b.vy / sp, b.vz / sp);
       R.add(b.x, b.y, b.z, v1, b.len, b.wid, b.col);
       if (b.wid > 2) R.add(b.x, b.y, b.z, v1, b.len * 0.6, b.wid * 0.5, C.pale);
+      else R.add(b.x + v1.x * b.len * 0.2, b.y + v1.y * b.len * 0.2, b.z + v1.z * b.len * 0.2, v1, b.len * 0.5, b.wid * 0.45, C.pale); // hot core
+      // a dimmer tail behind it, as long as the distance it has flown allows
+      const tl = Math.min(b.len * 2.4, ((b.owner === 0 ? WEAPON.boltLife : 3.2) - b.life) * sp - b.len);
+      if (tl > 1.5) { const o = b.len * 0.5 + tl * 0.5; R.add(b.x - v1.x * o, b.y - v1.y * o, b.z - v1.z * o, v1, tl, b.wid * 0.5, b.owner === 0 ? C.blue : C.darkred); }
+      if (b.owner === 0) { if (!lNew || b.life > lNew.life) lNew = b; if (!lFar || b.life < lFar.life) lFar = b; }
+      else { const d2 = (b.x - fl.pos.x) ** 2 + (b.y - fl.pos.y) ** 2 + (b.z - fl.pos.z) ** 2; if (d2 < enD) { enD = d2; lEn = b; } }
     }
+    if (lNew) this.fx.light(lNew.x, lNew.y, lNew.z, lNew.col, 26, 0, 0.75);
+    if (lFar && lFar !== lNew) this.fx.light(lFar.x, lFar.y, lFar.z, lFar.col, 34, 0, 0.9);
+    if (lEn && enD < 420 * 420) this.fx.light(lEn.x, lEn.y, lEn.z, lEn.col, 30, 0, 0.9);
   }
 
   private updateMissiles(dt: number): void {
@@ -804,7 +840,7 @@ export class World {
           m.active = false;
           this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 5, [C.graphite, C.orange]);
           this.audio.explosion(false);
-          if (m.owner === 0) { m.target!.hit(m.dmg, m.pos); this.stats.hits++; } else if (!fl.deflecting) this.damagePlayer(m.dmg);
+          if (m.owner === 0) { m.target!.hit(m.dmg, m.pos); this.stats.hits++; } else if (!fl.deflecting) this.damagePlayer(m.dmg, v3.copy(m.pos).addScaledVector(m.dir, -40));
           continue;
         }
         if (m.owner === 1 && fl.deflecting && d < 170) m.tracking = false;
@@ -825,7 +861,9 @@ export class World {
       }
       R.add(m.pos.x, m.pos.y, m.pos.z, m.dir, 4.5, 1.3, m.owner === 0 ? C.white : C.darkred);
       R.add(m.pos.x - m.dir.x * 3, m.pos.y - m.dir.y * 3, m.pos.z - m.dir.z * 3, m.dir, 2, 1, m.owner === 0 ? C.orange : C.yellow);
+      if (m.pos.distanceToSquared(fl.pos) < 420 * 420) this.fx.light(m.pos.x - m.dir.x * 3, m.pos.y - m.dir.y * 3, m.pos.z - m.dir.z * 3, m.owner === 0 ? C.orange : C.red, 30, 0, 0.9);
     }
+    this.fx.draw();
     R.end();
   }
 
@@ -915,6 +953,7 @@ export class World {
         }
       }
       this.trailL.copy(v1); this.trailR.copy(v2);
+      if (boost && !this.freezePlayer) this.fx.light((v1.x + v2.x) / 2 - fl.fwd.x * 6, (v1.y + v2.y) / 2 - fl.fwd.y * 6, (v1.z + v2.z) / 2 - fl.fwd.z * 6, C.cyan, 44, 0, 0.7);
       // boost lights with a ring of flame off both nozzles
       if (this.boostFlare > 0.95) for (const e of [v1, v2]) for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
@@ -1066,14 +1105,20 @@ export class World {
   }
   menuSpin(dt: number): void {
     this.time += dt; shared.uTime.value = this.time;
+    this.level.animate(this.time);
     this.turn += dt * 0.3;
     this.menuPose();
     // Nero shifts his weight and follows the nose round
     this.neroMesh.rotation.y = 2.5 + Math.sin(this.time * 0.4) * 0.3;
+    this.zone = 0; this.storm = 0;
+    // the pad's floodlights: whichever side of the ship is turned from the sun still reads
+    const pad = this.level.padPos;
+    this.fx.light(pad.x + Math.sin(MENU_LIGHT) * 34, pad.y + 20, pad.z + Math.cos(MENU_LIGHT) * 34, C.pale, 78, 0, 0.6);
+    this.fx.update(dt);
     this.particles.update(dt);
   }
   // Clear the board for the menu scene.
-  menuReset(): void { this.particles.clear(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.menuPose(); }
+  menuReset(): void { this.particles.clear(); this.fx.reset(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.menuPose(); }
 
   // ---- launch: spool up on the pad, lift, and away down the canyon ------------------------------
   skipLaunch = false; // tests
@@ -1110,6 +1155,7 @@ export class World {
       P.spawn({ x: pad.x + Math.cos(a) * d, y: pad.y + 2.9, z: pad.z + Math.sin(a) * d, vx: Math.cos(a) * 15 * k, vy: rand(0.5, 3), vz: Math.sin(a) * 15 * k, life: rand(0.5, 0.9), s0: 0.8, s1: rand(2.2, 3.6), c0: C.sandHi, c1: C.desert2, a0: 0.5, a1: 0.03, drag: 1.6 });
     }
     this.effects(dt);
+    this.fx.update(dt);
     P.update(dt);
     this.syncShip(dt);
     fl.speed = sp;

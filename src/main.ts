@@ -308,11 +308,13 @@ class Game {
     requestAnimationFrame(() => this.loop());
     const now = performance.now();
     const real = (now - this.last) / 1000; this.last = now;
-    const dt = Math.min(0.05, real);
+    let dt = Math.min(0.05, real);
     this.t += real;
     if (real > 0) this.fps += (1 / real - this.fps) * 0.08;
-    const inp = this.input, w = this.world;
+    const inp = this.input, w = this.world, fx = w.fx;
     inp.poll(dt);
+    // slow motion (the boss kill): the world runs at a third of its speed and eases back
+    if (fx.slowT > 0 && this.mode === 'play' && !this.menu) { fx.slowT = Math.max(0, fx.slowT - dt); dt *= 1 - 0.68 * Math.min(1, fx.slowT / 0.35); }
 
     // debug keys
     if (inp.keyHit('F3')) this.debug = !this.debug;
@@ -336,6 +338,7 @@ class Game {
           if (inp.restartHeld() && !w.complete) { this.restartHold += dt; if (this.restartHold > 0.7) { this.startMission(false); } } else this.restartHold = 0;
           const c = w.complete || w.failed ? ZERO : inp.controls();
           w.step(dt, c);
+          if (w.flight.boosting && w.playerAlive && !w.launch && !w.cine) this.chase.shake = Math.max(this.chase.shake, 0.2); // the airframe hums under boost
         }
       } else if (this.menu && this.endShown && !this.frozen) {
         w.step(dt, ZERO); // the world keeps moving behind the results
@@ -354,8 +357,10 @@ class Game {
     // hurt tint goes through the palette pass so it stays on-palette
     const hf = this.mode === 'play' ? w.hurtFlash : 0;
     if (this.mode === 'play' && w.flashT > 0.5) this.px.setTint(0.95, 0.96, 0.88, 0.62); // plasma bomb flash
+    else if (this.mode === 'play' && fx.flashFrame > 0) this.px.setTint(0.96, 0.95, 0.86, 0.5); // a big blast close by whites the frame out
     else this.px.setTint(0.9, 0.28, 0.22, hf > 0.5 ? 0.3 : 0);
-    if (this.sheet) { this.px.setTint(0, 0, 0, 0); this.px.render(this.sheet.scene, this.sheet.cam); this.hud.clear(); inp.endFrame(); return; }
+    this.px.setGrade(fx.grade.mul, fx.grade.add, fx.grade.sat);
+    if (this.sheet) { this.px.setTint(0, 0, 0, 0); this.px.setGrade([1, 1, 1], [0, 0, 0], 1); this.px.render(this.sheet.scene, this.sheet.cam); this.hud.clear(); inp.endFrame(); return; }
     this.px.render(w.scene, this.cam);
     this.tris = this.px.tris;
     this.drawHud();
@@ -446,7 +451,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.9', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.10', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
         if (this.menu.sel === 2) { // paint

@@ -64,6 +64,8 @@ export class PixelRenderer {
     this.view.style.height = Math.round(this.h * s) + 'px';
   }
 
+  // Colour grade: per-channel gain, per-channel lift and saturation.
+  setGrade(mul: number[], add: number[], sat: number): void { (this.post.uniforms.uMul.value as THREE.Vector3).fromArray(mul); (this.post.uniforms.uAdd.value as THREE.Vector3).fromArray(add); this.post.uniforms.uSat.value = sat; }
   setTint(r: number, g: number, b: number, a: number): void { (this.post.uniforms.uTint.value as THREE.Vector4).set(r, g, b, a); }
 
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera): void {

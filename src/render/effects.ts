@@ -8,6 +8,7 @@ const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
 export interface PSpawn {
   x: number; y: number; z: number; vx?: number; vy?: number; vz?: number;
   life: number; s0: number; s1?: number; c0: number; c1?: number; a0?: number; a1?: number; grav?: number; drag?: number;
+  spin?: number; // radians a second: the cube tumbles
 }
 
 // Pooled voxel particles: debris, sparks, smoke, dust and engine trails.
@@ -15,9 +16,10 @@ export class Particles {
   readonly max: number;
   mesh: THREE.InstancedMesh;
   private n = 0;
-  private f: Float32Array; // 20 floats per particle
+  private f: Float32Array; // 22 floats per particle
+  onBoom: ((x: number, y: number, z: number, size: number, col: number) => void) | null = null; // every explosion reports here (light, flash)
   private alpha: THREE.InstancedBufferAttribute;
-  private static readonly S = 20;
+  private static readonly S = 22;
 
   constructor(max = 1400) {
     this.max = max;
@@ -51,6 +53,7 @@ export class Particles {
     f[o + 13] = tmpC2.r; f[o + 14] = tmpC2.g; f[o + 15] = tmpC2.b;
     f[o + 16] = p.a0 ?? 1; f[o + 17] = p.a1 ?? p.a0 ?? 1;
     f[o + 18] = p.grav ?? 0; f[o + 19] = p.drag ?? 0;
+    f[o + 20] = p.spin ?? 0; f[o + 21] = p.spin ? Math.random() * 6.28 : 0;
   }
 
   update(dt: number): void {
@@ -74,7 +77,11 @@ export class Particles {
       const tq = Math.floor(t * 4) / 3 > 1 ? 1 : Math.floor(t * 4) / 3;
       const s = f[o + 8] + (f[o + 9] - f[o + 8]) * t;
       const mo = i * 16;
-      m[mo] = s; m[mo + 5] = s; m[mo + 10] = s; m[mo + 12] = f[o]; m[mo + 13] = f[o + 1]; m[mo + 14] = f[o + 2];
+      if (f[o + 20] !== 0) { // tumbling debris
+        const a = (f[o + 21] += f[o + 20] * dt), b = a * 0.7, ca = Math.cos(a) * s, sa = Math.sin(a) * s, cb = Math.cos(b), sb = Math.sin(b);
+        m[mo] = ca; m[mo + 1] = 0; m[mo + 2] = -sa; m[mo + 4] = sa * sb; m[mo + 5] = cb * s; m[mo + 6] = ca * sb; m[mo + 8] = sa * cb; m[mo + 9] = -sb * s; m[mo + 10] = ca * cb;
+      } else { m[mo] = s; m[mo + 1] = 0; m[mo + 2] = 0; m[mo + 4] = 0; m[mo + 5] = s; m[mo + 6] = 0; m[mo + 8] = 0; m[mo + 9] = 0; m[mo + 10] = s; }
+      m[mo + 12] = f[o]; m[mo + 13] = f[o + 1]; m[mo + 14] = f[o + 2];
       col[i * 3] = f[o + 10] + (f[o + 13] - f[o + 10]) * tq;
       col[i * 3 + 1] = f[o + 11] + (f[o + 14] - f[o + 11]) * tq;
       col[i * 3 + 2] = f[o + 12] + (f[o + 15] - f[o + 12]) * tq;
@@ -94,38 +101,62 @@ export class Particles {
     }
   }
 
-  explosion(x: number, y: number, z: number, size: number, colours: number[], vx = 0, vy = 0, vz = 0): void {
-    // flash core
-    this.spawn({ x, y, z, life: 0.12, s0: size * 1.2, s1: size * 2.2, c0: C.pale, c1: C.yellow });
-    const nf = Math.round(6 + size * 1.2);
+  // Sparks thrown back off a surface, away from the shot that struck it.
+  hit(x: number, y: number, z: number, dx: number, dy: number, dz: number, col: number, n = 5): void {
+    this.spawn({ x, y, z, life: 0.07, s0: 1.7, s1: 0.6, c0: C.pale, c1: col });
+    for (let i = 0; i < n; i++) {
+      const sp = 26 + Math.random() * 44;
+      this.spawn({ x, y, z, vx: -dx * sp + rnd(26), vy: -dy * sp + rnd(26) + 8, vz: -dz * sp + rnd(26), life: 0.16 + Math.random() * 0.22, s0: 0.75, s1: 0.2, c0: C.pale, c1: col, grav: 60 });
+    }
+  }
+
+  // `hot`: the fireball's colours, brightest first (plasma weapons burn blue-green, not orange).
+  explosion(x: number, y: number, z: number, size: number, colours: number[], vx = 0, vy = 0, vz = 0, hot: number[] = FIRE): void {
+    this.onBoom?.(x, y, z, size, hot[1]);
+    // flash frame: a hard white core for a blink, then the fireball
+    this.spawn({ x, y, z, life: 0.05, s0: size * 2.4, s1: size * 2.8, c0: C.white });
+    this.spawn({ x, y, z, life: 0.14, s0: size * 1.2, s1: size * 2.2, c0: C.pale, c1: hot[0] });
+    const nf = Math.min(44, Math.round(6 + size * 1.4)), cap = 4 + size * 0.28;
     for (let i = 0; i < nf; i++) {
-      const r = size * 0.5;
+      const r = size * 0.55;
       this.spawn({
         x: x + rnd(r), y: y + rnd(r), z: z + rnd(r), vx: vx * 0.5 + rnd(size * 5), vy: vy * 0.5 + rnd(size * 5) + size * 2, vz: vz * 0.5 + rnd(size * 5),
-        life: 0.25 + Math.random() * 0.35, s0: size * (0.5 + Math.random() * 0.6), s1: size * 0.2, c0: i % 3 === 0 ? C.yellow : C.orange, c1: C.red, drag: 2,
+        life: 0.25 + Math.random() * 0.35, s0: Math.min(cap, size * (0.5 + Math.random() * 0.6)), s1: Math.min(cap, size) * 0.3, c0: i % 3 === 0 ? hot[0] : hot[1], c1: hot[2], drag: 2,
       });
     }
-    // voxel debris
-    const nd = Math.round(8 + size * 1.6);
+    // shock ring: a flat ring of pale blocks thrown outward, tilted a little each time
+    const nr = Math.min(30, Math.round(12 + size * 0.9)), tx = rnd(0.5), tz = rnd(0.5), rs = size * 13;
+    for (let i = 0; i < nr; i++) {
+      const a = (i / nr) * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a);
+      this.spawn({ x: x + cx * size * 0.4, y, z: z + cz * size * 0.4, vx: vx * 0.3 + cx * rs, vy: vy * 0.3 + (cx * tx + cz * tz) * rs, vz: vz * 0.3 + cz * rs, life: 0.3 + size * 0.012, s0: Math.min(5, size * 0.3), s1: size * 0.08, c0: C.pale, c1: hot[1], a0: 1, a1: 0.25, drag: 2.6 });
+    }
+    // tumbling voxel debris, a few big chunks among it
+    const nd = Math.min(46, Math.round(8 + size * 1.6));
     for (let i = 0; i < nd; i++) {
-      const sp = size * 9;
+      const sp = size * 9, big = i % 5 === 0;
       this.spawn({
         x: x + rnd(size * 0.4), y: y + rnd(size * 0.4), z: z + rnd(size * 0.4), vx: vx * 0.7 + rnd(sp), vy: vy * 0.7 + rnd(sp) + sp * 0.3, vz: vz * 0.7 + rnd(sp),
-        life: 0.9 + Math.random() * 1.1, s0: 0.8 + Math.random() * size * 0.22, s1: 0.6, c0: colours[i % colours.length], grav: 70, drag: 0.5,
+        life: 0.9 + Math.random() * (big ? 1.7 : 1.1), s0: (big ? 1.4 : 0.8) + Math.random() * size * (big ? 0.34 : 0.22), s1: 0.6, c0: colours[i % colours.length], grav: 70, drag: 0.5, spin: rnd(11) + 3,
       });
     }
-    // dithered smoke
-    const ns = Math.round(4 + size * 0.7);
+    // embers that hang and fall
+    const ne = Math.min(14, Math.round(size * 0.7));
+    for (let i = 0; i < ne; i++) this.spawn({ x: x + rnd(size * 0.5), y: y + rnd(size * 0.5), z: z + rnd(size * 0.5), vx: vx * 0.4 + rnd(size * 6), vy: vy * 0.4 + size * 3 + rnd(size * 4), vz: vz * 0.4 + rnd(size * 6), life: 0.9 + Math.random() * 0.9, s0: 0.5 + size * 0.02, s1: 0.2, c0: hot[0], c1: hot[2], grav: 26, drag: 0.9 });
+    // dithered smoke: a quick dark burst, then a column that lingers
+    const ns = Math.min(18, Math.round(4 + size * 0.7));
     for (let i = 0; i < ns; i++) {
+      const slow = i % 2 === 0 && size >= 5;
       this.spawn({
-        x: x + rnd(size * 0.6), y: y + rnd(size * 0.6), z: z + rnd(size * 0.6), vx: vx * 0.3 + rnd(size * 2), vy: 6 + Math.random() * 10, vz: vz * 0.3 + rnd(size * 2),
-        life: 0.9 + Math.random() * 1.2, s0: size * 0.6, s1: size * 1.5, c0: C.smoke, c1: C.dusk, a0: 0.75, a1: 0.1, drag: 1,
+        x: x + rnd(size * 0.6), y: y + rnd(size * 0.6), z: z + rnd(size * 0.6), vx: vx * 0.3 + rnd(size * (slow ? 0.8 : 2)), vy: (slow ? 3 : 6) + Math.random() * (slow ? 5 : 10), vz: vz * 0.3 + rnd(size * (slow ? 0.8 : 2)),
+        life: slow ? 2.2 + Math.random() * 1.5 : 0.9 + Math.random() * 1.2, s0: Math.min(9, size * 0.6), s1: Math.min(22, size * (slow ? 1.9 : 1.5)), c0: C.smoke, c1: slow ? C.graphite : C.dusk, a0: slow ? 0.6 : 0.75, a1: slow ? 0.03 : 0.1, drag: 1,
       });
     }
   }
 }
 
 function rnd(a: number): number { return (Math.random() * 2 - 1) * a; }
+const FIRE = [C.yellow, C.orange, C.red];
+export const PLASMA = [C.pale, C.teal, C.blue], BLUE = [C.white, C.cyan, C.blue];
 
 // Instanced, stretched cubes for bolts and missiles.
 export class BoltRenderer {
@@ -133,7 +164,7 @@ export class BoltRenderer {
   private i = 0;
   private x = new THREE.Vector3(); private y = new THREE.Vector3(); private zv = new THREE.Vector3();
   private col = new THREE.Color();
-  constructor(readonly max = 260) {
+  constructor(readonly max = 700) {
     this.mesh = new THREE.InstancedMesh(unitCube(), voxMaterial({ unlit: true, fogAmt: 0.35 }), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);

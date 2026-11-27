@@ -15,6 +15,21 @@ export const COL = {
 };
 
 const v = new THREE.Vector3();
+const bbyI = (touch: boolean, wy: number) => (touch ? wy + 24 : wy - 12);
+
+// Pick-up icons, 7 x 7.
+const ICON: Record<string, string[]> = {
+  missile: ['...#...', '..###..', '..###..', '..###..', '..###..', '.#####.', '.#.#.#.'],
+  bomb: ['....##.', '...#...', '.#####.', '#######', '#######', '#######', '.#####.'],
+  cannon: ['.#...#.', '.#...#.', '.#...#.', '.#...#.', '#######', '#######', '.##.##.'],
+  repair: ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..'],
+  shield: ['...#...', '..###..', '.##.##.', '##...##', '.##.##.', '..###..', '...#...'],
+  overdrive: ['...#...', '..###..', '.##.##.', '...#...', '..###..', '.##.##.', '#.....#'],
+  rapid: ['....##.', '...##..', '..##...', '.#####.', '...##..', '..##...', '.##....'],
+  wing: ['...#...', '...#...', '..###..', '#######', '#.###.#', '...#...', '..#.#..'],
+  life: ['.##.##.', '#######', '#######', '#######', '.#####.', '..###..', '...#...'],
+};
+ICON.repairL = ICON.repair;
 
 export class Hud {
   g: CanvasRenderingContext2D;
@@ -57,6 +72,15 @@ export class Hud {
     return { x: (v.x * 0.5 + 0.5) * this.w, y: (-v.y * 0.5 + 0.5) * this.h, front };
   }
 
+  // A pick-up's icon on a dark tile.
+  icon(kind: string, x: number, y: number, col: string, back = true): void {
+    const rows = ICON[kind]; if (!rows) return;
+    x = Math.round(x); y = Math.round(y);
+    if (back) this.rect(x - 1, y - 1, 9, 9, COL.navy);
+    this.g.fillStyle = col;
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (rows[r][c] === '#') this.g.fillRect(x + c, y + r, 1, 1);
+  }
+
   private brackets(x: number, y: number, s: number, col: string, len = 3): void {
     x = Math.round(x); y = Math.round(y); s = Math.round(s);
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
@@ -82,7 +106,9 @@ export class Hud {
       if (!on) { if (d < 700) edge.push(e); continue; }
       const s = Math.max(5, Math.min(34, (e.radius / d) * focal + 3));
       if (e === w.lockTarget && w.locked) {
-        this.brackets(p.x, p.y, s + 1, COL.amber, 4);
+        // locked: the brackets pulse and four ticks circle the target
+        this.brackets(p.x, p.y, s + 1 + (Math.floor(t * 8) % 2), COL.amber, 4);
+        for (let k = 0; k < 4; k++) { const a = t * 3.4 + (k * Math.PI) / 2; this.rect(p.x + Math.cos(a) * (s + 7) - 1, p.y + Math.sin(a) * (s + 7) - 1, 2, 2, k % 2 ? COL.white : COL.amber); }
         this.rect(p.x - s - 1, p.y, 3, 1, COL.amber); this.rect(p.x + s - 1, p.y, 3, 1, COL.amber);
         this.rect(p.x, p.y - s - 1, 1, 3, COL.amber); this.rect(p.x, p.y + s - 1, 1, 3, COL.amber);
         this.text('LOCK', p.x, p.y + s + 3, COL.amber, 1);
@@ -91,6 +117,9 @@ export class Hud {
         const k = 1 - Math.min(1, w.lockProgress / WEAPON.lockTime);
         this.brackets(p.x, p.y, s + 2 + k * 14, blink ? COL.white : COL.amber, 3);
         this.brackets(p.x, p.y, s, COL.red, 2);
+        // the lock closing: a ring of dots fills in as it spins
+        const lit = Math.round(12 * (1 - k));
+        for (let i = 0; i < lit; i++) { const a = (i / 12) * Math.PI * 2 - Math.PI / 2 + t * 2; this.rect(p.x + Math.cos(a) * (s + 9), p.y + Math.sin(a) * (s + 9), 1, 1, COL.amber); }
       } else this.brackets(p.x, p.y, s, (e as { shielded?: boolean }).shielded ? COL.teal : COL.red, 2);
     }
     // off-screen threat arrows
@@ -111,7 +140,8 @@ export class Hud {
       if (!p.front || p.x < 6 || p.x > W - 6 || p.y < 6 || p.y > H - 6) continue;
       const info = PICKUP_INFO[pk.kind], col = css(info.col), s = Math.max(6, Math.min(16, (9 / d) * focal));
       this.brackets(p.x, p.y, s, blink ? COL.white : col, 2);
-      this.text(info.label, p.x + 1, p.y - s - 9, col, 1);
+      this.icon(pk.kind, p.x - 3, p.y - s - 11, blink ? COL.white : col);
+      if (d < 330) this.text(info.label, p.x + 1, p.y + s + 3, col, 1);
     }
 
     // --- crosshair where the cannons converge
@@ -190,6 +220,7 @@ export class Hud {
     this.bar(bxl + 58, by + 24, 68, 7, rollK, fl.barrel > 0 ? COL.white : COL.cyan);
     // --- bottom right: weapons
     const wy = touch ? 49 : H - 30, wx = W - 6;
+    this.icon('cannon', wx - 89, wy, COL.amber, false); this.icon('missile', wx - 89, wy + 12, COL.amber, false); this.icon('bomb', wx - 89, bbyI(touch, wy), COL.teal, false);
     this.text('GUN', wx - 78, wy, COL.amber);
     this.text(CANNON_NAMES[pw.cannon] + (pw.rapidT > 0 ? ' X2' : ''), wx, wy, pw.cannon > 1 ? COL.white : COL.amber, 2);
     this.text('MSL' + (w.missileLevel > 1 ? ' X' + w.missileLevel : ''), wx - 78, wy + 12, COL.amber);
@@ -206,9 +237,22 @@ export class Hud {
       this.text(w.bannerTitle, W / 2, 48, COL.white, 1);
       if (w.bannerSub) this.text(w.bannerSub, W / 2, 61, COL.amber, 1);
     }
-    this.radioBox(w, t, 84);
+    this.radioBox(w, t, touch ? 96 : 72);
     if (w.warn && blink) this.text(w.warn, W / 2, 74, COL.red, 1);
-    if (w.noticeT > 0) this.text(w.notice, W / 2, 122, css(w.noticeCol), 1);
+    if (w.noticeT > 0) {
+      this.text(w.notice, W / 2, 122, css(w.noticeCol), 1);
+      // just collected: its icon in a box beside the message
+      if (w.got.t > 0) { const ix = Math.round(W / 2 - w.notice.length * 3 - 16), col = css(PICKUP_INFO[w.got.kind].col); this.rect(ix - 2, 119, 11, 11, COL.navy); this.frame(ix - 2, 119, 11, 11, w.got.t > 1.2 && blink ? COL.white : col); this.icon(w.got.kind, ix, 121, col, false); }
+    }
+    // where the last hit came from: a red wedge on that side of the ship
+    const hd = w.hurtDir;
+    if (hd.t > 0 && w.playerAlive && (hd.t > 0.4 || blink)) {
+      const a = Math.atan2(-hd.y, hd.x), R = 60;
+      for (let j = 0; j < 5; j++) for (let i = -(5 - j) * 2; i <= (5 - j) * 2; i++) {
+        const aa = a + i * 0.034, r = R + j * 3;
+        this.rect(W / 2 + Math.cos(aa) * r * 1.3 - 1, H / 2 + Math.sin(aa) * r - 1, 3, 3, j === 0 ? COL.navy : j === 4 ? COL.pale : j === 1 ? COL.darkred : COL.red);
+      }
+    }
     if (w.rollHintT > 0 && w.playerAlive) {
       const how = touch ? 'TAP ROLL' : inp.device === 'pad' ? 'PRESS X OR B' : 'PRESS ' + inp.keyLabel('dodgeL') + ' OR ' + inp.keyLabel('dodgeR');
       const msg = 'BARREL ROLL: ' + how + ' TO DEFLECT THEIR FIRE', tw = msg.length * 6 + 12;

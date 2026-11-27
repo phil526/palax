@@ -4,6 +4,7 @@ import { C } from '../palette';
 import { RING_RADIUS, scoreRing } from '../entities/pickups';
 import { Paint, paintModel, wingDroneModel } from '../entities/sunlance';
 import { voxMaterial } from '../render/materials';
+import { BLUE } from '../render/effects';
 import { Controls } from './input';
 import { D2R, Target, clamp, rand, turnToward } from './types';
 import type { World } from './world';
@@ -195,7 +196,7 @@ export class Powers {
       else if (t.pos.distanceTo(b.pos) < R + t.radius) t.hit(POWER.blastSplash, t.pos);
     }
     const P = w.particles;
-    P.explosion(b.pos.x, b.pos.y, b.pos.z, 9, [C.cyan, C.pale, C.white, C.blue]);
+    P.explosion(b.pos.x, b.pos.y, b.pos.z, 9, [C.cyan, C.pale, C.white, C.blue], 0, 0, 0, BLUE);
     for (let i = 0; i < 26; i++) {
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = R / 0.3;
       P.spawn({ x: b.pos.x, y: b.pos.y, z: b.pos.z, vx: Math.cos(a) * s * sp, vy: u * sp, vz: Math.sin(a) * s * sp, life: 0.3, s0: 2.6, s1: 0.8, c0: C.white, c1: C.cyan, a0: 1, a1: 0.4 });
@@ -211,7 +212,7 @@ export class Powers {
     this.shield--; this.shieldFlash = 1;
     w.particles.sparks(p.x, p.y, p.z, C.cyan, 12, 70);
     w.audio.shield();
-    if (this.shield === 0) { w.say('SHIELD BUBBLE GONE', C.red, 1.6); w.particles.explosion(p.x, p.y, p.z, 5, [C.cyan, C.pale, C.white]); w.audio.clank(); }
+    if (this.shield === 0) { w.say('SHIELD BUBBLE GONE', C.red, 1.6); w.particles.explosion(p.x, p.y, p.z, 5, [C.cyan, C.pale, C.white], 0, 0, 0, BLUE); w.audio.clank(); }
     w.shake(0.3);
     return true;
   }
@@ -229,7 +230,7 @@ export class Powers {
     w.hp = this.maxHp;
     for (const q of w.bolts) if (q.active && q.owner === 1 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 220) q.active = false;
     for (const m of w.missiles) if (m.active && m.owner === 1) m.active = false;
-    w.particles.explosion(p.x, p.y, p.z, 10, [C.white, C.yellow, C.cyan, C.pale]);
+    w.particles.explosion(p.x, p.y, p.z, 10, [C.white, C.yellow, C.cyan, C.pale], 0, 0, 0, BLUE);
     w.say('EXTRA LIFE USED', C.yellow, 2.6);
     w.audio.pickup(); w.flashT = 0.6;
     return true;

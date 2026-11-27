@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.9, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.10, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 105 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 113 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -96,12 +96,23 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 - Hangar menu: the Sunlance turns on a turntable on the Resistance pad with Nero standing beside it.
 - Launch: starting from the menu, the nose comes round, the ship lifts off the pad and burns up over the mesa (fire skips it; restarts go straight in). After the rig dies, the Sunlance flies a victory lap round the wreck, rolling, behind the results.
 - Radio box with pixel portraits of Nero and Rixa at five moments in the mission.
+- The picture, since 0.10:
+  - Explosions are a white flash, a fireball of cubes, a shock ring, tumbling debris, embers and smoke that lingers, and they light the rock, the enemies and the ship around them. So do cannon bolts, missiles, the plasma bomb (teal) and the boost exhaust. A big blast close by whites the frame out for an instant.
+  - A low sun over the pilot's left shoulder throws long shadows across the canyon, and everything has a thin rim of light. The sky has drifting high cloud, Solaris with a halo and rays, ringed Nexus, green Velta and red Draxis.
+  - Speed: streaks rush past under boost and the camera hums.
+  - Weapons: bolts have a hot core and a fading tail, hits throw sparks along the direction of the shot, and ground hits kick up dust.
+  - Enemies wear: at 60 and 30 percent armour they lose plates and chunks, scorch and trail smoke. More than half of the fliers, and always the gunship, do not just pop: they catch fire, corkscrew down and blow up on the canyon floor. A falling wreck only ever drops away ahead of the ship.
+  - Dust storm: sand driven across the picture, hulks looming out of the murk, and lightning that lights the whole storm, with thunder.
+  - The canyon is busier: turning bucket wheels and wind pumps, nodding pump jacks, cranes, cable cars with ore buckets, pipelines, wrecks, camps and blinking beacons, and banded rock strata with a salt line.
+  - Each zone has its own colour grade, and the picture drifts from one to the next: clear warm morning at the rim, deep reds in the narrows, cold steel at the bridge, orange dusk at the outpost, washed-out storm, furnace red in the arena.
+  - HUD: the lock reticle pulses with four circling ticks and fills a ring of dots while locking, pick-ups and the weapons panel show small icons, a wedge at the screen centre points at where a hit came from, and the radio portraits are 40x40.
+  - The killing shot on the Scrap-Hauler and its final blast play in slow motion.
 - 456x248 picture scaled with hard pixels, 30-colour Koran palette, dithered fog and dust, cyan player bolts, red and orange enemy bolts, voxel explosions, pixel HUD.
 - Start menu, mission select, controls, settings, pause, game over and mission complete with results.
 
 ## What came from the concept art
 
-The art pack (`PALAX_All_Concept_Art_and_Assets_Claude_Handoff.zip`, kept in the project files, not in this repository) was used as reference for shape and colour. Nothing in the game is a flat copy of a concept image except the two radio portraits, which are Philip's own character art shrunk to 28x28 and matched to the game palette.
+The art pack (`PALAX_All_Concept_Art_and_Assets_Claude_Handoff.zip`, kept in the project files, not in this repository) was used as reference for shape and colour. Nothing in the game is a flat copy of a concept image except the two radio portraits, which are Philip's own character art shrunk to 40x40 and matched to the game palette.
 
 | Concept sheet | In the game |
 | --- | --- |
@@ -170,6 +181,11 @@ These were decided to keep the build moving. None is fixed.
 29. **Paint goals.** Graphite for a win, gold for 8000 points, camo for 50 kills. The scripted pilots score about 9100 with 63 kills, so a clean run earns all three at once; a first win usually earns one. The numbers are in `PAINT_GOALS` in `src/main.ts`.
 30. **The launch climbs steeply** because the pad sits under the mesa wall: the canyon is on the far side of it. It is shown when a mission starts from the menu and not on restarts or checkpoint retries, so that a retry is quick.
 31. **Nero stands beside the ship on the menu and sits in it in flight.** His head is about three pixels at game resolution, so it reads as a pilot rather than a face.
+32. **"Do all 10" of a graphics list of 12 was read as all twelve.** Ship detail was already built in 0.9. Everything is code, voxels and shaders; nothing was bought.
+33. **The sun moved.** It is lower (about 37 degrees up) and sits over the pilot's left shoulder, so that shadows are long, what faces the ship is lit, and the hangar pad is in sunlight. It can be seen in the arena and the intro, not straight ahead on the rails.
+34. **Burning wrecks are scenery.** A kill counts at the killing shot; the wreck cannot be hit or locked and cannot hurt the ship. On the rails it drops away ahead (rule 21 holds for wrecks too).
+35. **Colour grades are gentle** because the picture is snapped to the 30-colour palette afterwards: a strong grade turns whole walls one colour. The numbers are in `GRADES` in `src/game/fx.ts`.
+36. **Slow motion is short**: about one second on the killing shot and two on the final blast, in play only, never in menus.
 
 ## Not built yet
 

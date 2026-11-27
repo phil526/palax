@@ -3,6 +3,7 @@ import { ENEMY, EnemyStats } from '../config';
 import { C } from '../palette';
 import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, SHIELDER_SCALE, SKIFF_SCALE, TURRET_SCALE, gunship, hunterDrone, razorwing, sandSkiff, sandsting, shieldDrone, turretBase, turretHead } from '../entities/models';
 import { voxMaterial } from '../render/materials';
+import { VoxModel } from '../render/voxel';
 import { D2R, Target, clamp, ease, faceAlong, rand, turnToward } from './types';
 import type { RailPoint } from './flight';
 import type { World } from './world';
@@ -14,11 +15,28 @@ export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | '
 // How an enemy arrives on the rails: over the canyon rim from one side, down from above, up from the floor, or along the ground.
 export type Entry = 'side' | 'top' | 'rise' | 'ground';
 
+type Build = () => VoxModel;
 const geoCache = new Map<string, { geo: THREE.BufferGeometry; colours: number[] }>();
-function geo(key: string, build: () => import('../render/voxel').VoxModel, scale: number) {
+function geo(key: string, build: Build, scale: number) {
   let g = geoCache.get(key);
   if (!g) { const m = build(); g = { geo: m.geometry(scale), colours: m.colours() }; geoCache.set(key, g); }
   return g;
+}
+// The same model after taking damage: the outer part of one wing (or one side) is gone and plates
+// are scorched; at the second stage more is missing on both sides.
+export function damaged(m: VoxModel, stage: number): VoxModel {
+  const o = new VoxModel();
+  let maxX = 0; for (const b of m.boxes) maxX = Math.max(maxX, Math.abs(b.x) + b.w / 2);
+  m.boxes.forEach((b, i) => {
+    const h = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1;
+    if (b.x - b.w / 2 > maxX * (stage > 1 ? 0.4 : 0.58)) return;
+    if (stage > 1 && b.x + b.w / 2 < -maxX * 0.72) return;
+    let col = b.col, emi = b.emi;
+    if (!b.emi && h < (stage > 1 ? 0.36 : 0.18)) col = h < 0.09 ? C.shadow : C.smoke; // scorched
+    else if (b.emi && stage > 1 && h < 0.5) { col = C.shadow; emi = false; } // lamps out
+    o.boxes.push({ ...b, col, emi });
+  });
+  return o;
 }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), des = new THREE.Vector3();
@@ -62,6 +80,11 @@ export class Enemy implements Target {
   vol = 0; // shots left in the volley it is firing
   private slide = 0; private fresh = true; private last = new THREE.Vector3();
   size = 1; // drawn and hit this much bigger than the model (formation enemies sit a long way off)
+  // damage states: 0 whole, 1 smoking with a piece gone, 2 burning
+  stage = 0; private smokeT = 0;
+  private body: THREE.Mesh; private gk: string; private gb: Build; private gs: number;
+  // after the killing shot some go down as a burning wreck before they blow up
+  wreck = 0; private wt = 0; private wSide = 1;
 
   constructor(public kind: EnemyKind, public enc: number, private w: World) {
     this.stats = ENEMY[kind];
@@ -74,12 +97,41 @@ export class Enemy implements Target {
       this.head.position.y = 4 * TURRET_SCALE;
       this.group.add(this.head);
       this.colours = h.colours;
+      this.body = this.head; this.gk = 'th'; this.gb = turretHead; this.gs = TURRET_SCALE;
     } else {
-      const g = kind === 'razorwing' ? geo('rz', razorwing, RAZOR_SCALE) : kind === 'sandsting' ? geo('ss', sandsting, SANDSTING_SCALE)
-        : kind === 'gunship' ? geo('gs', gunship, GUNSHIP_SCALE) : kind === 'shielder' ? geo('sh', shieldDrone, SHIELDER_SCALE)
-        : kind === 'skiff' ? geo('sk', sandSkiff, SKIFF_SCALE) : geo('dr', hunterDrone, DRONE_SCALE);
-      this.group.add(new THREE.Mesh(g.geo, this.mat));
+      const [key, build, scale]: [string, Build, number] = kind === 'razorwing' ? ['rz', razorwing, RAZOR_SCALE] : kind === 'sandsting' ? ['ss', sandsting, SANDSTING_SCALE]
+        : kind === 'gunship' ? ['gs', gunship, GUNSHIP_SCALE] : kind === 'shielder' ? ['sh', shieldDrone, SHIELDER_SCALE]
+        : kind === 'skiff' ? ['sk', sandSkiff, SKIFF_SCALE] : ['dr', hunterDrone, DRONE_SCALE];
+      const g = geo(key, build, scale);
+      this.body = new THREE.Mesh(g.geo, this.mat);
+      this.group.add(this.body);
       this.colours = g.colours;
+      this.gk = key; this.gb = build; this.gs = scale;
+    }
+  }
+
+  // Pieces come off as the armour goes: at 60% and again at 30%.
+  private wear(): void {
+    const f = this.hp / this.maxHp, st = f < 0.3 ? 2 : f < 0.6 ? 1 : 0;
+    if (st <= this.stage) return;
+    this.stage = st;
+    this.body.geometry = geo(this.gk + st, () => damaged(this.gb(), st), this.gs).geo;
+    const P = this.w.particles, p = this.pos, r = this.radius;
+    for (let i = 0; i < 5 + st * 2; i++) {
+      P.spawn({ x: p.x + rand(-r, r) * 0.6, y: p.y + rand(-r, r) * 0.4, z: p.z + rand(-r, r) * 0.6, vx: this.vel.x * 0.7 + rand(-34, 34), vy: this.vel.y * 0.7 + rand(-6, 30), vz: this.vel.z * 0.7 + rand(-34, 34), life: rand(0.8, 1.5), s0: rand(0.9, 1.3 + r * 0.16), s1: 0.5, c0: this.colours[i % this.colours.length], grav: 60, drag: 0.5, spin: rand(4, 13) });
+    }
+    P.spawn({ x: p.x, y: p.y, z: p.z, vx: this.vel.x, vy: this.vel.y, vz: this.vel.z, life: 0.1, s0: r * 0.9, s1: r * 1.5, c0: C.pale, c1: C.orange });
+    this.w.fx.light(p.x, p.y, p.z, C.orange, 40 + r * 2, 0.18, 1);
+  }
+
+  // Smoke from a damaged machine; fire as well once it is nearly done for.
+  private smoke(dt: number, rate: number, fire: boolean): void {
+    this.smokeT += dt * rate;
+    const P = this.w.particles, p = this.pos, r = this.radius * 0.35;
+    while (this.smokeT > 1) {
+      this.smokeT -= 1;
+      P.spawn({ x: p.x + rand(-r, r), y: p.y + rand(0, r), z: p.z + rand(-r, r), vx: this.vel.x * 0.55 + rand(-3, 3), vy: this.vel.y * 0.55 + rand(4, 10), vz: this.vel.z * 0.55 + rand(-3, 3), life: rand(0.6, 1.0), s0: 1.1 * this.size, s1: rand(3, 4.4) * this.size, c0: fire ? C.shadow : C.steel, c1: C.smoke, a0: 0.75, a1: 0.04, drag: 0.4 });
+      if (fire && Math.random() < 0.5) P.spawn({ x: p.x + rand(-r, r), y: p.y + rand(-r, r), z: p.z + rand(-r, r), vx: this.vel.x * 0.8, vy: this.vel.y * 0.8 + rand(2, 8), vz: this.vel.z * 0.8, life: rand(0.15, 0.3), s0: 1.5 * this.size, s1: 0.5, c0: C.yellow, c1: C.magma });
     }
   }
 
@@ -98,8 +150,11 @@ export class Enemy implements Target {
     if (!this.alive) return;
     if (this.shielded) { this.shieldFlash = 1; this.w.onShieldHit(this, at); return; } // nothing gets through until the shield drone is gone
     this.hp -= dmg; this.flash = 1;
-    this.w.particles.sparks(at.x, at.y, at.z, C.orange, 4, 30);
+    // sparks thrown back toward whoever fired
+    v1.copy(at).sub(this.w.flight.pos).normalize();
+    this.w.particles.hit(at.x, at.y, at.z, v1.x, v1.y, v1.z, C.orange, 5);
     if (this.hp <= 0) { this.die(); return; }
+    this.wear();
     this.w.audio.hit();
     if (this.kind === 'razorwing' && this.state !== 'evade' && Math.random() < 0.4) {
       this.prevState = this.state === 'tail' ? 'reposition' : this.state; this.state = 'evade'; this.t = rand(0.6, 1.0);
@@ -110,16 +165,62 @@ export class Enemy implements Target {
 
   die(): void {
     this.alive = false; this.targetable = false; this.state = 'destroyed';
-    const big = this.kind === 'turret', huge = this.kind === 'gunship';
-    this.w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, huge ? 14 : big ? 9 : this.kind === 'drone' ? 6 : 7, this.colours, this.vel.x, this.vel.y, this.vel.z);
+    const k = this.kind, huge = k === 'gunship';
+    // fighters and drones often go down burning; the gunship always does
+    const falls = huge || ((k === 'razorwing' || k === 'sandsting' || k === 'drone' || k === 'shielder') && Math.random() < 0.6);
+    if (falls) {
+      this.wreck = huge ? 2.7 : 1.7; this.wt = 0; this.wSide = Math.random() < 0.5 ? -1 : 1;
+      this.ahead = this.pos.z - this.w.flight.pos.z;
+      if (this.stage < 2) { this.stage = 2; this.body.geometry = geo(this.gk + 2, () => damaged(this.gb(), 2), this.gs).geo; }
+      (this.mat.uniforms.uFlashCol.value as THREE.Color).setHex(C.orange);
+      this.w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, huge ? 9 : 5, this.colours, this.vel.x, this.vel.y, this.vel.z);
+      this.w.audio.explosion(false);
+    } else this.blowUp();
+    if (this.ward) { const wd = this.ward; this.ward = null; if (wd.shieldedBy === this) { wd.shieldedBy = null; if (wd.alive) this.w.onShieldDown(wd); } }
+    this.w.onEnemyKilled(this);
+  }
+
+  private blowUp(): void {
+    const k = this.kind, big = k === 'turret', huge = k === 'gunship';
+    this.wreck = 0;
+    this.w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, huge ? 18 : big ? 12 : k === 'drone' ? 9 : 10, this.colours, this.vel.x, this.vel.y, this.vel.z);
     if (huge) {
-      for (const s of [-1, 1]) this.w.particles.explosion(this.pos.x + this.fwd.z * s * 12, this.pos.y + 2, this.pos.z - this.fwd.x * s * 12, 8, this.colours, this.vel.x, 20, this.vel.z);
+      for (const s of [-1, 1]) this.w.particles.explosion(this.pos.x + this.fwd.z * s * 12, this.pos.y + 2, this.pos.z - this.fwd.x * s * 12, 10, this.colours, this.vel.x, 20, this.vel.z);
       this.w.onShake(0.9);
     }
-    this.w.audio.explosion(huge);
-    if (this.ward) { const wd = this.ward; this.ward = null; if (wd.shieldedBy === this) { wd.shieldedBy = null; if (wd.alive) this.w.onShieldDown(wd); } }
-    if (this.kind === 'turret' && this.head) this.head.visible = false; else this.group.visible = false;
-    this.w.onEnemyKilled(this);
+    if (this.pos.distanceTo(this.w.flight.pos) < 900) this.w.audio.explosion(huge);
+    if (k === 'turret' && this.head) this.head.visible = false; else this.group.visible = false;
+  }
+
+  // A wreck spirals down trailing fire and blows up when it hits something. On the rails it is
+  // carried on ahead of the player the whole way: it never comes back at the ship.
+  private updateWreck(dt: number): void {
+    const w = this.w, fl = w.flight, big = this.kind === 'gunship';
+    this.wreck -= dt; this.wt += dt;
+    this.vel.y -= (big ? 42 : 75) * dt;
+    const a = this.wt * (big ? 2.4 : 6.5) * this.wSide, amp = big ? 14 : 30;
+    this.pos.x += (this.vel.x * 0.35 + Math.cos(a) * amp) * dt;
+    this.pos.y += (this.vel.y + Math.sin(a) * amp * 0.5) * dt;
+    if (w.rails) { this.ahead += 36 * dt; this.pos.z = fl.pos.z + this.ahead; }
+    else { this.vel.x *= 1 - Math.min(1, dt * 0.8); this.vel.z *= 1 - Math.min(1, dt * 0.8); this.pos.z += this.vel.z * dt; }
+    this.bank += (big ? 2.6 : 10) * this.wSide * dt;
+    v3.set(this.fwd.x, -0.9, this.fwd.z).normalize(); turnToward(this.fwd, v3, (big ? 30 : 80) * D2R * dt);
+    this.group.position.copy(this.pos);
+    faceAlong(this.group.quaternion, this.fwd, this.bank);
+    this.mat.uniforms.uFlash.value = Math.sin(this.wt * 46) > 0.4 ? 0.55 : 0;
+    this.smoke(dt, big ? 60 : 44, true);
+    if (big && Math.floor(this.wt / 0.4) !== Math.floor((this.wt - dt) / 0.4)) {
+      w.particles.explosion(this.pos.x + rand(-12, 12), this.pos.y + rand(-4, 6), this.pos.z + rand(-14, 14), 6, this.colours, this.vel.x, this.vel.y, this.vel.z);
+      if (this.pos.distanceTo(fl.pos) < 700) w.audio.explosion(false);
+    }
+    const g = w.ground(this.pos.x, this.pos.z);
+    if (this.wreck > 0 && this.pos.y > g + 3 && !w.level.solidAt(this.pos.x, this.pos.y, this.pos.z, 2)) return;
+    if (this.pos.y <= g + 3) {
+      this.pos.y = g + 3; this.vel.set(0, 0, 0);
+      // into the ground: a ring of dust
+      for (let i = 0; i < 12; i++) { const an = (i / 12) * Math.PI * 2; w.particles.spawn({ x: this.pos.x, y: g + 1.5, z: this.pos.z, vx: Math.cos(an) * 44, vy: rand(3, 10), vz: Math.sin(an) * 44, life: 1, s0: 3, s1: 9, c0: C.sandHi, c1: C.desert2, a0: 0.8, a1: 0.04, drag: 1.6 }); }
+    }
+    this.blowUp();
   }
 
   // Left behind on the rails or flown off: out of the fight without counting as a kill.
@@ -134,7 +235,13 @@ export class Enemy implements Target {
     this.flash = Math.max(0, this.flash - dt * 6);
     this.shieldFlash = Math.max(0, this.shieldFlash - dt * 5);
     this.mat.uniforms.uFlash.value = this.flash > 0.3 ? 1 : 0;
-    if (!this.alive) return;
+    if (!this.alive) {
+      if (this.wreck > 0) this.updateWreck(dt);
+      // a knocked-out turret goes on smoking
+      else if (this.kind === 'turret' && !this.escaped && Math.abs(this.pos.z - this.w.flight.pos.z) < 700) { this.vel.set(0, 0, 0); this.smoke(dt, 7, false); }
+      return;
+    }
+    if (this.stage > 0 && this.kind !== 'turret') this.smoke(dt, this.stage > 1 ? 24 : 11, this.stage > 1);
     if (this.w.rails) {
       // on the rails a turret is out of the fight once passed; everything that flies holds formation in view ahead
       if (this.kind === 'turret') { if (this.pos.z < this.w.flight.pos.z - 110) { this.escape(); return; } }

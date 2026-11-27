@@ -1,0 +1,153 @@
+import * as THREE from 'three';
+import { C } from '../palette';
+import { shared } from '../render/materials';
+import { clamp, rand } from './types';
+import type { World } from './world';
+
+interface Light { x: number; y: number; z: number; r: number; g: number; b: number; rad: number; life: number; max: number }
+
+// Colour grade for each zone: per-channel gain, per-channel lift, saturation.
+// The picture is snapped to the palette afterwards, so these shift which palette colours win.
+export const GRADES: { mul: number[]; add: number[]; sat: number }[] = [
+  { mul: [1.02, 1.0, 0.97], add: [0.005, 0, 0], sat: 1.03 },        // canyon rim: clear warm morning
+  { mul: [1.03, 0.95, 0.9], add: [0, -0.008, -0.008], sat: 1.1 },   // narrow canyon: deep reds, more contrast
+  { mul: [0.95, 0.99, 1.07], add: [0, 0.005, 0.02], sat: 0.9 },     // broken bridge: cold steel
+  { mul: [1.05, 0.98, 0.88], add: [0.012, 0, -0.012], sat: 1.04 },  // raider outpost: orange dusk
+  { mul: [1.0, 0.96, 0.86], add: [0.025, 0.015, 0], sat: 0.68 },    // dust storm: washed out
+  { mul: [1.04, 0.94, 0.9], add: [0, -0.012, -0.01], sat: 1.08 },   // arena: furnace red
+];
+
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), tc = new THREE.Color();
+const LINES = 30;
+
+// Moving lights, speed lines, lightning, colour grade and the short cinematic touches.
+export class Fx {
+  private lights: Light[] = [];
+  private nLights = 0;
+  grade = { mul: [1, 1, 1], add: [0, 0, 0], sat: 1 };
+  flashFrame = 0; // seconds of white frame left after a big blast close by
+  slowT = 0;      // seconds of slow motion left (real time; the game loop reads it)
+  speedK = 0;     // 0 to 1: how hard the speed lines show
+  // lightning
+  bolt = 0; strikes = 0; private boltNext = 2.5; private boltPts: THREE.Vector3[] = [];
+  private lines: { a: number; r: number; d: number }[] = [];
+
+  constructor(private w: World) {
+    for (let i = 0; i < 40; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, g: 0, b: 0, rad: 0, life: 0, max: 1 });
+    for (let i = 0; i < LINES; i++) this.lines.push({ a: Math.random() * Math.PI * 2, r: rand(9, 70), d: rand(-30, 240) });
+    for (let i = 0; i < 9; i++) this.boltPts.push(new THREE.Vector3());
+  }
+
+  reset(): void {
+    for (const l of this.lights) l.life = 0;
+    this.flashFrame = 0; this.slowT = 0; this.speedK = 0; this.bolt = 0; this.boltNext = 2.5; this.strikes = 0;
+    shared.uBolt.value = 0;
+    for (const p of shared.uLP.value) p.set(0, 0, 0, 0);
+  }
+
+  get lightCount(): number { return this.nLights; }
+
+  // A light that fades over `life` seconds (0 = this frame only).
+  light(x: number, y: number, z: number, col: number, rad: number, life = 0, power = 1): void {
+    let s = this.lights[0];
+    for (const l of this.lights) { if (l.life <= 0) { s = l; break; } if (l.life * l.rad < s.life * s.rad) s = l; }
+    tc.setHex(col);
+    s.x = x; s.y = y; s.z = z; s.r = tc.r * power; s.g = tc.g * power; s.b = tc.b * power; s.rad = rad; s.life = life > 0 ? life : 1e-4; s.max = life > 0 ? life : 1e-4;
+  }
+
+  // Every explosion throws light; a big one close to the ship whites the frame out.
+  boom(x: number, y: number, z: number, size: number, col: number = C.orange): void {
+    this.light(x, y, z, col, 34 + size * 11, 0.22 + size * 0.022, 1.25);
+    const d = Math.hypot(x - this.w.flight.pos.x, y - this.w.flight.pos.y, z - this.w.flight.pos.z);
+    if (size >= 12 && d < 520) this.flashFrame = Math.max(this.flashFrame, 0.05);
+  }
+
+  update(dt: number): void {
+    const w = this.w, fl = w.flight, P = fl.pos;
+    // the four lights that matter most from where the ship is
+    const best: Light[] = [];
+    for (const l of this.lights) {
+      if (l.life <= 0) continue;
+      best.push(l);
+    }
+    const score = (l: Light) => (l.rad * Math.min(1, l.life / l.max + 0.3)) / (1 + Math.hypot(l.x - P.x, l.y - P.y, l.z - P.z) / 300);
+    best.sort((a, b) => score(b) - score(a));
+    this.nLights = Math.min(4, best.length);
+    for (let i = 0; i < 4; i++) {
+      const l = best[i], lp = shared.uLP.value[i], lc = shared.uLC.value[i];
+      if (!l) { lp.set(0, 0, 0, 0); continue; }
+      const k = l.max > 1e-3 ? clamp(l.life / l.max, 0, 1) : 1;
+      lp.set(l.x, l.y, l.z, l.rad * (0.7 + 0.3 * k)); lc.set(l.r * k, l.g * k, l.b * k);
+    }
+    for (const l of this.lights) if (l.life > 0) l.life -= l.max > 1e-3 ? dt : 1;
+    this.flashFrame = Math.max(0, this.flashFrame - dt);
+    // colour grade drifts to the zone's look
+    const g = GRADES[w.zone] ?? GRADES[0], e = Math.min(1, dt * 0.9);
+    for (let i = 0; i < 3; i++) { this.grade.mul[i] += (g.mul[i] - this.grade.mul[i]) * e; this.grade.add[i] += (g.add[i] - this.grade.add[i]) * e; }
+    this.grade.sat += (g.sat - this.grade.sat) * e;
+    // speed lines come in with boost
+    const want = fl.boosting && w.playerAlive ? 1 : 0;
+    this.speedK += (want - this.speedK) * Math.min(1, dt * (want ? 5 : 3));
+    for (const l of this.lines) {
+      l.d -= fl.speed * dt * 1.6;
+      if (l.d < -34) { l.d = rand(170, 260); l.a = Math.random() * Math.PI * 2; l.r = rand(9, 70); }
+    }
+    // lightning in the dust storm: a jagged bolt well ahead and to one side, and the whole storm lit for a blink
+    this.bolt = Math.max(0, this.bolt - dt);
+    if (w.storm > 0.55 && w.playerAlive) {
+      this.boltNext -= dt;
+      if (this.boltNext <= 0) { this.boltNext = rand(2.2, 5.5); this.strike(); }
+    }
+    const b = this.bolt;
+    shared.uBolt.value = b > 0.2 ? 0.75 : b > 0.14 ? 0.1 : b > 0.08 ? 0.5 : b > 0 ? b * 3 : 0;
+  }
+
+  private strike(): void {
+    const w = this.w, fl = w.flight, side = Math.random() < 0.5 ? -1 : 1;
+    const x = fl.pos.x + side * rand(70, 210), z = fl.pos.z + rand(190, 330), g = w.ground(x, z);
+    let px = x + rand(-40, 40), y = g + 330;
+    const n = this.boltPts.length;
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1);
+      this.boltPts[i].set(px + (x - px) * k + (i > 0 && i < n - 1 ? rand(-22, 22) : 0), y + (g - y) * k, z + (i > 0 && i < n - 1 ? rand(-14, 14) : 0));
+    }
+    this.bolt = 0.26; this.strikes++;
+    this.light(x, g + 20, z, C.pale, 260, 0.3, 1.1);
+    w.particles.sparks(x, g + 3, z, C.pale, 10, 70);
+    w.thunder(Math.hypot(x - fl.pos.x, z - fl.pos.z));
+  }
+
+  // Lines drawn with the bolt renderer. Call between its begin() and end().
+  draw(): void {
+    const w = this.w, fl = w.flight, R = w.boltR;
+    if (this.speedK > 0.04) {
+      const len = 5 + this.speedK * 26;
+      for (let i = 0; i < LINES; i++) {
+        const l = this.lines[i];
+        if (i / LINES > this.speedK) continue;
+        v1.copy(fl.pos).addScaledVector(fl.velDir, l.d).addScaledVector(fl.right, Math.cos(l.a) * l.r).addScaledVector(fl.up, Math.sin(l.a) * l.r * 0.7);
+        if (v1.y < w.ground(v1.x, v1.z) + 1) continue;
+        R.add(v1.x, v1.y, v1.z, fl.velDir, len, 0.13, i % 3 === 0 ? C.pale : C.sandHi);
+      }
+    }
+    if (w.storm > 0.3) { // sand driven across the canyon
+      v2.copy(fl.right).multiplyScalar(-0.94).addScaledVector(fl.velDir, -0.3).normalize(); v2.y -= 0.05; // blown across the picture
+      for (let i = 0; i < LINES; i++) {
+        const l = this.lines[i];
+        if (i / LINES > w.storm * 0.8) continue;
+        const sl = (l.a * 40 + w.time * 95) % 150 - 75;
+        v1.copy(fl.pos).addScaledVector(fl.velDir, 20 + (l.d + 34) * 0.6).addScaledVector(fl.right, -sl).addScaledVector(fl.up, Math.sin(l.a * 3) * 34);
+        if (v1.y < w.ground(v1.x, v1.z) + 1) continue;
+        R.add(v1.x, v1.y, v1.z, v2, 7 + (i % 4) * 2, 0.16, i % 2 ? C.sandHi : C.sand);
+      }
+    }
+    if (this.bolt > 0.08 && (this.bolt > 0.2 || this.bolt < 0.14)) {
+      for (let i = 0; i < this.boltPts.length - 1; i++) {
+        const a = this.boltPts[i], b = this.boltPts[i + 1];
+        v1.copy(b).sub(a); const len = v1.length(); v1.divideScalar(len || 1);
+        R.add((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, v1, len, 2.6, C.pale);
+        R.add((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, v1, len, 5.5, C.sky3);
+      }
+    }
+  }
+}

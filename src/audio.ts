@@ -100,6 +100,12 @@ export class Audio {
   bossWarning(): void { for (let i = 0; i < 3; i++) { this.tone('sawtooth', 300, 600, 0.35, 0.09, i * 0.5); this.tone('sawtooth', 600, 300, 0.15, 0.09, i * 0.5 + 0.35); } }
   win(): void { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone('square', f, f, 0.18, 0.07, i * 0.14)); }
   lose(): void { [392, 330, 262, 196].forEach((f, i) => this.tone('sawtooth', f, f * 0.97, 0.3, 0.07, i * 0.22)); }
+  // Thunder in the dust storm: a crack for a near strike, then the long roll.
+  thunder(dist: number): void {
+    const k = Math.max(0.25, 1 - dist / 700), late = Math.min(0.6, dist / 900);
+    if (dist < 330) this.burst(0.12, 0.3 * k, 3200, 500, 'bandpass', late);
+    this.burst(1.7, 0.42 * k, 420, 40, 'lowpass', late + 0.04); this.tone('sine', 70, 28, 1.3, 0.22 * k, late + 0.04);
+  }
   // Low-armour alarm: call every frame while armour is low.
   alarm(dt: number): void { this.alarmT -= dt; if (this.alarmT <= 0) { this.alarmT = 0.9; this.tone('square', 880, 880, 0.1, 0.05); this.tone('square', 660, 660, 0.1, 0.05, 0.14); } }
   stallWarn(dt: number): void { this.alarmT -= dt; if (this.alarmT <= 0) { this.alarmT = 0.35; this.tone('square', 300, 300, 0.12, 0.05); } }

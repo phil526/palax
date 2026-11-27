@@ -263,6 +263,7 @@ export class ScrapHauler {
       this.core.hp = 0; this.core.alive = false; this.core.targetable = false;
       this.state = 'dying'; this.t = DIE; this.boomT = 0; this.breathing = 0; this.charging = false;
       this.roar(1.2);
+      this.w.fx.slowT = 1.1; // the killing shot lands in slow motion
       this.w.onBossDying();
     }
   }
@@ -406,7 +407,7 @@ export class ScrapHauler {
       // the arm is solid enough to hurt: worst while it is coming down
       if (fighting && w.playerAlive && this.armHitT <= 0 && !w.cine) {
         const d = Math.min(segDist(P, a.shoulder, a.elbow), segDist(P, a.elbow, a.tip));
-        if (d < (a.phase === 2 ? 15 : 10)) { this.armHitT = 1; w.damagePlayer(a.phase === 2 ? BOSS.slamDamage : BOSS.armDamage); w.particles.sparks(P.x, P.y, P.z, C.orange, 8, 60); w.audio.clank(); }
+        if (d < (a.phase === 2 ? 15 : 10)) { this.armHitT = 1; w.damagePlayer(a.phase === 2 ? BOSS.slamDamage : BOSS.armDamage, a.tip); w.particles.sparks(P.x, P.y, P.z, C.orange, 8, 60); w.audio.clank(); }
       }
     }
   }
@@ -630,6 +631,7 @@ export class ScrapHauler {
     this.lights.visible = false; this.beacons.visible = false; this.furnace.visible = false; this.showEyes(false);
     this.jawWant = 1; this.rage = false;
     w.audio.explosion(true); w.audio.slam(); w.shake(2.4); w.flashT = 1;
+    w.fx.slowT = 2.2; // the rig goes up in slow motion
     this.coreMesh.visible = false; this.coreMat.uniforms.uFlash.value = 0;
     this.hullMat.uniforms.uFlash.value = 0.62;
     (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.navy);

@@ -393,6 +393,62 @@ const lap = await ev(() => { const P = window.__palax, g = P.game, w = P.world, 
   w.particles.spawn = sp; return { complete: w.complete, dmin, dmax, upMin, hmin, under, ribbons, swept, vis: w.rig.root.visible }; });
 check('victory: the Sunlance circles the burning rig clear of everything and rolls, ribbons off its wing tips', lap.complete && lap.vis && lap.dmin > 190 && lap.dmax < 300 && lap.upMin < -0.8 && lap.hmin > 40 && lap.under === 0 && lap.ribbons > 20 && lap.swept > 2.5, JSON.stringify(lap));
 
+// 14d graphics in 0.10: blasts, light, speed, damage states, the storm, the dressed canyon, the HUD
+await fresh();
+const gx = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, fx = w.fx, pt = w.particles; w.god = true; P.sim(1, {});
+  let spin = 0, ring = 0, linger = 0, flash = 0; const sp = pt.spawn.bind(pt); pt.spawn = (q) => { if (q.spin) spin++; if (q.life > 2 && q.a1 < 0.1) linger++; if (q.life <= 0.05 && q.s0 > 20) flash++; if (q.drag === 2.6) ring++; return sp(q); };
+  pt.explosion(f.pos.x + 30, f.pos.y, f.pos.z + 120, 12, [0x343d49, 0x8e2a2a]); pt.spawn = sp;
+  const ff = fx.flashFrame; P.sim(1 / 60, {}); const lit = fx.lightCount, rad = P.world.rig.mat.uniforms.uLP.value[0].w; P.sim(1.5, {}); const after = fx.lightCount;
+  return { spin, ring, linger, flash, ff, lit, rad, after }; });
+check('blasts: a white flash, a shock ring, tumbling debris and smoke that lingers; a big one close by whites the frame out and lights the rock', gx.spin >= 10 && gx.ring >= 12 && gx.linger >= 3 && gx.flash === 1 && gx.ff > 0 && gx.lit >= 1 && gx.rad > 100 && gx.after === 0, JSON.stringify(gx));
+await fresh();
+const gl = await ev(() => { const P = window.__palax, w = P.world, fx = w.fx; w.god = true; P.sim(1.2, {}); const idle = w.boltR.mesh.count, l0 = fx.lightCount;
+  P.sim(0.6, { fire: true }); const bolts = w.bolts.filter((b) => b.active).length, drawn = w.boltR.mesh.count, l1 = fx.lightCount;
+  P.sim(1.5, {}); P.sim(1.2, { boost: true }); const k = fx.speedK, lines = w.boltR.mesh.count, lb = fx.lightCount; P.sim(2.5, {}); return { idle, l0, bolts, drawn, l1, k, lines, lb, k2: fx.speedK }; });
+check('weapons and speed: bolts carry a hot core and a tail and light what they pass; boost brings speed lines and engine glow', gl.l0 === 0 && gl.bolts >= 3 && gl.drawn >= gl.bolts * 2.5 && gl.l1 >= 1 && gl.k > 0.9 && gl.lines >= 20 && gl.lb >= 1 && gl.k2 < 0.1, JSON.stringify(gl));
+await fresh();
+const gg = await ev(() => { const P = window.__palax, w = P.world, fx = w.fx; w.god = true; const out = [];
+  for (const z of [0, 2, 4]) { w.reset(false); w.god = true; w.warp(z); P.sim(5, {}); out.push({ zone: w.zone, mul: fx.grade.mul.map((v) => +v.toFixed(3)), sat: +fx.grade.sat.toFixed(2) }); } return out; });
+check('each zone has its own colour grade: warm on the rim, cold steel at the bridge, washed out in the storm', gg[0].mul[0] > 1.01 && gg[0].mul[2] < 0.99 && gg[1].mul[2] > 1.04 && gg[1].mul[0] < 0.97 && gg[2].sat < 0.75, JSON.stringify(gg));
+await fresh();
+const gd = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; w.god = true; w.warp(1); P.sim(4.2, {});
+  const live = () => w.enemies.filter((e) => e.alive && e.kind !== 'turret'); const e = live()[0], verts = () => e.group.children[0].geometry.attributes.position.count; const v0 = verts();
+  let smoke = 0; const sp = w.particles.spawn.bind(w.particles); w.particles.spawn = (q) => { if (q.c1 === 0x4a3f3c) smoke++; return sp(q); };
+  P.sim(0.5, {}); const s0 = smoke; e.hit(e.maxHp * 0.45, e.pos); const st1 = e.stage, v1 = verts(); P.sim(0.5, {}); const s1 = smoke - s0;
+  e.hit(e.maxHp * 0.3, e.pos); const st2 = e.stage, v2 = verts(); P.sim(0.5, {}); const s2 = smoke - s0 - s1; w.particles.spawn = sp;
+  // the killing shot: it goes down burning, carried on ahead of the player, and blows up below
+  const rnd = Math.random; Math.random = () => 0.1; const kills = w.stats.kills, y0 = e.pos.y; e.hit(9999, e.pos); Math.random = rnd;
+  const wreck = e.wreck > 0, counted = w.stats.kills - kills, shown = e.group.visible; let closing = 0, ahead = e.pos.z - f.pos.z, t = 0;
+  while (e.wreck > 0 && t < 4) { P.sim(1 / 60, { boost: t > 0.4, yaw: 1 }); t += 1 / 60; const a = e.pos.z - f.pos.z; if (a < ahead - 0.01) closing++; ahead = a; }
+  const fell = y0 - e.pos.y, gone = !e.group.visible;
+  // and one that simply blows up
+  const e2 = live()[0]; Math.random = () => 0.95; e2.hit(9999, e2.pos); Math.random = rnd;
+  return { v0, st1, v1, st2, v2, s0, s1, s2, wreck, counted, shown, closing, fell, gone, t, direct: !e2.group.visible && e2.wreck === 0 }; });
+check('enemy damage: smoke and a piece gone at 60 percent, fire and more gone at 30; some go down as burning wrecks that never close on the ship', gd.st1 === 1 && gd.v1 < gd.v0 && gd.st2 === 2 && gd.v2 < gd.v1 && gd.s0 === 0 && gd.s1 > 2 && gd.s2 > gd.s1 && gd.wreck && gd.counted === 1 && gd.shown && gd.closing === 0 && gd.fell > 15 && gd.gone && gd.t < 3 && gd.direct, JSON.stringify(gd));
+await fresh();
+const gs = await ev(() => { const P = window.__palax, w = P.world, fx = w.fx, u = w.rig.mat.uniforms; w.god = true; w.warp(4); w.flight.resetRail(4700); P.sim(9, {}); const strikes = fx.strikes, storm = w.storm;
+  fx.strike(); P.sim(1 / 60, {}); const bolt = u.uBolt.value, drawn = w.boltR.mesh.count; P.sim(0.6, {}); const dark = u.uBolt.value;
+  w.reset(false); w.warp(1); P.sim(8, {}); return { strikes, storm, bolt, drawn, dark, clear: fx.strikes }; });
+check('dust storm: lightning strikes on its own, lights the whole storm for a blink and is gone; none in clear air', gs.storm > 0.9 && gs.strikes >= 1 && gs.bolt > 0.5 && gs.drawn >= 16 && gs.dark === 0 && gs.clear === 0, JSON.stringify(gs));
+const gc = await ev(() => { const P = window.__palax, w = P.world, L = w.level; const kinds = {}; for (const m of L.movers) kinds[m.kind] = (kinds[m.kind] ?? 0) + 1;
+  const snap = () => L.movers.map((m) => [m.mesh.rotation.x, m.mesh.rotation.z, m.mesh.position.x, m.mesh.visible ? 1 : 0].join(',')); L.animate(10); const a = snap(); L.animate(10.6); const b = snap();
+  const moved = a.filter((v, i) => v !== b[i]).length; let blink = 0; for (let t = 0; t < 3; t += 0.1) { L.animate(t); if (L.movers.find((m) => m.kind === 'blink').mesh.visible) blink++; }
+  return { n: L.movers.length, kinds, moved, blink }; });
+check('canyon: pumps nod, rotors and bucket wheels turn, crane loads swing, an ore bucket rides its cable and lamps blink', gc.n >= 25 && gc.kinds.rock >= 8 && gc.kinds.spin >= 4 && gc.kinds.swing >= 8 && gc.kinds.slide >= 2 && gc.kinds.blink === 2 && gc.moved >= gc.n - 2 && gc.blink > 8 && gc.blink < 22, JSON.stringify(gc));
+await fresh();
+const gh = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; P.sim(1.2, {}); const at = (k) => f.pos.clone().addScaledVector(f.right, k * 60).addScaledVector(f.fwd, 80);
+  w.hitCd = 0; w.damagePlayer(4, at(1)); const r = { ...w.hurtDir }; P.sim(1.2, {}); const faded = w.hurtDir.t; w.damagePlayer(4, at(-1)); const l = { ...w.hurtDir };
+  const pk = w.pickups.find((q) => q.active && q.kind === 'cannon'); w.collect(pk); const got = { ...w.got };
+  const hud = document.getElementById('hud'), g = hud.getContext('2d'); P.game.frozen = false; return new Promise((res) => setTimeout(() => { const d = g.getImageData(hud.width - 96, hud.height - 44, 9, 34).data; let px = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) px++; P.game.frozen = true; res({ r, l, faded, got, px }); }, 250)); });
+check('HUD: a hit flashes on the side it came from, a pick-up shows its icon, and the weapons carry icons', gh.r.x > 0.9 && gh.r.t > 0.5 && gh.faded === 0 && gh.l.x < -0.9 && gh.got.kind === 'cannon' && gh.got.t > 1 && gh.px > 40, JSON.stringify(gh));
+await fresh();
+const gm = await ev(() => { const P = window.__palax, g = P.game, w = P.world, fx = w.fx; w.warp(5); w.god = true; P.sim(2.5, {}); for (const t of w.boss.turrets) t.hit(999, t.pos); P.sim(2.6, { throttle: -1 });
+  w.boss.core.hit(99999, w.boss.core.pos); const shot = fx.slowT; fx.slowT = 0; let n = 0; while (w.boss.state !== 'dead' && n++ < 900) P.sim(1 / 60, {}); const blast = fx.slowT;
+  // real frames: the world runs slower while it lasts
+  const run = (slow) => new Promise((res) => { fx.slowT = slow; const t0 = w.time, r0 = performance.now(); g.frozen = false; setTimeout(() => { g.frozen = true; res((w.time - t0) / ((performance.now() - r0) / 1000)); }, 700); });
+  return run(0).then((normal) => run(9).then((slow) => { fx.slowT = 0; return { shot, blast, normal, slow }; })); });
+check('the rig dies in slow motion: the killing shot, then the final blast', gm.shot > 0.8 && gm.blast > 1.8 && gm.slow < gm.normal * 0.5 && gm.normal > 0.1, JSON.stringify(gm));
+
 // 15 real input devices: mouse, controller (mocked Gamepad API) and touch
 await ev(() => { const P = window.__palax; P.game.startMission(false); P.game.frozen = false; P.world.god = true; });
 await p.waitForTimeout(300);

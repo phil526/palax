@@ -6,6 +6,8 @@ import { terrainMaterial, voxMaterial } from '../render/materials';
 import { PAD, Terrain, routeAt } from './terrain';
 
 export interface AABB { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
+// A piece of the scenery that moves: rotors, pump jacks, hanging loads, cable buckets, blinking lamps.
+interface Mover { mesh: THREE.Mesh; kind: 'spin' | 'rock' | 'swing' | 'slide' | 'blink'; speed: number; amp: number; phase: number; x0: number }
 
 export const ZONES = [
   { name: 'CANYON RIM', z: -600 },
@@ -34,6 +36,9 @@ export class Koran {
   padPos = new THREE.Vector3(PAD.x, PAD.y, PAD.z);
   private mat = voxMaterial();
   private rockMat = terrainMaterial();
+  private farMat = voxMaterial({ unlit: true, rim: 0 }); // storm silhouettes: flat and dark, so only their outline reads
+  movers: Mover[] = [];
+  private blinkA = new VoxModel(); private blinkB = new VoxModel();
 
   constructor() {
     this.group.add(this.terrain.group);
@@ -43,6 +48,28 @@ export class Koran {
     this.buildOutpost();
     this.buildStorm();
     this.buildArena();
+    this.dress();
+    for (const [m, ph] of [[this.blinkA, 0], [this.blinkB, 0.5]] as [VoxModel, number][]) if (m.boxes.length) this.mover(m, 0, 0, 0, 'blink', 0.85, 0.5, ph);
+    this.animate(0);
+  }
+
+  private mover(m: VoxModel, x: number, y: number, z: number, kind: Mover['kind'], speed: number, amp = 0, phase = 0): void {
+    const mesh = m.mesh(this.mat, 1);
+    mesh.position.set(x, y, z);
+    this.group.add(mesh);
+    this.movers.push({ mesh, kind, speed, amp, phase, x0: x });
+  }
+
+  // Turn the rotors, rock the pumps, swing the loads. Looks only: none of it can be hit.
+  animate(t: number): void {
+    for (const m of this.movers) {
+      const a = t * m.speed + m.phase;
+      if (m.kind === 'spin') m.mesh.rotation.z = a;
+      else if (m.kind === 'rock') m.mesh.rotation.x = Math.sin(a) * m.amp;
+      else if (m.kind === 'swing') m.mesh.rotation.z = Math.sin(a) * m.amp;
+      else if (m.kind === 'slide') m.mesh.position.x = m.x0 + Math.sin(a) * m.amp;
+      else m.mesh.visible = a - Math.floor(a) < m.amp;
+    }
   }
 
   private g(x: number, z: number): number { return this.terrain.heightAt(x, z); }
@@ -138,19 +165,170 @@ export class Koran {
     for (const s of [-1, 1]) for (let i = 0; i < 6; i++) m.box(x + s * (r * 0.75 - i * r * 0.125), y0 + 4 + i * (cy - y0) / 6, z + 4, 4, (cy - y0) / 6 + 2, 4, C.rustDeep);
     m.box(x, cy, z + 2, 8, 8, 10, C.graphite);
     m.box(x, y0 + 3, z + 4, r * 1.9, 6, 8, C.gunmetal);
-    // rim as a stepped circle, buckets every few steps
-    const n = 40;
+    // the wheel itself turns slowly: rim as a stepped circle, buckets every few steps, eight spokes
+    const wm = new VoxModel(), n = 40;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, px = Math.round(Math.cos(a) * r / 3) * 3, py = Math.round(Math.sin(a) * r / 3) * 3;
-      m.box(x + px, cy + py, z, 4, 4, 5, i % 2 ? C.gunmetal : C.graphite, false, i % 2 === 0);
-      if (i % 5 === 0) m.box(x + Math.cos(a) * (r + 3.5), cy + Math.sin(a) * (r + 3.5), z, 5, 5, 7, C.rust2, false, false);
+      wm.box(px, py, 0, 4, 4, 5, i % 2 ? C.gunmetal : C.graphite, false, false);
+      if (i % 5 === 0) wm.box(Math.cos(a) * (r + 3.5), Math.sin(a) * (r + 3.5), 0, 5, 5, 7, C.rust2, false, false);
+      // the rim still stops the ship and its shots
+      if (i % 2 === 0) this.addSolid({ x0: x + px - 2, x1: x + px + 2, y0: cy + py - 2, y1: cy + py + 2, z0: z - 2.5, z1: z + 2.5 });
     }
-    // eight stepped spokes
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2 + 0.2;
-      for (let d = 5; d < r - 2; d += 3) m.box(x + Math.cos(a) * d, cy + Math.sin(a) * d, z, 2.4, 2.4, 2.4, C.steel, false, false);
+      for (let d = 5; d < r - 2; d += 3) wm.box(Math.cos(a) * d, Math.sin(a) * d, 0, 2.4, 2.4, 2.4, C.steel, false, false);
     }
+    this.mover(wm, x, cy, z, 'spin', 0.22, 0, r);
     m.box(x, cy, z - 3.4, 3, 3, 1, C.teal, true, false);
+  }
+
+  // ---- dressing: none of it is solid ------------------------------------------
+  // Nodding pump: the frame stands still, the beam rocks.
+  private pumpJack(m: VoxModel, x: number, z: number): void {
+    const y = this.g(x, z);
+    m.box(x, y + 1, z, 9, 2, 22, C.graphite, false, false);
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) m.box(x + s * (3.4 - i * 0.6), y + 3 + i * 2, z + 1, 1.6, 2.4, 1.6, C.rust, false, false);
+    m.box(x, y + 4.5, z - 7.5, 6, 6, 6, C.rust2, false, false); m.box(x, y + 8.5, z - 7.5, 2, 3, 2, C.gunmetal, false, false);
+    m.box(x, y + 5, z + 10.5, 0.8, 8, 0.8, C.steel, false, false);
+    const b = new VoxModel();
+    b.box(0, 0, 0, 1.8, 1.8, 22, C.gunmetal, false, false);
+    b.box(0, -1.6, 10.6, 2.6, 5.5, 3, C.orange, false, false);
+    b.box(0, -0.6, -9.6, 4, 4.4, 4.6, C.rustDeep, false, false);
+    this.mover(b, x, y + 12.4, z + 1, 'rock', 1.5, 0.27, (x + z) * 0.37);
+  }
+
+  // Tower crane on the canyon rim, its jib out over the drop and a load swinging on the cable.
+  private crane(m: VoxModel, z: number, side: number, h = 64, jib = 62): void {
+    const x = this.wallX(z, side, 200) + side * 14, y = this.g(x, z);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(x + sx * 3, y + h / 2, z + sz * 3, 1.6, h, 1.6, C.amber, false, false);
+    for (let k = 6; k < h; k += 9) { m.box(x, y + k, z - 3, 7.6, 1.2, 1.2, C.rust2, false, false); m.box(x, y + k + 4.5, z + 3, 7.6, 1.2, 1.2, C.rust2, false, false); }
+    m.box(x, y + h + 2, z, 9, 4, 9, C.graphite, false, false); m.box(x - side * 3, y + h + 2, z - 5, 4, 3, 1.2, C.cyan, true, false);
+    // jib toward the canyon, counter-jib behind
+    const jx = x - side * jib / 2;
+    m.box(jx, y + h + 6, z - 1.6, jib, 1.4, 1.2, C.amber, false, false); m.box(jx, y + h + 6, z + 1.6, jib, 1.4, 1.2, C.amber, false, false);
+    m.box(jx, y + h + 9.5, z, jib * 0.86, 1.2, 1.2, C.rust2, false, false);
+    for (let d = 6; d < jib; d += 8) m.box(x - side * d, y + h + 7.8, z, 1.2, 3.4, 1.2, C.rust2, false, false);
+    m.box(x + side * 11, y + h + 6, z, 20, 1.6, 4, C.amber, false, false); m.box(x + side * 18, y + h + 3.4, z, 7, 5, 6, C.gunmetal, false, false);
+    m.box(x, y + h + 13, z, 1.6, 12, 1.6, C.amber, false, false);
+    this.blinkA.box(x, y + h + 20, z, 2.2, 2.2, 2.2, C.red, true, false);
+    const l = new VoxModel(), drop = 30 + (z % 13);
+    l.box(0, -drop / 2, 0, 0.9, drop, 0.9, C.steel, false, false);
+    l.box(0, -drop - 2.6, 0, 8, 5.2, 8, z % 2 ? C.rust2 : C.darkred, false, false); l.box(0, -drop + 0.6, 0, 3, 1.4, 3, C.graphite, false, false);
+    this.mover(l, x - side * (jib - 5), y + h + 5.4, z, 'swing', 0.9, 0.13, z * 0.11);
+  }
+
+  // Cable strung between the canyon walls with lamps hung from it; `car`: an ore bucket runs along it.
+  private cable(m: VoxModel, z: number, y: number, lampCol = C.amber, car = false): void {
+    const xl = this.wallX(z, 1, y + 6), xr = this.wallX(z, -1, y + 6), w = xl - xr, n = Math.max(8, Math.round(w / 12));
+    for (let i = 0; i < n; i++) {
+      const k = (i + 0.5) / n, x = xr + w * k, sag = 4 * k * (1 - k) * (car ? 5 : 15);
+      m.box(x, y - sag, z, w / n + 0.4, 1.3, 1.3, C.graphite, false, false);
+      if (!car && i % 2 === 1) { m.box(x, y - sag - 2.2, z, 0.7, 3.2, 0.7, C.graphite, false, false); (i % 4 === 1 ? this.blinkA : this.blinkB).box(x, y - sag - 4.6, z, 2.4, 2.4, 2.4, lampCol, true, false); m.box(x, y - sag - 4.6, z, 1.5, 1.5, 1.5, C.rust, false, false); }
+    }
+    for (const [x, s] of [[xl, 1], [xr, -1]] as [number, number][]) m.box(x + s * 2, y + 1, z, 5, 5, 5, C.gunmetal, false, false);
+    if (car) {
+      const c = new VoxModel();
+      c.box(0, -3, 0, 1, 6, 1, C.steel, false, false); c.box(0, 0.4, 0, 4, 1.6, 2.4, C.graphite, false, false);
+      c.box(0, -8.5, 0, 9, 6, 7, C.rust2, false, false); c.box(0, -5.2, 0, 10, 1.2, 8, C.rust, false, false); c.box(0, -4.4, 0, 6, 1.6, 4, C.desert2, false, false);
+      this.mover(c, (xl + xr) / 2, y - 4.6, z, 'slide', 0.3, w * 0.36, z * 0.2);
+    }
+  }
+
+  // Pipeline bracketed to one canyon wall.
+  private pipeline(m: VoxModel, z0: number, z1: number, side: number, lift: number, col = C.rust2): void {
+    for (let z = z0, i = 0; z < z1; z += 12, i++) {
+      const y = routeAt(z).floor + lift, x = this.wallX(z, side, y + 5) - side * 5;
+      m.box(x, y, z + 6, 4, 4, 12.6, i % 7 === 3 ? C.gunmetal : col, false, false);
+      if (i % 4 === 0) { m.box(x + side * 3, y - 1, z + 6, 7, 1.6, 1.6, C.graphite, false, false); m.box(x, y, z + 6, 5.2, 5.2, 1.6, C.graphite, false, false); }
+      if (i % 16 === 9) { m.box(x, y + 4, z + 6, 2, 4, 2, C.steel, false, false); this.blinkB.box(x, y + 6.6, z + 6, 2, 2, 2, C.teal, true, false); }
+    }
+  }
+
+  // A fighter that did not make it through, half buried in the sand.
+  private wreck(m: VoxModel, x: number, z: number, col = C.rust2): void {
+    const y = this.g(x, z) - 1.5;
+    m.box(x, y + 3, z, 9, 6, 26, col, false, false); m.box(x + 1.5, y + 5.5, z + 15, 6, 5, 9, C.gunmetal, false, false);
+    m.box(x, y + 7, z - 2, 6, 3, 9, C.shadow, false, false); m.box(x, y + 6.8, z + 4.5, 4, 2.4, 4, C.steel, false, false);
+    for (let i = 0; i < 5; i++) m.box(x + 6 + i * 4, y + 3 + i * 2.6, z - 4 - i * 1.5, 5, 1.6, 9 - i, i % 2 ? C.rust : col, false, false); // one wing left, pointing at the sky
+    m.box(x - 9, y + 1.6, z - 6, 10, 1.6, 8, C.rust, false, false);
+    m.box(x, y + 9, z - 11.5, 1.6, 8, 5, C.darkred, false, false); m.box(x + 4, y + 2.5, z - 14, 5, 5, 5, C.shadow, false, false);
+    for (const [dx, dz] of [[-12, 9], [9, 16], [-6, -19]]) m.box(x + dx, y + 2, z + dz, 3.4, 2.6, 4, C.graphite, false, false);
+  }
+
+  // Scavenger camp: tarp tents, crates, a flag and a fire that flickers.
+  private camp(m: VoxModel, x: number, z: number): void {
+    for (const [dx, dz, col] of [[-9, 0, C.orange], [9, 5, C.darkred], [1, -13, C.desert2]] as [number, number, number][]) {
+      const tx = x + dx, tz = z + dz, y = this.g(tx, tz);
+      m.box(tx, y + 1.6, tz, 12, 3.2, 10, col, false, false); m.box(tx, y + 4.4, tz, 8, 2.6, 8.6, col, false, false); m.box(tx, y + 6.6, tz, 3.4, 2, 7.6, C.rust2, false, false);
+      m.box(tx, y + 2.2, tz - 5.1, 3.4, 4.4, 0.6, C.shadow, false, false);
+    }
+    const y = this.g(x, z);
+    m.box(x - 1, y + 1.4, z + 11, 4.4, 2.8, 4.4, C.rust, false, false); m.box(x + 3.6, y + 1.2, z + 12, 3.4, 2.4, 3.4, C.gunmetal, false, false); m.box(x + 0.6, y + 3.9, z + 11.4, 3, 2.2, 3, C.desert2, false, false);
+    m.box(x + 16, y + 9, z - 6, 1, 18, 1, C.graphite, false, false); m.box(x + 13, y + 15.5, z - 6, 5, 4, 0.8, C.red, false, false);
+    m.box(x + 1, y + 0.8, z + 1, 4, 1.6, 4, C.graphite, false, false); m.box(x + 1, y + 2.2, z + 1, 2, 2, 2, C.orange, true, false);
+    this.blinkA.box(x + 1, y + 3.4, z + 1, 1.4, 2.6, 1.4, C.yellow, true, false); this.blinkB.box(x + 1.4, y + 3, z + 0.6, 1.6, 2, 1.6, C.amber, true, false);
+  }
+
+  // What the dust hides: derelict machines far bigger than anything flying, seen only as dark shapes.
+  private hulk(m: VoxModel, x: number, z: number, h: number, kind: number): void {
+    const y = this.g(x, z) - 4, c = kind % 2 ? C.dusk : C.rustDeep;
+    if (kind % 3 === 0) {
+      // drilling tower: a tapering lattice with a broken top
+      let w = 46;
+      for (let k = 0; k < 6; k++) { const yy = y + (h * k) / 6; for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(x + sx * w / 2, yy + h / 12, z + sz * w / 2, 5, h / 6 + 2, 5, c, false, false); m.box(x, yy + h / 6, z, w + 6, 4, w + 6, c, false, false); w -= 6; }
+      m.box(x + 9, y + h + 12, z, 5, 26, 5, c, false, false); m.box(x + 20, y + h + 20, z, 26, 4, 4, c, false, false);
+    } else if (kind % 3 === 1) {
+      // excavator arm reaching over the canyon
+      m.box(x, y + h * 0.3, z, 34, h * 0.6, 40, c, false, false); m.box(x, y + h * 0.66, z, 22, h * 0.14, 26, c, false, false);
+      const s = x > routeAt(z).cx ? -1 : 1;
+      for (let k = 0; k < 9; k++) m.box(x + s * (14 + k * 15), y + h * 0.7 + k * (k < 5 ? 9 : 9 - (k - 4) * 7), z, 17, 7, 9, c, false, false);
+      for (let k = 0; k < 5; k++) m.box(x + s * (134 + (k % 2) * 5), y + h * 0.7 + 12 - k * 9, z, 9, 8, 13, c, false, false); // the bucket chain hangs from its end
+    } else {
+      // gantry: two legs and a beam with hooks
+      for (const sx of [-1, 1]) { m.box(x + sx * 40, y + h / 2, z, 9, h, 12, c, false, false); m.box(x + sx * 40, y + 6, z, 20, 12, 22, c, false, false); }
+      m.box(x, y + h, z, 100, 10, 12, c, false, false); m.box(x - 12, y + h - 20, z, 3, 32, 3, c, false, false); m.box(x - 12, y + h - 40, z, 14, 10, 14, c, false, false); m.box(x + 24, y + h - 12, z, 3, 16, 3, c, false, false);
+    }
+  }
+
+  private dress(): void {
+    const m = new VoxModel(), cx = (z: number) => routeAt(z).cx;
+    // 1. canyon rim: pumps still nodding on the valley floor, a wreck, a camp
+    for (const [dx, z] of [[72, 190], [-92, 432], [52, 700], [-60, 860]]) this.pumpJack(m, cx(z) + dx, z);
+    this.wreck(m, cx(585) - 46, 585); this.camp(m, cx(770) + 96, 770);
+    this.crane(m, 640, -1); this.crane(m, 300, 1, 52, 50);
+    // 2. narrow canyon: pipeline, lamp cables, an ore bucket on its wire
+    this.pipeline(m, 960, 2300, 1, 30);
+    this.cable(m, 1210, 150); this.cable(m, 1610, 146, C.teal); this.cable(m, 2085, 150);
+    this.cable(m, 1835, 168, C.amber, true);
+    this.camp(m, cx(1420) - 84, 1420); this.wreck(m, cx(2150) + 60, 2150, C.gunmetal); this.pumpJack(m, cx(1060) - 80, 1060);
+    this.crane(m, 1380, 1, 40, 56);
+    // 3. broken bridge
+    this.pipeline(m, 2390, 2700, -1, 34, C.desert2);
+    this.cable(m, 2520, 150, C.cyan); this.crane(m, 3085, 1); this.crane(m, 2640, -1, 46, 58);
+    for (const [dx, z] of [[-96, 3150], [84, 3250]]) this.pumpJack(m, cx(z) + dx, z);
+    this.wreck(m, cx(2620) + 70, 2620);
+    // 4. raider outpost: strings of lamps over the settlement
+    this.cable(m, 3560, 132); this.cable(m, 4005, 128, C.teal); this.cable(m, 4290, 132);
+    this.cable(m, 3790, 158, C.amber, true);
+    this.pipeline(m, 3400, 3720, -1, 30); this.pipeline(m, 4150, 4420, 1, 28, C.desert2);
+    this.crane(m, 3705, -1); this.crane(m, 4180, 1, 50, 60);
+    this.wreck(m, cx(4335) - 96, 4335, C.darkred); this.camp(m, cx(4245) + 104, 4245);
+    // 5. dust storm: pumps and a camp the storm caught
+    for (const [dx, z] of [[-70, 4560], [66, 5120], [-54, 5470]]) this.pumpJack(m, cx(z) + dx, z);
+    this.wreck(m, cx(5300) + 48, 5300, C.gunmetal); this.camp(m, cx(5640) - 70, 5640);
+    this.cable(m, 5700, 140, C.red);
+    // 6. arena rim
+    this.crane(m, 6120, 1, 70, 70); this.crane(m, 6720, -1, 70, 70);
+    this.commit(m);
+    // beacons that blink: masts, derricks, the arena pylons
+    for (const [x, z, h] of [[-300, 240, 70], [320, 520, 60], [120, 3130, 80]] as [number, number, number][]) this.blinkB.box(x, this.g(x, z) + h + 17, z, 2.6, 2.6, 2.6, C.red, true, false);
+    for (const [z, off, h] of [[4640, -40, 96], [4820, 46, 120], [5010, -52, 88], [5200, 40, 132], [5380, -30, 100], [5560, 56, 84]]) { const x = cx(z) + off; (z % 400 < 200 ? this.blinkA : this.blinkB).box(x, this.g(x, z) + h + 17, z, 3.4, 3.4, 3.4, C.red, true, false); }
+    for (const [x, z] of [[-325, 6030], [325, 6050], [-350, 6850], [345, 6840]]) this.blinkA.box(x, this.g(x, z) + 100, z, 4, 4, 4, C.red, true, false);
+    // the storm's silhouettes
+    const far = new VoxModel();
+    const hulks: [number, number, number, number][] = [[4560, 1, 170, 1], [4720, -1, 150, 0], [4900, 1, 190, 2], [5080, -1, 180, 1], [5230, 1, 160, 0], [5420, -1, 200, 2], [5590, 1, 170, 1]];
+    for (const [z, side, h, kind] of hulks) { const p = routeAt(z); this.hulk(far, p.cx + side * (p.hw + (kind === 2 ? 30 : 64)), z, h, kind); }
+    const fm = far.mesh(this.farMat, 1); fm.matrixAutoUpdate = false; this.group.add(fm);
   }
 
   private tank(m: VoxModel, x: number, z: number, r: number, h: number, col = C.steel): void {
@@ -310,7 +488,8 @@ export class Koran {
     // wind pumps
     for (const [x, z] of [[cx - 200, cz - 60], [cx + 210, cz + 190]] as [number, number][]) {
       const y = this.g(x, z); m.box(x, y + 24, z, 3, 48, 3, C.gunmetal);
-      m.box(x, y + 48, z + 2.5, 26, 3, 1, C.pale, false, false); m.box(x, y + 48, z + 2.5, 3, 26, 1, C.pale, false, false);
+      const r = new VoxModel(); r.box(0, 0, 0, 26, 3, 1, C.pale, false, false); r.box(0, 0, 0, 3, 26, 1, C.pale, false, false); r.box(0, 0, 0.4, 4, 4, 1.4, C.rust, false, false);
+      this.mover(r, x, y + 48, z - 2.5, 'spin', 1.3, 0, x);
     }
     this.commit(m);
   }
