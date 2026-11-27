@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1, 27 November 2026
+
+- Enemies no longer fly at the player. On the rails every fighter, drone and the gunship takes up a place in front of you, stays on screen there, weaves and shoots until it is destroyed or the fight moves on. Fighters drop in over the canyon rim ahead of you.
+- Formations move part of the way with you and close up round bends, so they stay in view and under the guns.
+- About half of enemy shots on the rails are near misses: sitting still to aim is risky, not fatal.
+- More space in the canyon: it is wider from end to end and the narrow stretches are nearly twice as wide, the two sharpest bends are eased, and the space you can fly in is about twice as wide in the narrow stretches and a little taller.
+- A few enemies in the boss arena: three Hunter Drones lift off the rig when it wakes, and it tops them back up to three when the core opens. They use guns only and only shoot from in front of you.
+- 50 automated checks.
+
 ## 0.3, 27 November 2026
 
 On rails, in the style of Star Fox 64.

@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.3, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.3.1, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 47 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 50 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -64,8 +64,8 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 
 - One connected voxel canyon with six landmarks: canyon rim, narrow canyon, broken mining bridge, raider settlement, dust storm passage and the Scrap-Hauler arena.
 - On rails from the rim to the arena. The ship is carried down the canyon; the stick moves it inside a flight window and swings the nose, which is where the guns point. Brake slows the run so you can line up, boost speeds it up. Rock and structures cost armour when you clip them but never stop the run.
-- Nothing attacks from behind on the rails. Enemies only fire from in front, fighters that pass you run out ahead and come round again, and anything you leave behind drops out of the fight.
-- Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself.
+- Enemies hold formation in front of you on the rails. Fighters drop in over the rim ahead, drones and the gunship wait at their posts, and all of them then keep a place ahead of the ship, on screen, weaving and shooting until destroyed. None flies at the player or past them, and nothing attacks from behind. When the fight moves on they pull away ahead and climb out.
+- Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself. Three Hunter Drones guard the rig; they use guns only and only shoot from in front of you.
 - Power-ups on the route, marked M and B: M adds a homing missile to each salvo (up to three), B adds a plasma bomb (carry up to three, start with one). The gunship drops a bomb. Two more wait in the arena.
 - Cannon, lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart.
 - Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Energy Turrets, a Jackal Heavy Gunship and a simplified Scrap-Hauler boss (two turrets at 120 HP, then the core at 660 HP).
@@ -121,7 +121,7 @@ These were decided to keep the build moving. None is fixed.
 8. **Story text** on the menu and results screens ("Dust Jackals hold the Koran canyons", "The Scrap-Hauler is burning") and every radio line spoken by Nero and Rixa is placeholder wording, not canon.
 9. **Arena edge.** "Out of bounds you automatically barrel roll" was read as: the ship takes over, does one full barrel roll while turning back toward the rig, deflects fire while it does, and then hands back control.
 10. **Missile power-up.** "Increase homing missiles" was read as more missiles per launch (two, then three). Spare missiles go for other targets near the nose, or double up on the locked one. Extra pick-ups at full power repair 10 armour.
-11. **Enemy fire on the rails** is slower and better aimed than in free flight: hold still and it lands, move and it misses.
+11. **Enemy fire on the rails** is slower than in free flight and led properly, and about half the shots are deliberate near misses: hold still and you are hit often, keep moving and most of it misses. Formations hold 190 to 270 units ahead and close up round bends to stay on screen.
 12. **Rail bumps** cost a flat 10 armour.
 13. **Gunship fire.** The gunship keeps the brief's 220 HP, speed 65 and 12 damage per hit, but fires in bursts of three with a pause and with loose aim, so it does not strip half the armour in one pass.
 

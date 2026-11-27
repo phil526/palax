@@ -42,12 +42,12 @@ export const TUNE = {
   railCruise: 70,
   railBrake: 36,
   railBoost: 125,
-  railMoveX: 80, // sideways speed inside the flight window
+  railMoveX: 96, // sideways speed inside the flight window
   railMoveY: 62,
   railStrafe: 42, // extra sideways speed from the roll keys
   railAimYaw: 20, // degrees the nose swings toward the stick
   railAimPitch: 14,
-  railCamFollow: 0.88, // how much of the ship's offset the camera follows
+  railCamFollow: 0.9, // how much of the ship's offset the camera follows
   freeBrakeMin: 58, // the brake never slows free flight into a stall
 };
 

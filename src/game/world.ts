@@ -95,9 +95,9 @@ export class World {
     const floor = Math.max(b.floor, (a.floor + 2 * b.floor + c.floor) / 4);
     return {
       x: (a.cx + 2 * b.cx + c.cx) / 4,
-      y: floor + 72 + 100 * (1 - sstep(0, 900, z)),
-      hw: z < 600 ? 92 : clamp(Math.min(a.hw, b.hw, c.hw) - 28, 34, 92),
-      hh: 50,
+      y: floor + 76 + 100 * (1 - sstep(0, 900, z)),
+      hw: z < 600 ? 120 : clamp(Math.min(a.hw, b.hw, c.hw) - 30, 40, 120),
+      hh: 56,
     };
   }
   encounterActive(i: number): boolean { return !!this.encounters[i] && this.encounters[i].active; }
@@ -123,7 +123,7 @@ export class World {
     const labels = ['CLEAR THE RIM PATROL', 'SURVIVE THE CANYON CHASE', 'BREAK THE BRIDGE DEFENCE', 'DESTROY THE GUNSHIP AND ESCORTS', 'CROSS THE DUST STORM', 'DESTROY THE SCRAP-HAULER'];
     const trig = [140, 1000, 2380, 3380, 4480, 5800];
     const old = this.encounters;
-    this.encounters = labels.map((label, i) => ({ zone: i, trigZ: trig[i], endZ: (trig[i + 1] ?? 99999) - 60, label, active: false, cleared: keep && i < 5 ? !!old[i]?.cleared : false, enemies: [], spawned: false }));
+    this.encounters = labels.map((label, i) => ({ zone: i, trigZ: trig[i], endZ: i === 4 ? 5620 : (trig[i + 1] ?? 99999) - 60, label, active: false, cleared: keep && i < 5 ? !!old[i]?.cleared : false, enemies: [], spawned: false }));
     if (keep) {
       for (let i = 0; i < 5; i++) { this.encounters[i].active = true; this.encounters[i].spawned = true; }
       this.flight.resetRail(CHECKPOINT.z);
@@ -165,27 +165,35 @@ export class World {
     gs.fwd.set(0, 0, -1); gs.missileT = 6; gs.group.position.copy(gs.pos); gs.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
     const s1 = routeAt(4840), s2 = routeAt(5260);
     drone(4, s1.cx + 60, 90, 4840, 0, 2, 4580, 5060); drone(4, s1.cx - 60, 70, 4880, 1, 2, 4580, 5060);
-    drone(4, s2.cx - 55, 100, 5260, 0, 2, 5060, 5660); drone(4, s2.cx + 55, 75, 5300, 1, 2, 5060, 5660);
+    drone(4, s2.cx - 55, 100, 5260, 0.5, 2, 5060, 5660); drone(4, s2.cx + 55, 75, 5300, 1.5, 2, 5060, 5660);
   }
 
+  // Fighters drop into the canyon ahead of the player, from over the rim, and take up formation there.
   private spawnRazors(enc: Encounter): void {
     const P = this.flight.pos;
-    const add = (x: number, y: number, z: number, st: 'approach' | 'tail', kind: 'razorwing' | 'sandsting' = 'razorwing') => {
+    const kind = enc.zone === 1 ? 'razorwing' : 'sandsting', n = enc.zone === 1 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const z = P.z + 430 + i * 35, r = this.railAt(z), side = i % 2 ? 1 : -1;
       const e = new Enemy(kind, enc.zone, this);
-      e.place(x, Math.max(y, this.ground(x, z) + 30), z);
-      e.fwd.copy(P).sub(e.pos).normalize(); e.state = st; e.t = 6;
+      e.place(r.x + side * (r.hw + 90), r.y + 150 + i * 20, z);
+      e.fwd.copy(P).sub(e.pos).normalize(); e.state = 'swarm'; e.slot = i; e.slots = n;
       this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group);
-    };
-    if (enc.zone === 0) { add(-70, 250, P.z + 640, 'approach', 'sandsting'); add(80, 285, P.z + 740, 'approach', 'sandsting'); }
-    else if (enc.zone === 3) {
-      // gunship escorts come in from the canyon sides
-      const a = routeAt(P.z + 520);
-      add(a.cx - a.hw * 0.6, a.floor + 110, P.z + 520, 'approach', 'sandsting'); add(a.cx + a.hw * 0.6, a.floor + 130, P.z + 600, 'approach', 'sandsting');
-    } else {
-      const a = routeAt(P.z + 620), b = routeAt(P.z + 760);
-      add(a.cx - 20, 130, P.z + 620, 'approach'); add(b.cx + 25, 165, P.z + 760, 'approach');
-      const c = routeAt(P.z + 900); add(c.cx, 150, P.z + 900, 'approach');
     }
+  }
+
+  // A few Hunter Drones guard the rig. They lift off its deck and hold in front of the player.
+  spawnArenaDrones(n: number): void {
+    const o = this.boss.origin, enc = this.encounters[5];
+    n = Math.min(n, 3 - enc.enemies.filter((e) => e.alive && e.kind === 'drone').length); // never more than three in the air
+    if (n <= 0) return;
+    for (let i = 0; i < n; i++) {
+      const e = new Enemy('drone', 5, this);
+      e.place(o.x + (i - (n - 1) / 2) * 34, o.y + 62, o.z + 30);
+      e.state = 'swarm'; e.slot = i; e.slots = n; e.zone = { z0: ARENA.z0 + 90, z1: ARENA.z1 - 60 };
+      e.vel.set(0, 40, 0); e.missileT = 1e9; // guns only: the rig throws enough missiles of its own
+      this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group);
+    }
+    if (this.playerAlive) this.say('HUNTER DRONES LAUNCHED', C.red, 2);
   }
 
   // Free flight anywhere, with the arena edge switched off (tests).
@@ -408,6 +416,8 @@ export class World {
   private enterArena(): void {
     this.flight.toFree();
     this.arenaArmed = false; this.outT = 0;
+    // whatever was still holding formation in the canyon peels away here
+    for (const e of this.enemies) if (e.alive && e.kind !== 'turret' && e.enc < 5) e.escape();
     if (this.playerAlive) this.say('FREE FLIGHT', C.cyan, 2.6);
   }
 
@@ -664,7 +674,7 @@ export class World {
   onEnemyKilled(e: Enemy): void {
     this.stats.kills++;
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
-    if (e.enc === 5) { if (this.boss.turrets.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }
+    if (e.enc === 5) { if (e.kind === 'turret' && this.boss.turrets.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }
     const enc = this.encounters[e.enc];
     if (e.kind === 'gunship' && this.playerAlive) {
       // the gunship drops a plasma bomb where the ship can reach it

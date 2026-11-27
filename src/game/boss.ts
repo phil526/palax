@@ -187,7 +187,7 @@ export class ScrapHauler {
 
     switch (this.state) {
       case 'dormant':
-        if (w.encounterActive(5)) this.state = 'turrets';
+        if (w.encounterActive(5)) { this.state = 'turrets'; w.spawnArenaDrones(3); }
         break;
       case 'turrets':
         this.shells(dt, dist, 2.8);
@@ -201,7 +201,7 @@ export class ScrapHauler {
         this.t -= dt;
         this.shield.position.y = -27 * (1 - Math.max(0, this.t) / 1.8);
         if (Math.random() < dt * 14) w.particles.sparks(o.x + rand(-14, 14), o.y + 40, o.z - 6 + rand(-14, 14), C.orange, 3, 30);
-        if (this.t <= 0) { w.radio('core', 'rixa', ['THE CORE IS OPEN!', 'ALL GUNS ON THAT', 'FIGHTER!'], 4); this.state = 'core'; this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
+        if (this.t <= 0) { w.radio('core', 'rixa', ['THE CORE IS OPEN!', 'ALL GUNS ON THAT', 'FIGHTER!'], 4); this.state = 'core'; w.spawnArenaDrones(2); this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
         break;
       case 'core': {
         const low = this.core.hp < this.core.maxHp * 0.5;
