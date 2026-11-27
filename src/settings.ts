@@ -3,6 +3,7 @@ export interface Settings {
   res: number; integer: boolean; sens: number; mouseInvert: boolean; stickFlight: boolean; autoLevel: boolean;
   deadzone: number; volume: number; mouseMode: number; keys: Record<string, string[]>; shake: boolean;
   invertX: boolean; invertRoll: boolean;
+  paint: string; paints: string[]; // chosen paint scheme, and the ones earned so far
   upIsUp: boolean; // one-time flag: saved settings from before 'up is up' became the default are switched over once
 }
 
@@ -26,7 +27,7 @@ export function defaults(): Settings {
   return {
     res: 0, integer: false, sens: 1, mouseInvert: false, stickFlight: false, autoLevel: true,
     deadzone: 0.15, volume: 0.7, mouseMode: 0, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), shake: true,
-    invertX: false, invertRoll: false, upIsUp: true,
+    invertX: false, invertRoll: false, upIsUp: true, paint: 'white', paints: ['white'],
   };
 }
 
@@ -39,6 +40,8 @@ export function loadSettings(): Settings {
       Object.assign(s, o);
       s.keys = { ...JSON.parse(JSON.stringify(DEFAULT_KEYS)), ...(o.keys || {}) };
       if (!o.upIsUp) { s.stickFlight = false; s.upIsUp = true; }
+      if (!Array.isArray(s.paints) || !s.paints.includes('white')) s.paints = ['white'];
+      if (!s.paints.includes(s.paint)) s.paint = 'white';
     }
   } catch { /* storage unavailable */ }
   return s;

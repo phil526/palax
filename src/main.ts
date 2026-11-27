@@ -6,6 +6,7 @@ import { Controls, Input } from './game/input';
 import { World } from './game/world';
 import { modelByName } from './entities/models';
 import { RIG_SCALE } from './entities/scraphauler';
+import { PAINTS, PAINT_LOCKS, PAINT_NAMES, Paint } from './entities/sunlance';
 import { BOSS_POS } from './level/koran';
 import { C, KORAN_PALETTE, css } from './palette';
 import { PixelRenderer } from './render/pixel';
@@ -17,6 +18,8 @@ import { Menu, drawMenu, updateMenu } from './ui/menus';
 const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, bomb: false, dodge: 0 };
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
+export const PAINT_GOALS = { score: 8000, kills: 50 };
 
 class Game {
   settings: Settings = loadSettings();
@@ -44,6 +47,8 @@ class Game {
   private wasLocked = false;
   private remap: string | null = null;
   private tris = 0;
+  private paintView: Paint = 'white'; // the scheme on the turntable (it may still be locked)
+  private newPaints: Paint[] = [];    // earned in the run that just ended
 
   constructor() {
     const gl = document.getElementById('gl') as HTMLCanvasElement;
@@ -59,6 +64,7 @@ class Game {
     this.input.onFirstGesture = () => { this.audio.start(); this.audio.setVolume(this.settings.volume); };
     this.world = new World(this.audio);
     this.world.onShake = (a) => this.chase.addShake(a);
+    this.world.skipLaunch = TEST && !params.has('launch'); // tests go straight onto the rail unless they ask for the launch
     this.logo = this.makeLogo();
     this.applySettings();
     window.addEventListener('blur', () => { if (this.running) this.pause(); });
@@ -136,15 +142,25 @@ class Game {
 
   private openMain(): void {
     this.mode = 'menu'; this.stack = []; this.endShown = false;
-    this.world.menuPose();
+    this.paintView = this.settings.paint as Paint;
+    this.world.setPaint(this.paintView);
+    this.world.menuReset();
+    const paint = (d: number) => {
+      this.paintView = PAINTS[(PAINTS.indexOf(this.paintView) + d + PAINTS.length) % PAINTS.length];
+      this.world.setPaint(this.paintView); this.world.menuPose();
+      if (this.hasPaint(this.paintView)) { this.settings.paint = this.paintView; saveSettings(this.settings); }
+    };
     this.menu = new Menu('', [
       { label: () => 'PLAY', act: () => this.startMission(false) },
       { label: () => 'MISSION SELECT', act: () => this.open(this.missionMenu()) },
+      { label: () => 'PAINT  ' + PAINT_NAMES[this.paintView], left: () => paint(-1), right: () => paint(1) },
       { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
       { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
     ], { plain: true, x: 22, y: 142, w: 130 });
     this.input.releaseLock(); this.input.wantLock = false;
   }
+
+  hasPaint(p: Paint): boolean { return this.settings.paints.includes(p); }
 
   private missionMenu(): Menu {
     const off = () => true;
@@ -267,15 +283,18 @@ class Game {
     items.push({ label: () => (won ? 'PLAY AGAIN' : 'RESTART MISSION'), act: () => this.startMission(false) });
     items.push({ label: () => 'EXIT TO MENU', act: () => this.openMain() });
     return new Menu(won ? 'MISSION COMPLETE' : 'MISSION FAILED', items, {
-      w: 220, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red,
-      lines: () => [[won ? 'THE SCRAP-HAULER IS BURNING.' : 'SUNLANCE N-01 LOST OVER KORAN.', COL.pale], ['', COL.pale], ...this.statLines()],
+      w: 220, x: won ? 10 : undefined, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red,
+      lines: () => [[won ? 'THE SCRAP-HAULER IS BURNING.' : 'SUNLANCE N-01 LOST OVER KORAN.', COL.pale], ['', COL.pale], ...this.statLines(),
+        ...this.newPaints.map((p): [string, string] => ['NEW PAINT  ' + PAINT_NAMES[p], COL.cyan])],
     });
   }
 
   // ---- flow ---------------------------------------------------------------------
   startMission(fromCheckpoint: boolean): void {
     this.world.freezePlayer = false;
+    this.world.setPaint(this.settings.paint as Paint); // a locked scheme can be looked at on the turntable, not flown
     this.world.reset(fromCheckpoint);
+    if (!fromCheckpoint && this.mode === 'menu') this.world.startLaunch(); // off the pad the first time; restarts go straight in
     this.chase.snap(this.world.flight);
     this.mode = 'play'; this.menu = null; this.stack = []; this.endShown = false; this.restartHold = 0;
     this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock();
@@ -304,12 +323,9 @@ class Game {
     }
 
     if (this.mode === 'menu') {
-      // slow orbit around the landing pad
-      const pad = w.level.padPos, a = this.t * 0.14 + 0.6;
-      this.cam.position.set(pad.x + Math.cos(a) * 25, pad.y + 10 + Math.sin(this.t * 0.2) * 2, pad.z + Math.sin(a) * 25);
-      this.cam.up.set(0, 1, 0); this.cam.lookAt(pad.x - 3, pad.y + 4, pad.z + 1);
-      if (this.cam.fov !== 50) { this.cam.fov = 50; this.cam.updateProjectionMatrix(); }
-      w.particles.update(dt);
+      // the hangar pad: the Sunlance turns on its turntable, Nero waits beside it, the camera drifts
+      w.menuSpin(dt);
+      this.menuCamera();
       this.audio.engine(0, false, false);
     } else {
       // lost pointer lock while flying means the player pressed Esc
@@ -326,7 +342,7 @@ class Game {
       } else if (this.menu && inp.keyHit(this.settings.keys.restart?.[0] ?? 'KeyR') && !inp.capture) this.startMission(false);
       if (!this.endShown && (w.complete || w.failed) && !this.menu) {
         this.endShown = true; w.freezePlayer = true;
-        if (w.complete) w.rig.root.visible = false;
+        this.newPaints = this.earnPaints();
         this.open(this.endMenu(w.complete), false);
       }
       this.placeCamera(dt);
@@ -355,15 +371,50 @@ class Game {
       return;
     }
     if (w.complete && this.endShown) {
-      const a = this.t * 0.2;
-      this.cam.position.set(BOSS_POS.x + Math.cos(a) * 240, w.boss.origin.y + 150, w.boss.origin.z + Math.sin(a) * 320); // an oval, inside the arena's rock pillars
-      this.cam.up.set(0, 1, 0); this.cam.lookAt(BOSS_POS.x, w.boss.origin.y + 58, w.boss.origin.z);
+      // a tracking shot of the victory lap: outside the Sunlance and a little ahead, the burning rig behind it
+      const P = w.flight.pos, o = w.boss.origin, f = w.flight.fwd, c = this.cam;
+      const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz) || 1;
+      c.position.set(P.x + (dx / d) * 34 + f.x * 14, P.y + 13 + Math.sin(this.t * 0.5) * 2, P.z + (dz / d) * 34 + f.z * 14);
+      // the results panel sits on the left, so the ship is framed to the right of it
+      const lx = P.x - c.position.x, lz = P.z - c.position.z, ll = Math.hypot(lx, lz) || 1;
+      c.up.set(0, 1, 0); c.lookAt(P.x + (lz / ll) * 13, P.y - 3, P.z - (lx / ll) * 13);
+      if (c.fov !== 46) { c.fov = 46; c.updateProjectionMatrix(); }
       return;
     }
+    if (w.launch) { this.launchCamera(w.launch.t); this.wasCine = true; return; }
     if (w.cine) { this.introCamera(w.cine.t); this.wasCine = true; return; }
     if (this.wasCine) { this.wasCine = false; this.cam.up.set(0, 1, 0); this.chase.snap(w.flight); }
     if (!w.playerAlive) return; // camera holds where the ship went down
     if (this.running || this.frozen) this.chase.update(dt, w.flight, (x, z) => w.ground(x, z));
+  }
+
+  private menuCamera(): void {
+    const pad = this.world.level.padPos, a = MENU_CAM.a + Math.sin(this.t * 0.11) * 0.16, c = this.cam;
+    c.position.set(pad.x + Math.sin(a) * MENU_CAM.r, pad.y + MENU_CAM.h + Math.sin(this.t * 0.2) * 1.2, pad.z + Math.cos(a) * MENU_CAM.r);
+    // look to one side of the ship, so that it sits right of the menu
+    c.up.set(0, 1, 0); c.lookAt(pad.x + Math.cos(a) * MENU_CAM.side, pad.y + MENU_CAM.look, pad.z - Math.sin(a) * MENU_CAM.side);
+    if (c.fov !== MENU_CAM.fov) { c.fov = MENU_CAM.fov; c.updateProjectionMatrix(); }
+  }
+
+  // Launch: one low shot from behind the pad. The nose comes round, the ship lifts and burns away down the canyon.
+  private launchCamera(t: number): void {
+    const w = this.world, pad = w.level.padPos, yaw = w.launchYaw(), c = this.cam, P = w.flight.pos;
+    const k = Math.min(1, t / 2.6), back = 27 - 5 * k, side = 13;
+    c.position.set(pad.x - Math.sin(yaw) * back + Math.cos(yaw) * side, pad.y + 6.5 + 2.5 * k, pad.z - Math.cos(yaw) * back - Math.sin(yaw) * side);
+    c.up.set(0, 1, 0); c.lookAt(P.x, P.y + 0.6, P.z);
+    const fov = 50 - 6 * Math.max(0, Math.min(1, (t - 2.6) / 1.2));
+    if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); }
+  }
+
+  // Paint schemes are earned by flying well. Returns the ones this run added.
+  private earnPaints(): Paint[] {
+    const w = this.world, st = w.stats, got: Paint[] = [];
+    const earn = (p: Paint, ok: boolean) => { if (ok && !this.hasPaint(p)) { this.settings.paints.push(p); got.push(p); } };
+    earn('graphite', w.complete);
+    earn('gold', st.score >= PAINT_GOALS.score);
+    earn('camo', st.kills >= PAINT_GOALS.kills);
+    if (got.length) saveSettings(this.settings);
+    return got;
   }
 
   // Boss intro in three shots: the rig looming ahead, the jaw and eyes, then the whole machine.
@@ -395,16 +446,21 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.8', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.9', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
+        if (this.menu.sel === 2) { // paint
+          const have = this.hasPaint(this.paintView);
+          h.text(have ? 'LEFT / RIGHT TO CHANGE' : 'LOCKED: ' + PAINT_LOCKS[this.paintView], 28, 214, have ? COL.steel : COL.red);
+          h.text(this.settings.paints.length + ' OF ' + PAINTS.length + ' PAINT SCHEMES EARNED', 28, 224, COL.steel);
+        }
       } else h.dither();
     } else {
       if (!this.endShown) {
-        if (w.cine) h.intro(w, this.input, this.t); else h.flight(w, this.cam, this.input, this.t);
+        if (w.launch) h.launch(w, this.input, this.t); else if (w.cine) h.intro(w, this.input, this.t); else h.flight(w, this.cam, this.input, this.t);
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
-        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine) {
+        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch) {
           h.text('HOLD FIRE TO CHARGE A BLAST, LET GO TO FIRE IT', h.w / 2, h.h - 58, COL.cyan, 1);
           const d = this.input.device;
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']

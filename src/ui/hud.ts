@@ -244,6 +244,20 @@ export class Hud {
       this.rect(rx + pw + 3, ry + pw + 6, 126, 1, edge);
   }
 
+  // Launch from the pad: letterbox bars, the mission card and Nero on the radio.
+  launch(w: World, inp: Input, t: number): void {
+    const W = this.w, H = this.h, lt = w.launch!.t;
+    this.rect(0, 0, W, 20, COL.navy); this.rect(0, 20, W, 1, COL.amber);
+    this.rect(0, H - 20, W, 20, COL.navy); this.rect(0, H - 21, W, 1, COL.amber);
+    this.text('PALAX / KORAN', 6, 7, COL.cyan);
+    this.text('RESISTANCE PAD 7', W - 6, 7, COL.white, 2);
+    if (lt < 2.6) { this.text('CANYON RUN', W / 2, 30, COL.amber, 1, 2); this.text('BREAK THE SCRAP-HAULER', W / 2, 48, COL.pale, 1); }
+    this.radioBox(w, t, 150);
+    const touch = inp.device === 'touch';
+    this.text(touch ? 'TAP FIRE TO SKIP' : inp.device === 'pad' ? 'RT SKIP' : 'FIRE TO SKIP', W - 6, H - 13, COL.steel, 2);
+    if (touch) this.touch(inp);
+  }
+
   // Boss intro: letterbox bars, warning, the rig's name card and its armour bar filling up.
   intro(w: World, inp: Input, t: number): void {
     const W = this.w, H = this.h, ci = w.cine!, ct = ci.t;

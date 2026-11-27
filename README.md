@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.8, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.9, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 87 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 105 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -86,6 +86,15 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 - Shield Drones (24 HP) throw a teal shield over one other enemy. Nothing hurts that enemy, and it cannot be locked for missiles or caught by a plasma bomb, until the drone is destroyed. The drone itself does not shoot.
 - Sand Skiffs (34 HP) race along the canyon floor ahead of the ship, kicking up dust and firing upward. Get low to hit them. They exist only on the rails.
 - Encounters, in waves (the next wave comes at its place on the route, or sooner if you clear the sky): 11 Sandstings at the rim; 11 Razorwings and 2 Sand Skiffs in the narrows; 9 drones (one shielded) and a turret at the bridge; the shielded gunship with 8 Sandsting escorts and a turret at the settlement; 11 drones and 2 Sand Skiffs in the storm, then the boss. The kinds in each area follow the "recommended enemy placements" table in the brief; the numbers are higher since 0.7, when more to shoot was asked for.
+- The Sunlance N-01, modelled on the concept sheet: a long pointed nose, an amber canopy with Nero inside (his head turns with the stick), stepped wings with orange tips and winglets, N-01 on the left wing and the Resistance emblem on the right, twin fins and layered armour plates.
+  - It moves: the wings sweep back under boost and spread on the brake with both flaps down, the exhausts stretch with speed and flare when boost lights, the nose leads a climb or dive, it banks on a soft spring, and a barrel roll draws white ribbons off both wing tips.
+  - It shows what it carries: the guns under the wings change with the cannon level, micro missiles hang on wing racks and drop clear before their motors light, and a charging blast glows at both muzzles.
+  - It wears: scorched plates and smoke below 60 percent armour, more below 35, and below 30 the left wing tip is gone, the stump sparks and the right engine coughs. Repairs put it all back.
+  - Power-ups show on the hull: the shield is a shimmering shell of panels that flares when hit, rapid fire runs the hull gold with gold dust, and the wing drones are small Sunlances in the same paint.
+  - Red and green navigation lamps, a white strobe on the spine and a cyan instrument glow in the cockpit.
+- Four paint schemes, chosen on the main menu: Resistance white from the start, stealth graphite for beating the Scrap-Hauler, Solaris gold for 8000 points in one run, desert camo for 50 enemies in one run. A locked scheme can be looked at on the turntable.
+- Hangar menu: the Sunlance turns on a turntable on the Resistance pad with Nero standing beside it.
+- Launch: starting from the menu, the nose comes round, the ship lifts off the pad and burns up over the mesa (fire skips it; restarts go straight in). After the rig dies, the Sunlance flies a victory lap round the wreck, rolling, behind the results.
 - Radio box with pixel portraits of Nero and Rixa at five moments in the mission.
 - 456x248 picture scaled with hard pixels, 30-colour Koran palette, dithered fog and dust, cyan player bolts, red and orange enemy bolts, voxel explosions, pixel HUD.
 - Start menu, mission select, controls, settings, pause, game over and mission complete with results.
@@ -115,7 +124,8 @@ src/palette.ts         the Koran colour table
 src/render/            low-resolution renderer, shaders, voxel model builder, particles and bolts
 src/level/terrain.ts   canyon route and heightmap voxel terrain
 src/level/koran.ts     landmarks, props, zones, collision boxes
-src/entities/models.ts Sunlance, Razorwing, Sandsting, Hunter Drone, Shield Drone, Sand Skiff, Gunship, turret models
+src/entities/sunlance.ts the Sunlance: hull, swing wings, cockpit, guns, racks, damage, paint schemes, wing drone, turntable
+src/entities/models.ts Razorwing, Sandsting, Hunter Drone, Shield Drone, Sand Skiff, Gunship, turret models
 src/entities/pickups.ts power-up cubes, wing drone and score ring models
 src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, rapid fire, wing drones, rings, extra life
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
@@ -156,6 +166,10 @@ These were decided to keep the build moving. None is fixed.
 25. **"More menacing" was built as all ten ideas from the list**, in code and voxels, with no bought assets. The rig's attacks stay readable: the fire breath is announced by a one second roar with the jaw wide open, and an arm rears up for three quarters of a second before it comes down.
 26. **The rig drives, but never at the ship.** "Tank treads crushing boulders" needs the rig to move, and "nothing flies at me" (assumption 21) forbids it from closing in. So it backs away along its own length from whichever end the ship is at, up to 46 units either way, at 8.5 units a second (16 in rage).
 27. **The command core was raised** onto a reactor column, because the new skull is as tall as the old core and would have hidden it from a ship flying straight in. Enemy fire leaves through the rig's own hull; the player's shots still stop on it.
+28. **"All 12" for the ship was built in code and voxels**, with no bought assets. Where the ship list and the graphics list overlap (engine flicker, damage smoke, launch intro, victory fly-past), the ship's version is in this build and the graphics pass will only add to it.
+29. **Paint goals.** Graphite for a win, gold for 8000 points, camo for 50 kills. The scripted pilots score about 9100 with 63 kills, so a clean run earns all three at once; a first win usually earns one. The numbers are in `PAINT_GOALS` in `src/main.ts`.
+30. **The launch climbs steeply** because the pad sits under the mesa wall: the canyon is on the far side of it. It is shown when a mission starts from the menu and not on restarts or checkpoint retries, so that a retry is quick.
+31. **Nero stands beside the ship on the menu and sits in it in flight.** His head is about three pixels at game resolution, so it reads as a pilot rather than a face.
 
 ## Not built yet
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9, 27 November 2026
+
+The Sunlance, rebuilt. All twelve ship ideas.
+
+- Sharper model, matched to the Sunlance sheet: long pointed nose, amber canopy, stepped wings with orange tips and winglets, N-01 on the left wing, the Resistance emblem on the right, twin fins, layered plates.
+- Variable wings: swept back under boost, spread on the brake with both flaps down as an air brake.
+- Engine life: exhausts stretch with speed, flare with a ring of flame as boost lights, and leave ribbons that stay in view.
+- Nero in the cockpit under dithered glass. His head turns with the stick. Cyan instrument glow.
+- Flight animation: the ship banks on a soft spring, the nose leads a climb or dive, lifts on the brake and tucks under boost. The barrel roll snaps round fast and eases out, with white ribbons off both wing tips.
+- Weapon hardpoints: twin, wide and heavy guns are different guns under the wings. Micro missiles hang on wing racks, drop clear and then light. A charging blast glows at both muzzles.
+- Damage look: scorched plates and grey smoke below 60 percent armour, more scorching below 35, and below 30 the left wing tip is torn off, the stump sparks and the right engine coughs.
+- Shield: a shimmering shell of panels that flares white when hit. Rapid fire: the hull runs gold and sheds gold dust. Wing drones are small Sunlances in the same paint.
+- Navigation lamps (red, green) and a white strobe on the spine.
+- Paint schemes on the main menu: Resistance white, stealth graphite (beat the Scrap-Hauler), Solaris gold (8000 points in one run), desert camo (50 enemies in one run). New paint is announced on the results screen.
+- Hangar menu: the Sunlance turns on a turntable with Nero beside it.
+- Launch sequence from the menu (fire skips it) and a victory lap with rolls round the burning rig behind the results.
+- 105 automated checks.
+
 ## 0.8, 27 November 2026
 
 A Scrap-Hauler worth being afraid of.

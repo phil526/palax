@@ -1,4 +1,5 @@
 import { C } from '../palette';
+import { wingDroneModel } from './sunlance';
 import { VoxModel } from '../render/voxel';
 import { pickupBomb, pickupFrame, pickupMissile } from './models';
 
@@ -102,18 +103,9 @@ export function pickupModel(kind: PickupKind): VoxModel {
   }
 }
 
-// One of the two helper drones that fly beside the ship and copy its shots.
+// The two helper drones that fly beside the ship and copy its shots are small Sunlances.
 export const WING_SCALE = 0.62;
-export function wingDrone(): VoxModel {
-  const m = new VoxModel();
-  m.box(0, 0, 0.4, 2, 1.6, 5, C.white, false, false);
-  m.box(0, 0.9, 0.9, 1.2, 0.7, 1.6, C.cyan, true, false);
-  m.box(0, 0, 3.4, 1, 1, 1.4, C.orange, false, false);
-  m.sym(2, -0.1, -0.8, 2.4, 0.7, 2.6, C.steel, false, false);
-  m.sym(3.2, -0.1, -1.4, 1, 0.7, 1.6, C.orange, false, false);
-  m.box(0, 0, -2.5, 1.4, 1.2, 1, C.cyan, true, false);
-  return m;
-}
+const wingDrone = wingDroneModel;
 
 // Score ring: a chunky gold hoop, flown through along Z.
 export const RING_RADIUS = 14;

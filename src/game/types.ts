@@ -21,6 +21,7 @@ export interface Bolt {
 export interface Missile {
   pos: THREE.Vector3; dir: THREE.Vector3; speed: number; life: number; dmg: number; owner: number;
   target: Target | null; turn: number; active: boolean; smokeT: number; tracking: boolean;
+  drop: number; // seconds still falling from the rack before the motor lights
 }
 
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);

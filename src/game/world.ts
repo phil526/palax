@@ -3,7 +3,8 @@ import { ARENA, PLAYER, POWER, TUNE, WEAPON } from '../config';
 import { RIG_SCALE } from '../entities/scraphauler';
 import { C } from '../palette';
 import { Audio } from '../audio';
-import { SunlanceRig, buildSunlance, nero } from '../entities/models';
+import { nero } from '../entities/models';
+import { GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, turntableModel } from '../entities/sunlance';
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
 import { CHECKPOINT, Koran, START, STORM, ZONES, AABB } from '../level/koran';
 import { routeAt } from '../level/terrain';
@@ -92,21 +93,32 @@ export class World {
   private pickupGeo: Record<string, THREE.BufferGeometry> = {};
   private trailL = new THREE.Vector3(); private trailR = new THREE.Vector3(); private trailInit = false;
   private dustT = 0; private wasBoost = false; private msgZone = -1;
+  // the ship's looks
+  private bankVis = 0; private bankV = 0; private noseVis = 0; private sweepVis = 0; private flameLen = 1; private boostFlare = 0;
+  private headYaw = 0; private headPitch = 0;
+  private tipL = new THREE.Vector3(); private tipR = new THREE.Vector3(); private tipInit = false;
+  // menu turntable, launch from the pad, victory lap
+  turntable: THREE.Mesh; private turn = 0.6;
+  launch: { t: number; dur: number } | null = null;
+  private lapT = 0;
   onShake: (a: number) => void = () => {};
 
   constructor(public audio: Audio) {
     this.scene.add(this.level.group, this.rig.root, this.particles.mesh, this.boltR.mesh);
     for (let i = 0; i < 200; i++) this.bolts.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, dmg: 0, owner: 0, col: 0, len: 1, wid: 1, active: false });
-    for (let i = 0; i < 16; i++) this.missiles.push({ pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, dmg: 0, owner: 0, target: null, turn: 0, active: false, smokeT: 0, tracking: true });
+    for (let i = 0; i < 16; i++) this.missiles.push({ pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, dmg: 0, owner: 0, target: null, turn: 0, active: false, smokeT: 0, tracking: true, drop: 0 });
     this.boss = new ScrapHauler(this);
     this.scene.add(this.boss.group); this.scene.add(this.boss.field);
     for (const t of this.boss.turrets) this.scene.add(t.group);
     // Nero stands by the landing pad in the menu scene
     this.neroMesh = nero().mesh(voxMaterial(), 0.19);
     const pad = this.level.padPos;
-    this.neroMesh.position.set(pad.x + 9, pad.y + 2, pad.z + 6);
-    this.neroMesh.rotation.y = -0.5;
+    this.neroMesh.position.set(pad.x + Math.sin(2.92) * 12.5, pad.y + 2.45, pad.z + Math.cos(2.92) * 12.5); // just off the turntable, in front of the menu camera
+    this.neroMesh.rotation.y = 2.5;
     this.scene.add(this.neroMesh);
+    this.turntable = turntableModel().mesh(voxMaterial(), 0.62);
+    this.turntable.position.set(pad.x, pad.y + 2.45, pad.z);
+    this.scene.add(this.turntable);
     this.flight.rail = (z) => this.railAt(z);
     this.pw = new Powers(this);
     this.reset(false);
@@ -166,7 +178,8 @@ export class World {
     }
     if (!keep) { this.introSeen = false; this.rolls = 0; this.deflects = 0; this.rollHints = 0; }
     this.rollHintT = 0;
-    this.cine = null;
+    this.neroMesh.visible = false; this.rig.head.visible = true; // aboard
+    this.cine = null; this.launch = null; this.lapT = 0; this.tipInit = false; this.boostFlare = 0;
     this.boss.reset(keep && this.introSeen);
     this.pw.reset(keep, keep ? CHECKPOINT.z : -1e9);
     this.hp = this.pw.maxHp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
@@ -331,9 +344,10 @@ export class World {
     this.time += dt;
     shared.uTime.value = this.time;
     this.warn = '';
+    if (this.launch) { this.stepLaunch(dt, c); return; }
     if (this.cine) { this.stepIntro(dt, c); return; }
     if (this.playerAlive && this.freezePlayer) {
-      /* results screen: the ship is parked out of shot */
+      if (this.complete) this.victoryLap(dt); // results screen: the Sunlance circles the wreck
     } else if (this.playerAlive) {
       if (!this.complete) this.stats.time += dt;
       if (c.dodge !== 0 && this.flight.dodge(c.dodge)) {
@@ -342,7 +356,7 @@ export class World {
       }
       this.rollHintT = Math.max(0, this.rollHintT - dt);
       this.flight.update(dt, c);
-      if (this.flight.boosting && !this.wasBoost) this.audio.boostStart();
+      if (this.flight.boosting && !this.wasBoost) { this.audio.boostStart(); this.boostFlare = 1; }
       this.wasBoost = this.flight.boosting;
       this.collide();
       this.limits(dt);
@@ -602,10 +616,10 @@ export class World {
     }
   }
 
-  private spawnMissile(pos: THREE.Vector3, dir: THREE.Vector3, owner: number, target: Target | null, speed: number, turn: number, dmg: number, life: number): void {
+  private spawnMissile(pos: THREE.Vector3, dir: THREE.Vector3, owner: number, target: Target | null, speed: number, turn: number, dmg: number, life: number, drop = 0): void {
     for (const m of this.missiles) {
       if (m.active) continue;
-      m.active = true; m.pos.copy(pos); m.dir.copy(dir).normalize(); m.owner = owner; m.target = target; m.speed = speed; m.turn = turn; m.dmg = dmg; m.life = life; m.smokeT = 0; m.tracking = true;
+      m.active = true; m.pos.copy(pos); m.dir.copy(dir).normalize(); m.owner = owner; m.target = target; m.speed = speed; m.turn = turn; m.dmg = dmg; m.life = life; m.smokeT = 0; m.tracking = true; m.drop = drop;
       return;
     }
   }
@@ -627,9 +641,10 @@ export class World {
         const tg = this.salvoTargets(this.missileLevel);
         tg.forEach((t, i) => {
           this.missileSide = -this.missileSide;
-          v1.set(this.missileSide * (2.2 + i * 0.9), -1.2, 1); fl.local(v1, v1);
+          // off the wing racks: each one drops clear before its motor lights
+          v1.set(this.missileSide * RACK.xs[Math.min(2, i >> 1)] * SUNLANCE_SCALE, RACK.y * SUNLANCE_SCALE, RACK.z * SUNLANCE_SCALE); fl.local(v1, v1);
           v2.copy(fl.fwd).addScaledVector(fl.right, this.missileSide * 0.14 * i).addScaledVector(fl.up, 0.07 * i).normalize();
-          this.spawnMissile(v1, v2, 0, t, fl.speed + 40, WEAPON.missileTurn, WEAPON.missileDamage, 5);
+          this.spawnMissile(v1, v2, 0, t, fl.speed + 40, WEAPON.missileTurn, WEAPON.missileDamage, 5, 0.14 + i * 0.03);
         });
         this.audio.missile(); this.shake(0.2);
       } else { this.say('NO LOCK', C.red, 0.9); this.audio.clank(); }
@@ -768,6 +783,14 @@ export class World {
     const fl = this.flight, R = this.boltR;
     for (const m of this.missiles) {
       if (!m.active) continue;
+      if (m.drop > 0) {
+        // falling from the rack beside the ship, motor not lit yet
+        m.drop -= dt;
+        m.pos.addScaledVector(fl.vel, dt).addScaledVector(fl.up, -15 * dt);
+        v1.copy(m.dir); R.add(m.pos.x, m.pos.y, m.pos.z, v1, 2.2, 0.5, C.white);
+        if (m.drop <= 0) { this.particles.spawn({ x: m.pos.x, y: m.pos.y, z: m.pos.z, vx: fl.vel.x, vy: fl.vel.y, vz: fl.vel.z, life: 0.09, s0: 2.6, s1: 1, c0: C.pale, c1: C.orange }); this.particles.sparks(m.pos.x, m.pos.y, m.pos.z, C.orange, 4, 30); }
+        continue;
+      }
       m.life -= dt;
       const tp = m.owner === 0 ? (m.target && m.target.alive ? m.target.pos : null) : (this.playerAlive && m.tracking ? fl.pos : null);
       if (tp) {
@@ -877,26 +900,60 @@ export class World {
 
   // ---- trails, dust, exhaust ---------------------------------------------------------------
   private effects(dt: number): void {
-    const fl = this.flight, P = this.particles;
+    const fl = this.flight, P = this.particles, r = this.rig;
     if (this.playerAlive) {
-      // engine trails laid along the path actually flown
-      fl.local(this.rig.engineL, v1); fl.local(this.rig.engineR, v2);
+      // engine ribbons laid along the path actually flown; long and bright under boost
+      fl.local(r.engineL, v1); fl.local(r.engineR, v2);
       if (!this.trailInit) { this.trailL.copy(v1); this.trailR.copy(v2); this.trailInit = true; }
       const boost = fl.boosting;
       const n = Math.min(8, Math.max(1, Math.ceil(v1.distanceTo(this.trailL) / 2.4)));
       for (let i = 1; i <= n; i++) {
         const t = i / n;
         for (const [a, b] of [[this.trailL, v1], [this.trailR, v2]] as [THREE.Vector3, THREE.Vector3][]) {
-          P.spawn({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, life: boost ? 0.5 : 0.2, s0: boost ? 1.1 : 0.7, s1: 0.25, c0: boost ? C.pale : C.cyan, c1: C.blue, a0: 1, a1: 0.3 });
+          // they drift after the ship, so the ribbon stays in view instead of rushing past the camera
+          P.spawn({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, vx: fl.vel.x * 0.6, vy: fl.vel.y * 0.6, vz: fl.vel.z * 0.6, life: boost ? 0.5 : 0.4, s0: boost ? 0.85 : 0.5, s1: 0.08, c0: boost ? C.pale : C.cyan, c1: C.blue, a0: 1, a1: 0.12 });
         }
       }
       this.trailL.copy(v1); this.trailR.copy(v2);
-      // wingtip vapour in hard manoeuvres
-      const g = Math.hypot(fl.pitchRate / TUNE.pitch, fl.yawRate / TUNE.yaw);
-      if (g > 0.7 || boost || Math.abs(fl.rollRate) > 300) {
-        for (const sx of [6.2, -6.2]) { v3.set(sx, -0.2, -4.6); fl.local(v3, v3); P.spawn({ x: v3.x, y: v3.y, z: v3.z, life: 0.45, s0: 0.3, c0: C.pale, a0: 1, a1: 0.5 }); }
+      // boost lights with a ring of flame off both nozzles
+      if (this.boostFlare > 0.95) for (const e of [v1, v2]) for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        P.spawn({ x: e.x, y: e.y, z: e.z, vx: fl.vel.x * 0.6 + (fl.right.x * Math.cos(a) + fl.up.x * Math.sin(a)) * 26, vy: fl.vel.y * 0.6 + (fl.right.y * Math.cos(a) + fl.up.y * Math.sin(a)) * 26, vz: fl.vel.z * 0.6 + (fl.right.z * Math.cos(a) + fl.up.z * Math.sin(a)) * 26, life: 0.28, s0: 1.5, s1: 0.4, c0: C.pale, c1: C.cyan, a0: 1, a1: 0.2 });
       }
-    }
+      // wing tips: ribbons through a barrel roll, a wisp of vapour in hard turns
+      fl.local(r.tipPosL, v3); fl.local(r.tipPosR, v4);
+      if (!this.tipInit) { this.tipL.copy(v3); this.tipR.copy(v4); this.tipInit = true; }
+      const rolling = fl.barrel > 0 || (fl.autoT > 0 && Math.abs(fl.rollRate) > 100);
+      const g = Math.hypot(fl.pitchRate / TUNE.pitch, fl.yawRate / TUNE.yaw);
+      const tips: [THREE.Vector3, THREE.Vector3, boolean][] = [[this.tipL, v3, r.tipL.visible], [this.tipR, v4, true]];
+      if (rolling) {
+        for (const [a, b, on] of tips) {
+          if (!on) continue;
+          const m = Math.min(10, Math.max(1, Math.ceil(a.distanceTo(b) / 0.8)));
+          for (let i = 1; i <= m; i++) { const t = i / m; P.spawn({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, vx: fl.vel.x * 0.6, vy: fl.vel.y * 0.6, vz: fl.vel.z * 0.6, life: 0.6, s0: 0.3, s1: 0.08, c0: C.white, c1: C.cyan, a0: 1, a1: 0.2 }); }
+        }
+      } else if (g > 0.7 || boost || Math.abs(fl.rollRate) > 300) {
+        for (const [, b, on] of tips) if (on) P.spawn({ x: b.x, y: b.y, z: b.z, vx: fl.vel.x * 0.6, vy: fl.vel.y * 0.6, vz: fl.vel.z * 0.6, life: 0.4, s0: 0.3, s1: 0.1, c0: C.pale, a0: 1, a1: 0.2 });
+      }
+      this.tipL.copy(v3); this.tipR.copy(v4);
+      // damage: grey smoke from the cowling, then black smoke and sparks from the torn wing
+      const hf = this.hp / this.maxHp;
+      if (hf < 0.6 && !this.freezePlayer && Math.random() < dt * (hf < 0.3 ? 26 : 12)) {
+        v3.set(-1.5, 1.2, -4.6); fl.local(v3, v3);
+        P.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: fl.vel.x * 0.5 + rand(-3, 3), vy: fl.vel.y * 0.5 + rand(2, 7), vz: fl.vel.z * 0.5 + rand(-3, 3), life: rand(0.5, 0.9), s0: 0.6, s1: 2.0, c0: hf < 0.3 ? C.graphite : C.steel, c1: C.smoke, a0: 0.6, a1: 0.04 });
+      }
+      if (!r.tipL.visible && !this.freezePlayer) {
+        v3.copy(r.tipPosL).multiplyScalar(0.8); fl.local(v3, v3);
+        if (Math.random() < dt * 20) P.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: fl.vel.x * 0.5, vy: fl.vel.y * 0.5 + rand(1, 5), vz: fl.vel.z * 0.5, life: rand(0.5, 0.8), s0: 0.5, s1: 1.7, c0: C.shadow, c1: C.smoke, a0: 0.7, a1: 0.04 });
+        if (Math.random() < dt * 9) for (let i = 0; i < 3; i++) P.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: fl.vel.x * 0.75 + rand(-14, 14), vy: fl.vel.y * 0.75 + rand(-6, 14), vz: fl.vel.z * 0.75 + rand(-14, 14), life: rand(0.15, 0.32), s0: 0.36, s1: 0.1, c0: C.yellow, c1: C.orange, grav: 40 });
+      }
+      // rapid fire: gold dust off the hull
+      if (this.pw.rapidT > 0 && Math.random() < dt * 34) {
+        v3.set(rand(-6, 6), rand(-0.5, 1.5), rand(-6, 8)); fl.local(v3, v3);
+        P.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: fl.vel.x * 0.8, vy: fl.vel.y * 0.8 + 4, vz: fl.vel.z * 0.8, life: 0.3, s0: 0.5, s1: 0.2, c0: C.yellow, c1: C.amber });
+      }
+    } else this.tipInit = false;
+    this.boostFlare = Math.max(0, this.boostFlare - dt * 3.4);
     // dust motes ahead of the ship; thick puffs inside the storm
     this.dustT += dt * (26 + this.storm * 230 + fl.speed * 0.12);
     const low = fl.pos.y - this.ground(fl.pos.x, fl.pos.z) < 90;
@@ -912,34 +969,170 @@ export class World {
 
   // ---- visuals for the ship ---------------------------------------------------------------------
   private syncShip(dt: number): void {
-    const fl = this.flight, r = this.rig;
+    const fl = this.flight, r = this.rig, pw = this.pw, s = SUNLANCE_SCALE, t = this.time;
+    const e = (tau: number) => (dt > 0 ? 1 - Math.exp(-dt / tau) : 1);
     r.root.position.copy(fl.pos); r.root.quaternion.copy(fl.q);
-    r.tilt.rotation.z = fl.bank;
+    // bank on a soft spring: the ship leans in, runs a touch past and settles
+    if (dt > 0) { const h = Math.min(dt, 0.033); this.bankV += ((fl.bank - this.bankVis) * 110 - this.bankV * 9) * h; this.bankVis += this.bankV * h; }
+    else { this.bankVis = fl.bank; this.bankV = 0; }
+    const pi = fl.pitchRate / TUNE.pitch, yi = fl.yawRate / TUNE.yaw, ri = fl.rollRate / TUNE.roll;
+    // the nose leads a climb or dive, lifts on the brake and tucks down under boost
+    const moving = fl.speed > 1;
+    this.noseVis += ((moving ? -pi * 0.09 + (fl.braking ? -0.1 : fl.boosting ? 0.045 : 0) : 0) - this.noseVis) * e(0.14);
+    r.tilt.rotation.set(this.noseVis, 0, this.bankVis);
+    // variable wings: swept back at speed and under boost, spread forward on the brake
     const k = clamp((fl.speed - TUNE.cruise) / (TUNE.boostSpeed - TUNE.cruise), 0, 1);
-    const sweep = k * 0.3;
-    r.wingL.rotation.y = sweep; r.wingR.rotation.y = -sweep;
-    const pi = fl.pitchRate / TUNE.pitch, ri = fl.rollRate / TUNE.roll;
-    r.flapL.rotation.x = clamp(-pi * 0.5 + ri * 0.5, -0.6, 0.6); r.flapR.rotation.x = clamp(-pi * 0.5 - ri * 0.5, -0.6, 0.6);
-    const thr = clamp((fl.speed - 40) / 150, 0.15, 1) + (fl.throttleIn > 0 ? 0.25 : 0);
-    const fk = Math.random() * 0.25 + 0.85;
-    const len = fl.boosting ? 5.5 * fk : (0.7 + thr * 1.5) * fk;
-    const wid = fl.boosting ? 1.05 : 0.8;
-    for (const f of [r.flameL, r.flameR]) f.scale.set(wid, wid, len);
-    for (const f of [r.coreL, r.coreR]) f.scale.set(wid * 0.5, wid * 0.5, len * 1.25);
+    this.sweepVis += ((fl.boosting ? 0.36 : fl.braking && moving ? -0.17 : k * 0.22) - this.sweepVis) * e(0.16);
+    r.wingL.rotation.y = this.sweepVis; r.wingR.rotation.y = -this.sweepVis;
+    const air = fl.braking && moving ? 0.55 : 0; // both flaps down as an air brake
+    r.flapL.rotation.x = clamp(-pi * 0.5 + ri * 0.5 + air, -0.6, 0.75); r.flapR.rotation.x = clamp(-pi * 0.5 - ri * 0.5 + air, -0.6, 0.75);
+    // exhausts stretch with the throttle and flare when boost lights
+    const thr = clamp((fl.speed - 40) / 150, 0.15, 1) + (fl.throttleIn > 0 ? 0.25 : 0) - (fl.braking ? 0.2 : 0);
+    this.flameLen += ((fl.boosting ? 5.6 : 0.6 + thr * 1.6) - this.flameLen) * e(0.09);
+    const hf = this.hp / this.maxHp, hurt = this.playerAlive && !this.freezePlayer;
+    for (const [fm, cm, side] of [[r.flameL, r.coreL, 0], [r.flameR, r.coreR, 1]] as [THREE.Mesh, THREE.Mesh, number][]) {
+      let len = this.flameLen * (0.85 + Math.random() * 0.25) * (1 + this.boostFlare * 0.9);
+      let wid = (fl.boosting ? 1.05 : 0.8) * (1 + this.boostFlare * 0.7);
+      // a battered ship: the right engine coughs
+      if (hurt && hf < 0.3 && side === 1 && Math.sin(t * 23) + Math.sin(t * 7.3) > 0.7) { len *= 0.2; wid *= 0.6; }
+      fm.scale.set(wid, wid, len); cm.scale.set(wid * 0.5, wid * 0.5, len * 1.25);
+    }
+    // Nero looks where he is flying
+    this.headYaw += (clamp(-yi, -1, 1) * 0.75 - this.headYaw) * e(0.12); this.headPitch += (clamp(-pi, -1, 1) * 0.3 - this.headPitch) * e(0.12);
+    r.head.rotation.set(this.headPitch, this.headYaw, 0);
+    // cannons for the level carried, and where their muzzles are
+    r.guns.forEach((g, i) => { g.visible = i === pw.cannon - 1; });
+    r.gunL.z = r.gunR.z = GUN_MUZZLE[pw.cannon - 1] * s;
+    // micro missiles sit on the racks while a salvo is ready
+    const ready = this.missileCd <= 0, slide = clamp(this.missileCd / 0.35, 0, 1);
+    r.missiles.forEach((m, i) => { m.visible = (i % 3) < this.missileLevel && this.missileCd < 0.35; m.position.z = (RACK.z - slide * 2.4) * s; });
+    void ready;
+    // the blast gathers at the muzzles as it charges
+    const ch = pw.charge, full = ch >= 1;
+    for (const [m, g] of [[r.chargeL, r.gunL], [r.chargeR, r.gunR]] as [THREE.Mesh, THREE.Vector3][]) {
+      m.visible = ch > 0.15 && hurt;
+      m.position.set(g.x, g.y, g.z + 0.3);
+      m.scale.setScalar(full ? 1.5 + Math.sin(t * 30) * 0.35 : 0.3 + ch * 1.0);
+    }
+    // wear: scorched plates, then a wing tip gone
+    for (const m of r.scorch[0]) m.visible = hf < 0.6;
+    for (const m of r.scorch[1]) m.visible = hf < 0.35;
+    const torn = hf < 0.3;
+    r.tipL.visible = !torn; r.stubL.visible = torn;
+    // lights: red to port, green to starboard, a double white flash on the spine
+    const lit = (t % 1.3) < 0.75, sp = t % 1.5;
+    r.navL.visible = lit && !torn; r.navR.visible = lit;
+    r.strobe.visible = sp < 0.07 || (sp > 0.17 && sp < 0.24);
+    // rapid fire runs the hull gold
+    r.mat.uniforms.uFlash.value = pw.rapidT > 0 ? 0.2 + Math.sin(t * 13) * 0.09 : 0;
+    (r.mat.uniforms.uFlashCol.value as THREE.Color).setHex(C.amber);
+    // shield: a shell of panels that shimmers, and flares white when it takes a hit
+    const hit = pw.shieldFlash > 0.3;
+    r.shell.visible = hurt && pw.shield > 0;
+    if (r.shell.visible) {
+      r.shell.rotation.y += dt * 0.5; r.shell.rotation.x += dt * 0.23;
+      r.shellMat.uniforms.uDither.value = hit ? 0.62 : 0.07 + pw.shield * 0.025 + Math.sin(t * 5) * 0.035;
+      r.shellMat.uniforms.uFlash.value = hit ? 1 : 0;
+    }
     shared.uShip.value.copy(this.playerAlive ? fl.pos : v1.set(0, -9999, 0));
-    void dt;
   }
 
-  // Park the ship on the plateau pad for the menu.
+  // Swap the ship for one in another paint scheme.
+  setPaint(p: Paint): void {
+    if (p === this.rig.paint) return;
+    const old = this.rig;
+    this.scene.remove(old.root);
+    old.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+    this.rig = buildSunlance(p);
+    this.rig.root.visible = old.root.visible;
+    this.scene.add(this.rig.root);
+    this.pw.repaint(p);
+    this.syncShip(0);
+  }
+
+  // ---- menu: the ship turns on the pad's turntable ----------------------------------------------
   menuPose(): void {
     const pad = this.level.padPos;
-    this.flight.reset(pad.x, pad.y + 4.6, pad.z, 35);
-    this.flight.speed = 0;
-    this.rig.root.visible = true;
+    this.launch = null;
+    this.flight.place(pad.x, pad.y + 4.6, pad.z, this.turn, 0, 0, 0);
+    this.rig.root.visible = true; this.turntable.rotation.y = this.turn;
+    this.neroMesh.visible = true; this.rig.head.visible = false; // he is standing by the pad, not sitting in it
     this.syncShip(0);
     for (const f of [this.rig.flameL, this.rig.flameR, this.rig.coreL, this.rig.coreR]) f.scale.set(0.001, 0.001, 0.001);
+    this.rig.shell.visible = false; this.rig.chargeL.visible = this.rig.chargeR.visible = false;
+    for (const sc of this.rig.scorch) for (const m of sc) m.visible = false;
+    this.rig.tipL.visible = true; this.rig.stubL.visible = false; this.rig.missiles.forEach((m, i) => { m.visible = i % 3 === 0; });
     shared.uStorm.value = 0; shared.uFogNear.value = 260; shared.uFogFar.value = 1650; shared.uFogCol.value.copy(FOG_CLEAR);
-    this.particles.clear(); this.particles.update(0);
-    this.boltR.begin(); this.boltR.end();
+  }
+  menuSpin(dt: number): void {
+    this.time += dt; shared.uTime.value = this.time;
+    this.turn += dt * 0.3;
+    this.menuPose();
+    // Nero shifts his weight and follows the nose round
+    this.neroMesh.rotation.y = 2.5 + Math.sin(this.time * 0.4) * 0.3;
+    this.particles.update(dt);
+  }
+  // Clear the board for the menu scene.
+  menuReset(): void { this.particles.clear(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.menuPose(); }
+
+  // ---- launch: spool up on the pad, lift, and away down the canyon ------------------------------
+  skipLaunch = false; // tests
+  startLaunch(): void {
+    if (this.skipLaunch) return;
+    this.launch = { t: 0, dur: 4.0 };
+    this.turntable.rotation.y = this.turn;
+    this.particles.clear();
+    this.radioDone.delete('launch');
+    this.radio('launch', 'nero', ['SUNLANCE N-01,', 'ENGINES HOT.', 'LIFTING OFF.'], 3.2);
+  }
+  // Heading off the pad: toward the mouth of the canyon.
+  launchYaw(): number { const pad = this.level.padPos, r = this.railAt(START.z + 200); return Math.atan2(r.x - pad.x, START.z + 200 - pad.z); }
+  private stepLaunch(dt: number, c: Controls): void {
+    const L = this.launch!, fl = this.flight, P = this.particles, pad = this.level.padPos;
+    L.t += dt;
+    if (L.t > 0.6 && L.t < L.dur - 0.2 && (c.fire || c.missile || c.bomb)) L.t = L.dur;
+    const t = L.t, sm = (k: number) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+    const yaw0 = this.turn, yaw1 = this.launchYaw();
+    // 0 to 1.3 s: the turntable brings the nose round and the engines spool; then lift; then full burn
+    let dy = yaw1 - yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const yaw = yaw0 + dy * sm(t / 1.3);
+    this.turntable.rotation.y = yaw;
+    const lift = sm((t - 1.3) / 1.3) * 11, burn = Math.max(0, t - 2.6), run = 0.5 * 300 * burn * burn;
+    // the pad sits under the mesa wall, so the nose comes up and the burn goes over the rim
+    const CL = 0.72, pitch = sm((t - 1.3) / 0.8) * 0.14 + sm((t - 2.0) / 0.6) * (CL - 0.14);
+    const sp = t < 1.3 ? 0.5 : t < 2.6 ? 12 : 60 + burn * 300;
+    fl.place(pad.x + Math.sin(yaw) * run * Math.cos(CL), pad.y + 4.6 + lift + run * Math.sin(CL), pad.z + Math.cos(yaw) * run * Math.cos(CL), yaw, pitch, 0, sp);
+    fl.boosting = t >= 2.6; fl.braking = t > 1.3 && t < 2.5; fl.throttleIn = 1; fl.speed = t < 2.6 ? 40 + sm(t / 1.3) * 110 : 300;
+    if (t >= 2.6 && t - dt < 2.6) { this.boostFlare = 1; this.audio.boostStart(); this.shake(0.6); }
+    // dust blown off the pad while the ship is close to it
+    if (t > 0.5 && t < 3.0 && Math.random() < dt * 70) {
+      const a = Math.random() * Math.PI * 2, d = rand(4, 11), k = t < 1.3 ? 0.5 : 1;
+      P.spawn({ x: pad.x + Math.cos(a) * d, y: pad.y + 2.9, z: pad.z + Math.sin(a) * d, vx: Math.cos(a) * 15 * k, vy: rand(0.5, 3), vz: Math.sin(a) * 15 * k, life: rand(0.5, 0.9), s0: 0.8, s1: rand(2.2, 3.6), c0: C.sandHi, c1: C.desert2, a0: 0.5, a1: 0.03, drag: 1.6 });
+    }
+    this.effects(dt);
+    P.update(dt);
+    this.syncShip(dt);
+    fl.speed = sp;
+    this.radioT = Math.max(0, this.radioT - dt); this.bannerT = Math.max(0, this.bannerT - dt);
+    this.audio.engine(t < 2.6 ? 30 + sm(t / 2.6) * 120 : 260, t >= 2.6, true);
+    if (L.t >= L.dur) {
+      this.launch = null;
+      fl.resetRail(START.z);
+      this.trailInit = false; this.tipInit = false; this.turntable.rotation.y = this.turn;
+      this.syncShip(0);
+    }
+  }
+
+  // ---- results: the Sunlance circles the wreck and rolls ------------------------------------------
+  private victoryLap(dt: number): void {
+    const fl = this.flight, o = this.boss.origin;
+    this.lapT += dt;
+    const a = -this.lapT * 0.34 + 2.2, R = 215, E = 1.3, x = o.x + Math.cos(a) * R, z = o.z + Math.sin(a) * R * E; // wide of the rig's arms, inside the rock pillars
+    // heading along the path; banked into the turn, with a full roll every few seconds
+    const vx = Math.sin(a) * R, vz = -Math.cos(a) * R * E;
+    const cyc = this.lapT % 4.5, roll = -0.75 + (cyc < 0.8 ? (1 - Math.pow(1 - cyc / 0.8, 1.7)) * Math.PI * 2 : 0);
+    fl.place(x, o.y + 150 + Math.sin(this.lapT * 0.7) * 8, z, Math.atan2(vx, vz), Math.cos(this.lapT * 0.7) * 0.06, roll, 80);
+    fl.barrel = cyc < 0.8 ? 0.1 : 0; // wing-tip ribbons through the roll
+    this.rig.root.visible = true;
   }
 }

@@ -93,7 +93,7 @@ check('no enemy closes in on the ship while it arrives, and none fires before it
 // 8c barrel roll
 await fresh();
 const brl = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); P.sim(0.5, {}); w.damagePlayer(5); const hint = w.rollHintT > 0; const x0 = f.offX;
-  P.sim(1 / 60, { dodge: 1 }); const started = f.barrel > 0 && w.rolls === 1, hintGone = w.rollHintT === 0; const hp = w.hp, V = f.pos.constructor; w.spawnBolt(f.pos.x, f.pos.y, f.pos.z + 45, new V(0, 0, -1), 300, 6, 1, 0xff0000, 6, 1); P.sim(0.2, {}); const upside = f.up.y; const defl = w.hp === hp && w.deflects === 1;
+  P.sim(1 / 60, { dodge: 1 }); const started = f.barrel > 0 && w.rolls === 1, hintGone = w.rollHintT === 0; const hp = w.hp, V = f.pos.constructor; w.spawnBolt(f.pos.x, f.pos.y, f.pos.z + 45, new V(0, 0, -1), 300, 6, 1, 0xff0000, 6, 1); P.sim(0.1, {}); const upside = f.up.y; P.sim(0.1, {}); const defl = w.hp === hp && w.deflects === 1;
   P.sim(0.3, {}); const done = f.barrel <= 0, moved = f.offX - x0, level = f.up.y; P.sim(0.4, {}); P.sim(1 / 60, { dodge: -1 }); const again = w.rolls === 2; P.sim(0.7, {});
   w.spawnBolt(f.pos.x, f.pos.y, f.pos.z + 45, new V(0, 0, -1), 300, 6, 1, 0xff0000, 6, 1); P.sim(0.3, {}); return { hint, started, hintGone, upside, defl, done, moved, level, again, hurt: hp - w.hp }; });
 check('barrel roll: one press spins the ship right round, slides it sideways and is ready again within a second', brl.started && brl.upside < -0.3 && brl.done && brl.moved > 15 && brl.level > 0.95 && brl.again, JSON.stringify(brl));
@@ -302,6 +302,96 @@ await ev(() => { window.__palax.game.frozen = false; }); await p.waitForTimeout(
 const done = await ev(() => ({ title: window.__palax.game.menu?.title, lines: window.__palax.game.menu?.o.lines().map((l) => l[0]) }));
 check('MISSION COMPLETE is shown with results', done.title === 'MISSION COMPLETE' && done.lines.some((l) => /ENEMIES DESTROYED/.test(l)) && done.lines.some((l) => /TIME TAKEN/.test(l)), JSON.stringify(done));
 await p.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/complete.png' : 'complete.png' });
+
+// 14c the Sunlance in 0.9: a sharper model that moves, wears and can be repainted
+await fresh();
+const sl = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, r = w.rig; w.god = true; P.sim(1.2, {});
+  const box = new (r.root.position.constructor)(); const B = { min: [9, 9, 9], max: [-9, -9, -9] };
+  r.tilt.traverse((o) => { if (!o.geometry || !o.visible || o === r.shell) return; o.updateWorldMatrix(true, false); const a = o.geometry.attributes.position; for (let i = 0; i < a.count; i += 7) { box.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); r.root.worldToLocal(box); B.min = B.min.map((v, k) => Math.min(v, box.getComponent(k))); B.max = B.max.map((v, k) => Math.max(v, box.getComponent(k))); } });
+  const cols = new Set(); r.tilt.traverse((o) => { const c = o.geometry?.attributes.color; if (c) for (let i = 0; i < c.count; i += 4) cols.add(Math.round(c.getX(i) * 9) + ',' + Math.round(c.getY(i) * 9) + ',' + Math.round(c.getZ(i) * 9)); });
+  return { span: B.max[0] - B.min[0], len: B.max[2] - B.min[2], nose: B.max[2], wingKids: r.wingL.children.length, colours: cols.size, paint: r.paint, head: r.head.visible, lamps: !!(r.navL && r.navR && r.strobe) }; });
+check('Sunlance: long pointed hull, wide wings with their own markings, Nero aboard and lamps fitted', sl.len > 11 && sl.span > 11 && sl.nose > 6.5 && sl.wingKids >= 5 && sl.colours >= 8 && sl.paint === 'white' && sl.head && sl.lamps, JSON.stringify(sl));
+await fresh();
+const wg = await ev(() => { const P = window.__palax, w = P.world, r = w.rig; w.god = true; P.sim(1.5, {}); const cruise = { sweep: r.wingL.rotation.y, flame: r.flameL.scale.z, flap: r.flapL.rotation.x };
+  P.sim(1 / 60, { boost: true }); const flare = r.flameL.scale.x; P.sim(1.2, { boost: true }); const boost = { sweep: r.wingL.rotation.y, mirror: r.wingR.rotation.y, flame: r.flameL.scale.z, nose: r.tilt.rotation.x };
+  P.sim(2, {}); P.sim(1.2, { throttle: -1 }); const brake = { sweep: r.wingL.rotation.y, flap: r.flapL.rotation.x, flapR: r.flapR.rotation.x, flame: r.flameL.scale.z, nose: r.tilt.rotation.x };
+  return { cruise, boost, brake, flare }; });
+check('Sunlance: wings sweep back under boost and spread on the brake, with both flaps down as an air brake', wg.boost.sweep > 0.3 && Math.abs(wg.boost.sweep + wg.boost.mirror) < 1e-6 && wg.brake.sweep < -0.1 && wg.cruise.sweep > wg.brake.sweep && wg.brake.flap > 0.4 && wg.brake.flapR > 0.4, JSON.stringify(wg));
+check('Sunlance: exhausts stretch with speed, flare as boost lights and shrink on the brake', wg.boost.flame > wg.cruise.flame * 2.5 && wg.brake.flame < wg.cruise.flame && wg.flare > 1, JSON.stringify({ c: wg.cruise.flame, b: wg.boost.flame, k: wg.brake.flame, flare: wg.flare }));
+await fresh();
+const an = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, r = w.rig; w.god = true; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); P.sim(1, {});
+  P.sim(0.5, { yaw: 1 }); const right = { head: r.head.rotation.y, bank: r.tilt.rotation.z }; P.sim(0.8, {}); P.sim(0.5, { yaw: -1 }); const left = { head: r.head.rotation.y, bank: r.tilt.rotation.z };
+  P.sim(0.8, {}); P.sim(0.4, { pitch: 1 }); const up = { nose: r.tilt.rotation.x, head: r.head.rotation.x }; P.sim(0.8, {}); P.sim(0.4, { pitch: -1 }); const down = { nose: r.tilt.rotation.x };
+  // spring bank: let go of the stick and the wings run a touch past level before they settle
+  P.sim(1, {}); P.sim(0.6, { yaw: 1 }); let past = 0; const s0 = Math.sign(r.tilt.rotation.z); for (let i = 0; i < 90; i++) { P.sim(1 / 60, {}); if (Math.sign(r.tilt.rotation.z) === -s0) past = Math.max(past, Math.abs(r.tilt.rotation.z)); }
+  // barrel roll: white ribbons off both wing tips
+  let ribbons = 0; const sp = w.particles.spawn.bind(w.particles); w.particles.spawn = (o) => { if (o.c0 === 0xdde5e8 && o.s0 === 0.3 && o.life === 0.6) ribbons++; return sp(o); }; const before = ribbons; P.sim(1, {}); const idle = ribbons - before;
+  P.sim(1 / 60, { dodge: 1 }); P.sim(0.4, {}); w.particles.spawn = sp; return { right, left, up, down, past, ribbons, idle, white: 0xdde5e8 }; });
+check('Sunlance: banks on a spring, the nose leads a climb or dive and Nero turns his head with the stick', Math.abs(an.right.bank) > 0.25 && Math.sign(an.right.bank) === -Math.sign(an.left.bank) && Math.sign(an.right.head) === -Math.sign(an.left.head) && Math.abs(an.right.head) > 0.3 && Math.sign(an.up.nose) === -Math.sign(an.down.nose) && Math.abs(an.up.nose) > 0.04 && an.past > 0.003, JSON.stringify(an));
+check('Sunlance: a barrel roll draws ribbons off both wing tips', an.ribbons > 20 && an.idle === 0, JSON.stringify({ ribbons: an.ribbons, idle: an.idle }));
+await fresh();
+const hp9 = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, r = w.rig; w.god = true; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); P.sim(0.5, {});
+  const guns = []; for (const l of [1, 2, 3]) { w.pw.cannon = l; P.sim(0.1, {}); guns.push(r.guns.map((g) => +g.visible).join('') + '@' + r.gunL.z.toFixed(2)); }
+  w.pw.cannon = 1; w.missileLevel = 3; w.missileCd = 0; P.sim(0.1, {}); const racked = r.missiles.filter((m) => m.visible).length;
+  P.sim(0.9, { fire: true }); const glow = r.chargeL.visible && r.chargeR.visible, gs = r.chargeL.scale.x; P.sim(1.2, { fire: true }); let full = 0; for (let i = 0; i < 20; i++) { P.sim(1 / 60, { fire: true }); full = Math.max(full, r.chargeL.scale.x); }
+  return { guns, racked, glow, gs, full, charge: w.pw.charge }; });
+await fresh();
+// a salvo drops off the racks before the motors light
+const rk = await ev(() => { const P = window.__palax, w = P.world, r = w.rig; w.warp(2); P.sim(0.1, {}); const f = w.flight, e = w.enemies.find((q) => q.kind === 'turret'); w.god = true; w.debugFree(e.pos.x, e.pos.y, e.pos.z - 345); w.missileLevel = 3; P.sim(1.1, {}); const lockOn = w.locked, racked = r.missiles.filter((m) => m.visible).length, y0 = f.pos.y;
+  P.sim(1 / 60, { missile: true }); const ms = w.missiles.filter((m) => m.active && m.owner === 0); const drop = ms.map((m) => +m.drop.toFixed(2)), below = ms.every((m) => m.pos.y < f.pos.y - 0.4), afterFire = r.missiles.filter((m) => m.visible).length;
+  P.sim(0.1, {}); const fell = ms.every((m) => m.pos.y < y0 - 0.6); P.sim(0.4, {}); const lit = ms.every((m) => !m.active || m.drop <= 0); return { lockOn, racked, n: ms.length, drop, below, afterFire, fell, lit }; });
+check('Sunlance: the guns under the wings change with the cannon level', hp9.guns[0].startsWith('100') && hp9.guns[1].startsWith('010') && hp9.guns[2].startsWith('001') && new Set(hp9.guns.map((g) => g.split('@')[1])).size === 3, JSON.stringify(hp9.guns));
+check('Sunlance: missiles hang on the wing racks, drop clear and then light', hp9.racked === 6 && rk.lockOn && rk.racked === 6 && rk.n >= 1 && rk.drop.every((d) => d > 0.1) && rk.below && rk.afterFire === 0 && rk.lit, JSON.stringify(rk));
+check('Sunlance: a charging blast glows at both muzzles and swells when full', hp9.glow && hp9.full > hp9.gs, JSON.stringify({ glow: hp9.glow, gs: hp9.gs, full: hp9.full, charge: hp9.charge }));
+await fresh();
+const dm = await ev(() => { const P = window.__palax, w = P.world, r = w.rig; w.god = true; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); P.sim(0.5, {});
+  const look = () => ({ s1: r.scorch[0].every((m) => m.visible), s2: r.scorch[1].every((m) => m.visible), tip: r.tipL.visible, stub: r.stubL.visible, port: r.navL.visible || true });
+  let smoke = 0, sparks = 0; const sp = w.particles.spawn.bind(w.particles); w.particles.spawn = (o) => { if (o.c1 === 0x4a3f3c) smoke++; if (o.s0 === 0.36 && o.grav === 40) sparks++; return sp(o); };
+  const full = look(); P.sim(1, {}); const s0 = smoke; w.hp = w.maxHp * 0.5; P.sim(1.5, {}); const half = look(), s1 = smoke - s0; w.hp = w.maxHp * 0.22; let cough = 9; for (let i = 0; i < 180; i++) { P.sim(1 / 60, {}); cough = Math.min(cough, r.flameR.scale.z / r.flameL.scale.z); } const low = look(), sp2 = sparks;
+  w.hp = w.maxHp; P.sim(0.2, {}); const mended = look(); w.particles.spawn = sp; return { full, half, low, mended, s0, s1, sp2, cough }; });
+check('Sunlance: damage shows: scorched plates and smoke below 60 percent, then a torn wing tip, sparks and a coughing engine', !dm.full.s1 && dm.full.tip && dm.s0 === 0 && dm.half.s1 && !dm.half.s2 && dm.half.tip && dm.s1 > 5 && dm.low.s2 && !dm.low.tip && dm.low.stub && dm.sp2 > 0 && dm.cough < 0.5 && !dm.mended.s1 && dm.mended.tip, JSON.stringify(dm));
+await fresh();
+const pw9 = await ev(() => { const P = window.__palax, w = P.world, r = w.rig; w.god = true; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); P.sim(0.5, {});
+  const plain = { shell: r.shell.visible, gold: r.mat.uniforms.uFlash.value, drones: w.pw.wings.filter((m) => m.visible).length };
+  w.pw.shield = 3; P.sim(0.3, {}); const d0 = r.shellMat.uniforms.uDither.value; const shell = r.shell.visible; w.pw.shieldFlash = 1; P.sim(1 / 60, {}); const hit = { d: r.shellMat.uniforms.uDither.value, f: r.shellMat.uniforms.uFlash.value }; w.pw.shield = 0; P.sim(0.3, {});
+  w.pw.rapidT = 6; w.pw.wingT = 9; let dust = 0; const sp = w.particles.spawn.bind(w.particles); w.particles.spawn = (o) => { if (o.c0 === 0xffe27a && o.c1 === 0xffc247) dust++; return sp(o); }; P.sim(1, {}); w.particles.spawn = sp;
+  const hot = { gold: r.mat.uniforms.uFlash.value, col: r.mat.uniforms.uFlashCol.value.getHex(), drones: w.pw.wings.filter((m) => m.visible).length, droneGold: w.pw.wings[0].material.uniforms.uFlash.value, sameGeo: w.pw.wings[0].geometry === w.pw.wings[1].geometry, verts: w.pw.wings[0].geometry.attributes.position.count };
+  let blink = new Set(), nav = new Set(); for (let i = 0; i < 120; i++) { P.sim(1 / 60, {}); blink.add(r.strobe.visible); nav.add(r.navR.visible); }
+  return { plain, shell, d0, hit, hot, dust, blink: blink.size, nav: nav.size }; });
+check('Sunlance: the shield is a shimmering shell that flares when hit', !pw9.plain.shell && pw9.shell && pw9.d0 > 0.05 && pw9.d0 < 0.3 && pw9.hit.d > 0.5 && pw9.hit.f === 1, JSON.stringify({ shell: pw9.shell, d0: pw9.d0, hit: pw9.hit }));
+check('Sunlance: rapid fire runs the hull gold with gold dust, and the wing drones are small Sunlances that glow with it', pw9.plain.gold === 0 && pw9.hot.gold > 0.08 && pw9.dust > 10 && pw9.plain.drones === 0 && pw9.hot.drones === 2 && pw9.hot.droneGold > 0.08 && pw9.hot.verts > 200, JSON.stringify({ plain: pw9.plain, hot: pw9.hot, dust: pw9.dust }));
+check('Sunlance: navigation lamps blink and the spine strobe flashes', pw9.blink === 2 && pw9.nav === 2, JSON.stringify({ blink: pw9.blink, nav: pw9.nav }));
+// paint schemes: looked at on the turntable, flown only once earned
+const pt = await ev(async () => { const P = window.__palax, g = P.game, w = P.world; g.settings.paints = ['white']; g.settings.paint = 'white'; g.frozen = false; g.openMain();
+  const item = g.menu.items.find((i) => i.label().startsWith('PAINT')); const l0 = item.label(); item.right(); const l1 = item.label(), shown = w.rig.paint, kept = g.settings.paint;
+  const tint = (() => { const c = w.rig.tilt.children[0].geometry.attributes.color; let s = 0; for (let i = 0; i < c.count; i++) s += c.getX(i) + c.getY(i) + c.getZ(i); return s / c.count; })();
+  const t0 = w.turntable.rotation.y; await new Promise((r) => setTimeout(r, 700)); const turned = w.turntable.rotation.y - t0, pad = w.level.padPos, onPad = w.flight.pos.distanceTo(pad) < 8, shipTurns = Math.abs(w.rig.root.rotation.y) >= 0, nero = w.neroMesh.visible && !w.rig.head.visible, camD = g.cam.position.distanceTo(pad), neroD = w.neroMesh.position.distanceTo(pad);
+  g.startMission(false); g.frozen = true; const flown = w.rig.paint, aboard = !w.neroMesh.visible && w.rig.head.visible;
+  // earning them
+  w.complete = true; w.stats.score = 100; w.stats.kills = 3; const win = g.earnPaints().join(); w.stats.score = 9000; const gold = g.earnPaints().join(); w.stats.kills = 60; const camo = g.earnPaints().join(), again = g.earnPaints().join(); w.complete = false;
+  g.frozen = false; g.openMain(); const it2 = g.menu.items.find((i) => i.label().startsWith('PAINT')); it2.right(); it2.right(); const chosen = g.settings.paint, saved = JSON.parse(localStorage.getItem('palax-settings-v1') || '{}');
+  g.startMission(false); g.frozen = true; const flown2 = w.rig.paint; const droneCol = (() => { const c = w.pw.wings[0].geometry.attributes.color; let s = 0; for (let i = 0; i < c.count; i++) s += c.getZ(i); return s / c.count; })();
+  g.settings.paint = 'white'; g.frozen = false; g.openMain(); g.startMission(false); g.frozen = true;
+  return { l0, l1, shown, kept, tint, turned, onPad, shipTurns, nero, camD, neroD, flown, aboard, win, gold, camo, again, chosen, savedPaint: saved.paint, savedN: saved.paints?.length, flown2, droneCol, back: w.rig.paint }; });
+check('menu: the Sunlance turns on a hangar turntable with Nero standing beside it', pt.turned > 0.1 && pt.onPad && pt.nero && pt.camD < 30 && pt.neroD > 8 && pt.neroD < 16 && pt.aboard, JSON.stringify({ turned: pt.turned, onPad: pt.onPad, nero: pt.nero, camD: pt.camD, neroD: pt.neroD, aboard: pt.aboard }));
+check('paint: a locked scheme can be looked at on the turntable but the mission is flown in the chosen one', pt.l0 === 'PAINT  RESISTANCE WHITE' && pt.l1 === 'PAINT  STEALTH GRAPHITE' && pt.shown === 'graphite' && pt.kept === 'white' && pt.flown === 'white', JSON.stringify({ l0: pt.l0, l1: pt.l1, shown: pt.shown, kept: pt.kept, flown: pt.flown }));
+check('paint: graphite for beating the rig, gold for 8000 points, camo for 50 kills; each is earned once, saved and then flown', pt.win === 'graphite' && pt.gold === 'gold' && pt.camo === 'camo' && pt.again === '' && pt.chosen === 'gold' && pt.savedPaint === 'gold' && pt.savedN === 4 && pt.flown2 === 'gold' && pt.back === 'white', JSON.stringify({ win: pt.win, gold: pt.gold, camo: pt.camo, again: pt.again, chosen: pt.chosen, saved: pt.savedPaint, n: pt.savedN, flown2: pt.flown2, back: pt.back }));
+// launch from the pad, and the victory lap
+const ln = await ev(() => { const P = window.__palax, g = P.game, w = P.world, f = w.flight, pad = w.level.padPos; w.skipLaunch = false; g.frozen = false; g.openMain(); g.startMission(false); g.frozen = true;
+  const on = !!w.launch, z0 = f.pos.z; P.sim(1.0, {}); const spool = { d: f.pos.distanceTo(pad), y: f.pos.y - pad.y, time: w.stats.time, flame: w.rig.flameL.scale.z }; P.sim(1.5, {}); const lift = { y: f.pos.y - pad.y, d: Math.hypot(f.pos.x - pad.x, f.pos.z - pad.z), pitch: f.fwd.y };
+  P.sim(0.9, {}); const burn = { y: f.pos.y - pad.y, d: Math.hypot(f.pos.x - pad.x, f.pos.z - pad.z), boosting: f.boosting, above: f.pos.y - w.ground(f.pos.x, f.pos.z), flame: w.rig.flameL.scale.z }; P.sim(0.8, {});
+  const done = { launch: w.launch, mode: f.mode, z: f.pos.z, d: f.pos.distanceTo(pad) }; P.sim(1, {}); const flying = f.pos.z > done.z + 30 && w.stats.time > 0.9;
+  g.startMission(false); g.frozen = true; const restart = !!w.launch; // a restart goes straight in
+  g.frozen = false; g.openMain(); g.startMission(false); g.frozen = true; P.sim(0.8, {}); const mid = !!w.launch; P.sim(0.1, { fire: true }); const skipped = !w.launch && f.mode === 'rail';
+  w.skipLaunch = true; return { on, spool, lift, burn, done, flying, restart, mid, skipped }; });
+check('launch: the ship spools up on the pad, lifts, then burns up and away over the mesa before the canyon run starts', ln.on && ln.spool.d < 6 && ln.spool.time === 0 && ln.lift.y > 12 && ln.lift.d < 3 && ln.lift.pitch > 0.3 && ln.burn.boosting && ln.burn.y > ln.lift.y + 8 && ln.burn.above > 4 && ln.burn.flame > ln.spool.flame * 2 && ln.done.launch === null && ln.done.mode === 'rail' && ln.flying, JSON.stringify(ln));
+check('launch: fire skips it, and a restart goes straight into the canyon', ln.mid && ln.skipped && !ln.restart, JSON.stringify({ mid: ln.mid, skipped: ln.skipped, restart: ln.restart }));
+await fresh();
+const lap = await ev(() => { const P = window.__palax, g = P.game, w = P.world, f = w.flight; w.warp(5); w.god = true; P.sim(2.5, {}); for (const t of w.boss.turrets) t.hit(999, t.pos); P.sim(2.6, { throttle: -1 }); w.boss.core.hit(99999, w.boss.core.pos); P.sim(11, {}); w.freezePlayer = true; const o = w.boss.origin;
+  let dmin = 1e9, dmax = 0, upMin = 1, hmin = 1e9, under = 0, ribbons = 0; const sp = w.particles.spawn.bind(w.particles); w.particles.spawn = (q) => { if (q.c0 === 0xdde5e8 && q.s0 === 0.3) ribbons++; return sp(q); }; const a0 = Math.atan2(f.pos.z - o.z, f.pos.x - o.x); let swept = 0, prev = a0;
+  for (let i = 0; i < 600; i++) { P.sim(1 / 60, {}); const d = Math.hypot(f.pos.x - o.x, f.pos.z - o.z); dmin = Math.min(dmin, d); dmax = Math.max(dmax, d); upMin = Math.min(upMin, f.up.y); hmin = Math.min(hmin, f.pos.y - w.ground(f.pos.x, f.pos.z)); if (w.solidHit(f.pos.x, f.pos.y, f.pos.z, 4)) under++; const a = Math.atan2(f.pos.z - o.z, f.pos.x - o.x); let da = a - prev; da = Math.atan2(Math.sin(da), Math.cos(da)); swept += Math.abs(da); prev = a; }
+  w.particles.spawn = sp; return { complete: w.complete, dmin, dmax, upMin, hmin, under, ribbons, swept, vis: w.rig.root.visible }; });
+check('victory: the Sunlance circles the burning rig clear of everything and rolls, ribbons off its wing tips', lap.complete && lap.vis && lap.dmin > 190 && lap.dmax < 300 && lap.upMin < -0.8 && lap.hmin > 40 && lap.under === 0 && lap.ribbons > 20 && lap.swept > 2.5, JSON.stringify(lap));
 
 // 15 real input devices: mouse, controller (mocked Gamepad API) and touch
 await ev(() => { const P = window.__palax; P.game.startMission(false); P.game.frozen = false; P.world.god = true; });

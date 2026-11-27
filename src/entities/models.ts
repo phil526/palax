@@ -2,80 +2,9 @@ import * as THREE from 'three';
 import { C } from '../palette';
 import { VoxModel } from '../render/voxel';
 import { voxMaterial } from '../render/materials';
+import { buildSunlance } from './sunlance';
 
 // All models face +Z with +Y up. Units are voxels, scaled when meshed.
-
-// ---- Sunlance N-01 -------------------------------------------------------
-// After the Sunlance concept sheets: white needle-nosed delta, orange leading edges
-// and tips, amber canopy, graphite belly, twin cyan pulse engines, canted twin fins.
-export const SUNLANCE_SCALE = 0.55;
-
-export function sunlanceBody(): VoxModel {
-  const m = new VoxModel();
-  // fuselage, tapering to a long pointed nose
-  m.box(0, 0, -1, 4, 3, 12, C.white);
-  m.box(0, -0.25, 7.5, 3, 2.5, 5, C.white);
-  m.box(0, -0.5, 12, 2, 2, 4, C.white);
-  m.box(0, -0.75, 15.2, 1.4, 1.4, 2.8, C.white);
-  m.box(0, -0.75, 17.8, 0.8, 0.8, 2.6, C.white);
-  m.box(0, -0.75, 19.6, 0.5, 0.5, 1.2, C.orange);
-  // orange chevrons down the nose and a graphite belly
-  m.sym(1.3, 0.3, 9.6, 0.5, 1.5, 3.4, C.orange);
-  m.sym(0.9, 0.1, 12.8, 0.4, 1.1, 2.2, C.orange);
-  m.box(0, -1.75, 2, 2.6, 0.7, 13, C.graphite);
-  m.box(0, -1.6, 10.5, 1.6, 0.5, 5, C.graphite);
-  // amber canopy with a dark frame
-  m.box(0, 1.75, 4.5, 2, 1.4, 4.4, C.amber, true);
-  m.box(0, 1.9, 6.9, 1.4, 0.9, 1.2, C.amber, true);
-  m.box(0, 1.7, 1.6, 2.2, 1.2, 1.6, C.graphite);
-  m.box(0, 1.5, 7.9, 1.2, 0.5, 0.8, C.graphite);
-  // side intakes with cyan glow strips
-  m.sym(2.3, 0.1, 0.6, 1, 1.8, 3.6, C.graphite);
-  m.sym(2.9, -0.2, 0.6, 0.25, 0.5, 3, C.cyan, true);
-  m.sym(2.05, -0.3, 5.4, 0.2, 0.4, 3.2, C.cyan, true);
-  // dorsal stripe and spine
-  m.box(0, 1.6, -3.2, 4.2, 0.3, 1.6, C.orange);
-  m.box(0, 1.7, -6.2, 1.2, 0.5, 4, C.graphite);
-  // twin MV-7 pulse engines
-  m.sym(2.7, 0, -8.6, 3.2, 3.2, 6.4, C.graphite);
-  m.sym(2.7, 1.8, -8, 3.2, 0.5, 4.6, C.white);
-  m.sym(2.7, 0, -11.6, 3.6, 3.6, 0.8, C.gunmetal);
-  m.sym(2.7, 0, -12.1, 2.4, 2.4, 0.5, C.cyan, true);
-  m.sym(2.7, 0, -5.2, 2.6, 2.6, 0.6, C.shadow);
-  m.sym(4.4, 0.2, -8.4, 0.3, 1, 3, C.orange);
-  // twin fins, canted outward, with orange tips; ventral strakes
-  m.sym(2.9, 2.6, -9.2, 0.8, 1.6, 4.4, C.white);
-  m.sym(3.4, 4, -9.8, 0.8, 1.4, 3.6, C.white);
-  m.sym(3.9, 5.2, -10.4, 0.8, 1.1, 2.6, C.orange);
-  m.sym(2.7, -2.3, -9.4, 0.8, 1.4, 3, C.graphite);
-  // dark inset weapon hardpoints with cyan emitters
-  m.sym(4.6, -1.1, 1.4, 1, 1, 5, C.graphite);
-  m.sym(4.6, -1.1, 4.1, 0.6, 0.6, 0.5, C.cyan, true);
-  return m;
-}
-
-// One wing, pointing along +X (left). Mirrored for the right side.
-export function sunlanceWing(): VoxModel {
-  const m = new VoxModel();
-  for (let i = 0; i < 6; i++) {
-    const chord = 9 - i * 1.25, zc = -1.2 - i * 1.5, x = 3 + i * 1.8;
-    const tip = i >= 4;
-    m.box(x, -0.4, zc, 1.8, i < 3 ? 1 : 0.7, chord, tip ? C.orange : C.white);
-    // orange leading edge, graphite trailing edge
-    if (!tip) m.box(x, -0.4, zc + chord / 2 + 0.35, 1.8, 0.6, 0.7, C.orange);
-    if (i < 4) m.box(x, -0.4, zc - chord / 2 - 0.25, 1.8, 0.5, 0.5, C.graphite);
-  }
-  // panel line, outer fin and the N-01 mark (dark blocks at this size)
-  m.box(4.8, 0.16, -2.6, 0.3, 0.2, 5, C.steel);
-  m.box(11.2, 0.5, -9.2, 0.6, 1.6, 2.6, C.orange);
-  m.box(6.3, 0.16, -3.4, 2.2, 0.2, 1, C.navy);
-  m.box(8.2, 0.16, -5.2, 1, 0.2, 0.8, C.navy);
-  return m;
-}
-
-export function sunlanceFlap(): VoxModel {
-  return new VoxModel().box(0, 0, -0.6, 4.6, 0.4, 1.4, C.steel);
-}
 
 // The Dust Jackal mark: three prongs over a pointed chin. 1 = painted cell.
 export const JACKAL_MARK = ['1001001', '1001001', '1101011', '0111110', '0011100', '0001000'];
@@ -347,48 +276,6 @@ export function nero(): VoxModel {
   m.box(-2.6, 4.3, 1.5, 1.4, 0.9, 0.3, C.amber, true);
   m.box(0, 5.9, 0.95, 1, 1, 0.1, C.orange); // insignia
   return m;
-}
-
-// ---- helpers ---------------------------------------------------------------
-export interface SunlanceRig {
-  root: THREE.Group; // world transform
-  tilt: THREE.Group; // visual bank
-  wingL: THREE.Mesh; wingR: THREE.Mesh; flapL: THREE.Mesh; flapR: THREE.Mesh;
-  flameL: THREE.Mesh; flameR: THREE.Mesh; coreL: THREE.Mesh; coreR: THREE.Mesh;
-  mat: THREE.ShaderMaterial;
-  engineL: THREE.Vector3; engineR: THREE.Vector3; gunL: THREE.Vector3; gunR: THREE.Vector3;
-}
-
-export function buildSunlance(): SunlanceRig {
-  const s = SUNLANCE_SCALE;
-  const mat = voxMaterial();
-  const root = new THREE.Group();
-  const tilt = new THREE.Group();
-  root.add(tilt);
-  tilt.add(sunlanceBody().mesh(mat, s));
-  const wg = sunlanceWing().geometry(s);
-  const wingL = new THREE.Mesh(wg, mat);
-  const wingR = new THREE.Mesh(wg, mat);
-  wingR.scale.x = -1;
-  const matFlip = mat; // DoubleSide not needed: mirrored mesh flips winding automatically in three
-  wingR.material = matFlip;
-  tilt.add(wingL, wingR);
-  const fg = sunlanceFlap().geometry(s);
-  const flapL = new THREE.Mesh(fg, mat), flapR = new THREE.Mesh(fg, mat);
-  flapL.position.set(5.2 * s, -0.4 * s, -6.6 * s);
-  flapR.position.set(-5.2 * s, -0.4 * s, -6.6 * s);
-  tilt.add(flapL, flapR);
-  // exhaust: outer flame and bright core per engine, scaled along -Z
-  const emat = voxMaterial({ unlit: true, fogAmt: 0.3 });
-  const flameGeo = new VoxModel().box(0, 0, -0.5, 1, 1, 1, C.cyan, true).geometry(1);
-  const coreGeo = new VoxModel().box(0, 0, -0.5, 1, 1, 1, C.pale, true).geometry(1);
-  const mk = (g: THREE.BufferGeometry, x: number) => { const f = new THREE.Mesh(g, emat); f.position.set(x * s, 0, -12.3 * s); tilt.add(f); return f; };
-  const flameL = mk(flameGeo, 2.7), flameR = mk(flameGeo, -2.7), coreL = mk(coreGeo, 2.7), coreR = mk(coreGeo, -2.7);
-  return {
-    root, tilt, wingL, wingR, flapL, flapR, flameL, flameR, coreL, coreR, mat,
-    engineL: new THREE.Vector3(2.7 * s, 0, -12.6 * s), engineR: new THREE.Vector3(-2.7 * s, 0, -12.6 * s),
-    gunL: new THREE.Vector3(4.6 * s, -1.1 * s, 4.6 * s), gunR: new THREE.Vector3(-4.6 * s, -1.1 * s, 4.6 * s),
-  };
 }
 
 // Power-ups: a glowing cube frame with a homing missile or a plasma core inside.

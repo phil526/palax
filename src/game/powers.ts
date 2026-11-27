@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { PLAYER, POWER, WEAPON } from '../config';
 import { C } from '../palette';
-import { RING_RADIUS, WING_SCALE, scoreRing, wingDrone } from '../entities/pickups';
+import { RING_RADIUS, scoreRing } from '../entities/pickups';
+import { Paint, paintModel, wingDroneModel } from '../entities/sunlance';
 import { voxMaterial } from '../render/materials';
 import { Controls } from './input';
 import { D2R, Target, clamp, rand, turnToward } from './types';
 import type { World } from './world';
+
+const DRONE_SCALE = 0.48; // the wing drones are small Sunlances
 
 // state: 0 waiting, 1 flown through, 2 missed
 export interface Ring { pos: THREE.Vector3; mesh: THREE.Mesh; chain: number; idx: number; state: number; t: number }
@@ -34,15 +37,15 @@ export class Powers {
   rings: Ring[] = [];
   chainHits: number[] = []; chainBroken: boolean[] = []; chainsDone = 0;
   wings: THREE.Mesh[] = [];
+  private wingMat = voxMaterial();
   wingPos = [new THREE.Vector3(), new THREE.Vector3()];
   private wingInit = false;
   private prevZ = 0;
   private saved: Saved = { cannon: 1, maxHp: PLAYER.hp, lives: 0 };
 
   constructor(private w: World) {
-    const wm = voxMaterial();
-    const wg = wingDrone().geometry(WING_SCALE);
-    for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(wg, wm); m.visible = false; this.wings.push(m); w.scene.add(m); }
+    const wg = wingDroneModel().geometry(DRONE_SCALE);
+    for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(wg, this.wingMat); m.visible = false; this.wings.push(m); w.scene.add(m); }
     const rg = scoreRing().geometry(1), rm = voxMaterial({ unlit: true, fogAmt: 0.5 });
     RING_CHAINS.forEach((ch, c) => ch.at.forEach((_, i) => {
       const mesh = new THREE.Mesh(rg, rm); mesh.visible = false; w.scene.add(mesh);
@@ -71,6 +74,12 @@ export class Powers {
     }
   }
   save(): void { this.saved = { cannon: this.cannon, maxHp: this.maxHp, lives: this.lives }; }
+  // The wing drones wear the ship's paint.
+  repaint(p: Paint): void {
+    const g = paintModel(wingDroneModel(), p).geometry(DRONE_SCALE);
+    this.wings[0].geometry.dispose();
+    for (const m of this.wings) m.geometry = g;
+  }
 
   // ---- cannons and the charged blast ---------------------------------------------------------
   guns(dt: number, c: Controls): void {
@@ -248,6 +257,9 @@ export class Powers {
       if (Math.random() < dt * 30) w.particles.spawn({ x: m.position.x - fl.fwd.x * 2.2, y: m.position.y - fl.fwd.y * 2.2, z: m.position.z - fl.fwd.z * 2.2, life: 0.15, s0: 0.6, s1: 0.2, c0: C.pale, c1: C.cyan });
     }
     this.wingInit = wingsOn;
+    // rapid fire runs the drones gold with the ship
+    this.wingMat.uniforms.uFlash.value = this.rapidT > 0 ? 0.2 + Math.sin(w.time * 13) * 0.09 : 0;
+    (this.wingMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.amber);
 
     // score rings
     const z = fl.pos.z, moved = z - this.prevZ;

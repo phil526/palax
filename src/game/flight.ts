@@ -182,7 +182,11 @@ export class Flight {
     faceAlong(this.q, this.heading);
     this.q.multiply(tq.setFromAxisAngle(AY, -this.aimYaw));
     this.q.multiply(tq.setFromAxisAngle(AX, -this.aimPitch));
-    if (this.barrel > 0) this.q.multiply(tq.setFromAxisAngle(AZ, this.barrelDir * Math.PI * 2 * (1 - this.barrel / T.barrelTime)));
+    if (this.barrel > 0) {
+      // a snappy roll: it whips over at the start and settles into level at the end
+      const k = 1 - this.barrel / T.barrelTime, e = 1 - Math.pow(1 - k, 1.7);
+      this.q.multiply(tq.setFromAxisAngle(AZ, this.barrelDir * Math.PI * 2 * e));
+    }
     this.basis();
 
     this.pos.set(p.x - this.offX, p.y + this.offY, this.railZ);
@@ -307,6 +311,17 @@ export class Flight {
     this.vel.copy(this.velDir).multiplyScalar(this.speed);
     if (this.stalled) this.vel.y -= 34 * (1 - k);
     this.pos.addScaledVector(this.vel, dt);
+  }
+
+  // Put the ship somewhere by hand (launch from the pad, the victory lap). Angles in radians.
+  place(x: number, y: number, z: number, yaw: number, pitch: number, roll: number, speed: number): void {
+    this.mode = 'free';
+    this.pos.set(x, y, z);
+    this.q.setFromAxisAngle(AY, yaw).multiply(tq.setFromAxisAngle(AX, -pitch)).multiply(tq.setFromAxisAngle(AZ, roll));
+    this.basis();
+    this.speed = speed; this.heading.copy(this.fwd); this.velDir.copy(this.fwd); this.vel.copy(this.fwd).multiplyScalar(speed);
+    this.pitchRate = this.yawRate = this.rollRate = 0; this.bank = 0; this.barrel = 0; this.autoT = 0;
+    this.viewOff.set(0, 0, 0); this.viewPos.copy(this.pos); this.viewQ.copy(this.q);
   }
 
   // World position of a point given in ship space.
