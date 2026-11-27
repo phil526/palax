@@ -33,17 +33,17 @@ export const TUNE = {
   camDistBoost: 27,
   camHeight: 7.5,
   camTilt: 8, // degrees the camera looks down, so the top of the ship shows
-  fov: 60, // vertical; about 94 degrees across at this aspect
-  fovBoost: 69,
+  fov: 64, // vertical; about 98 degrees across at this aspect
+  fovBoost: 73,
   camLag: 0.05,
   barrelTime: 0.42,
   barrelCooldown: 0.45,
   // on-rails flight through the canyon (free flight starts at the boss arena)
-  railCruise: 70,
-  railBrake: 36,
-  railBoost: 125,
-  railMoveX: 96, // sideways speed inside the flight window
-  railMoveY: 62,
+  railCruise: 84,
+  railBrake: 44,
+  railBoost: 150,
+  railMoveX: 110, // sideways speed inside the flight window
+  railMoveY: 68,
   railStrafe: 42, // extra sideways speed from the roll keys
   railAimYaw: 20, // degrees the nose swings toward the stick
   railAimPitch: 14,

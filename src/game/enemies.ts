@@ -344,7 +344,7 @@ export class Enemy implements Target {
     else if (skiff) { wx = Math.sin(ph * 0.5) * 0.22; }
     else { wx = Math.sin(ph * 0.3 + 1) * 0.2; }
     const hx = fl.heading.x, hz = fl.heading.z;
-    const lat = (r: RailPoint) => clamp((this.sx + wx) * r.hw + fl.offX * (skiff ? 0.2 : 0.4), -r.hw, r.hw); // the formation drifts part of the way with the player
+    const lat = (r: RailPoint) => { const fw = Math.min(r.hw, 120); return clamp((this.sx + wx) * fw + fl.offX * (skiff ? 0.2 : 0.4), -fw, fw); }; // the formation drifts part of the way with the player
     // round a bend the canyon ahead swings off to one side: close up a little, slowly, so the
     // station comes back in front of the nose
     let kk = 1;

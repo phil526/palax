@@ -7,7 +7,7 @@ import { nero } from '../entities/models';
 import { GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, turntableModel } from '../entities/sunlance';
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
 import { CHECKPOINT, Koran, START, STORM, ZONES, AABB } from '../level/koran';
-import { routeAt } from '../level/terrain';
+import { LANE, routeAt } from '../level/terrain';
 import { BoltRenderer, PLASMA, Particles } from '../render/effects';
 import { shared, voxMaterial } from '../render/materials';
 import { ScrapHauler } from './boss';
@@ -148,7 +148,7 @@ export class World {
     return {
       x: (a.cx + 2 * b.cx + c.cx) / 4,
       y: floor + 76 + 100 * (1 - sstep(0, 900, z)),
-      hw: z < 600 ? 120 : clamp(Math.min(a.hw, b.hw, c.hw) - 30, 40, 120),
+      hw: z < 600 ? LANE : clamp(Math.min(a.hw, b.hw, c.hw) - 40, 40, LANE),
       hh: 56,
     };
   }

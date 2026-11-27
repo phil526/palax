@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.12, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.13, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 121 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 122 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -63,8 +63,10 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 ## What is in the slice
 
 - One connected voxel canyon with six landmarks: canyon rim, narrow canyon, broken mining bridge, raider settlement, dust storm passage and the Scrap-Hauler arena.
+- A wide canyon, since 0.13: the floor is about 475 units across on average (365 before) and never under 300, and the lane the ship flies in is 140 units either side of the middle (it was 100 to 120). Buttes and spires stand beside the lane, never in it.
+- An old ore railway runs the length of the canyon floor under the ship, with trackside lamps and abandoned wagons. Loose rock lies across the floor. Pipe bridges and lamp cables cross overhead. Scaffolding, pipelines, shanties and cranes hang on the walls; wind turbines and refineries stand on the rim against the sky; pumps, wrecks, camps, derricks, tanks and banners fill the floor out to the sides, and the outpost spreads across the wider ground.
 - On rails from the rim to the arena. The ship is carried down the canyon; the stick moves it inside a flight window and swings the nose, which is where the guns point. Brake slows the run so you can line up, boost speeds it up. Rock and structures cost armour when you clip them but never stop the run.
-- Enemies arrive in waves and hold formation in front of you on the rails. Each one sweeps into the picture close ahead of the ship (fighters from the sides, drones up from the canyon floor, the gunship down from above, skiffs along the ground), flies away from you to its place, turns round to face you, flares into an attack posture with a red glint at the nose, and only then opens fire. Nothing waits at a post for you to fly up to, the distance to an enemy never closes by more than a crawl (10 units a second, against a cruise of 70), none flies at the player or past them, and nothing attacks from behind. Once there it stays: an enemy does not leave until it is shot down, and it follows you from one part of the canyon into the next. No more than eight fly in front of the ship at once; the next wave waits its turn and comes in when there is room, or a moment after the sky is emptied. Their shots are slow and fat: one takes about two seconds to cross from the enemy to the ship, it is aimed at where the ship is now, and about half are near misses, so a shot can be seen coming and flown round. The formation shares its fire (one volley every 0.85 seconds however many are on screen). The two ground turrets are buildings, so those are still flown past. Anything still flying when the canyon ends is left behind at the cut to the Scrap-Hauler.
+- Enemies arrive in waves and hold formation in front of you on the rails. Each one sweeps into the picture close ahead of the ship (fighters from the sides, drones up from the canyon floor, the gunship down from above, skiffs along the ground), flies away from you to its place, turns round to face you, flares into an attack posture with a red glint at the nose, and only then opens fire. Nothing waits at a post for you to fly up to, the distance to an enemy never closes by more than a crawl (10 units a second, against a cruise of 84), none flies at the player or past them, and nothing attacks from behind. Once there it stays: an enemy does not leave until it is shot down, and it follows you from one part of the canyon into the next. No more than eight fly in front of the ship at once; the next wave waits its turn and comes in when there is room, or a moment after the sky is emptied. Their shots are slow and fat: one takes about two seconds to cross from the enemy to the ship, it is aimed at where the ship is now, and about half are near misses, so a shot can be seen coming and flown round. The formation shares its fire (one volley every 0.85 seconds however many are on screen). The two ground turrets are buildings, so those are still flown past. Anything still flying when the canyon ends is left behind at the cut to the Scrap-Hauler.
 - Barrel roll: one press spins the ship right round, slides it sideways and knocks away any bolt that reaches it. It is ready again in under half a second. A ROLL gauge sits under the boost bar, and a pilot who is hit before ever rolling is shown how.
 - Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself. Three Hunter Drones guard the rig; they use guns only and only shoot from in front of you.
 - Charged blast. Holding fire keeps the cannons firing and charges a blast in one second; a bar under the crosshair fills and a diamond marks what it will chase. Letting go launches it: a homing shot that does 45 damage to what it strikes and 24 to everything within 50 units. The next charge starts 0.9 seconds later.
@@ -163,7 +165,7 @@ scripts/               acceptance checks, scripted pilot, screenshot helper
 
 These were decided to keep the build moving. None is fixed.
 
-1. **Route length and rail speed.** The route is about 5,900 units from the start to the arena. On rails the ship cruises at 70, brakes to 36 and boosts to 125, so the canyon takes about a minute and a half and the whole mission about two and a half minutes. The brief asked for 5 to 8 minutes: the canyon would need to be longer, or have more waves, to reach that.
+1. **Route length and rail speed.** The route is about 5,900 units from the start to the arena. On rails the ship cruises at 84, brakes to 44 and boosts to 150 (70, 36 and 125 before 0.13), so the canyon takes a little over a minute and the whole mission about two and a half minutes. The brief asked for 5 to 8 minutes: the canyon would need to be longer, or have more waves, to reach that.
 2. **Camera.** Height 7.5, tilted down 8 degrees, vertical field of view 60 (69 when boosting). On rails it looks along the canyon and follows most of the ship's movement, so the ship moves about the screen.
 3. **Brake is free.** Holding the brake costs nothing and has no time limit. Boost still drains its tank.
 4. **Barrel roll deflects enemy bolts**, with a 0.45 second cooldown, and while it spins it catches bolts a little wider than the ship.
@@ -208,6 +210,11 @@ These were decided to keep the build moving. None is fixed.
 43. **"More space" was read as fewer things at once**: fewer power-ups, further apart, no more than eight enemies, and fewer, slower shots in the air. The canyon itself, its scenery and the score rings are unchanged.
 44. **Which power-ups are "the more powerful ones"** was a guess: shield bubble, overdrive, rapid fire and wing drones are held back; cannon upgrades, missiles, bombs and repairs stay.
 45. **Gunship and turret shots had never appeared.** A fault sent them nowhere (only the gunship's missiles reached the player). They fire properly now, with the same slow shots as everything else, so the gunship is a little more dangerous than it was.
+46. **"Wider" is about a third**: every part of the canyon between the rim and the arena got 30 to 40 percent more floor. The arena was already enlarged in 0.7 and is unchanged. Enemies still form up within 120 units of the middle so that they stay in the picture.
+47. **New scenery cannot be hit.** The railway, lamps, boulders, pipe bridges, scaffolds and rim machinery are looks only, and the new rock stands outside the lane, so the wider canyon has no new obstacles. The old ones (two arches, the bridge, a few pillars) are where they were.
+48. **"Feel a bit faster" is partly real and partly the picture.** Cruise is up a fifth (70 to 84), sideways movement up a seventh, the view is a little wider (64 degrees, was 60), a few speed lines show at cruise, and the sleepers and lamps of the railway pass close under the ship. Free flight in the arena is unchanged.
+49. **Faster flying makes a shorter canyon run** (about 68 seconds at cruise, was about 81), so there is less time to shoot: scripted pilots now finish with 50 to 63 kills and 7400 to 8300 points.
+50. **About 30 percent more triangles are drawn** (roughly 330 thousand against 250). Not measured on an iPad.
 
 ## Not built yet
 

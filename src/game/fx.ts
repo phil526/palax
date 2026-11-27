@@ -85,8 +85,8 @@ export class Fx {
     const g = GRADES[w.zone] ?? GRADES[0], e = Math.min(1, dt * 0.9);
     for (let i = 0; i < 3; i++) { this.grade.mul[i] += (g.mul[i] - this.grade.mul[i]) * e; this.grade.add[i] += (g.add[i] - this.grade.add[i]) * e; }
     this.grade.sat += (g.sat - this.grade.sat) * e;
-    // speed lines come in with boost
-    const want = fl.boosting && w.playerAlive ? 1 : 0;
+    // speed lines: a few faint ones at cruise on the rails, all of them with boost
+    const want = !w.playerAlive ? 0 : fl.boosting ? 1 : w.rails && !fl.braking ? 0.15 : 0;
     this.speedK += (want - this.speedK) * Math.min(1, dt * (want ? 5 : 3));
     for (const l of this.lines) {
       l.d -= fl.speed * dt * 1.6;

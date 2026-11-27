@@ -106,15 +106,20 @@ check('on rails: every flying enemy stays ahead and on screen for the whole cany
 check('on rails: waves keep the sky busy (fifty or more enemies over the canyon, six or more at once)', rear.total >= 50 && rear.most >= 6, JSON.stringify({ total: rear.total, most: rear.most }));
 check('canyon enemies peel away when the arena begins', rear.left === 0, `${rear.left} left`);
 check('the rails end at the boss arena and free flight begins', rear.mode === 'free' && rear.t < 120, `${rear.mode} after ${rear.t.toFixed(0)}s`);
+// 8d prototype 0.13: a wider canyon, and nothing new stands in the lane
+const wide = await ev(() => { const P = window.__palax, w = P.world; let minW = 1e9, sumW = 0, n = 0, lane = 1e9, blocked = 0; const g = (x, z) => w.ground(x, z);
+  for (let z = 700; z <= 5700; z += 50) { const r = w.route(z), ra = w.railAt(z), fy = r.floor + 30; let l = 0, rr = 0; while (l < 600 && g(r.cx + l, z) < fy) l += 4; while (rr < 600 && g(r.cx - rr, z) < fy) rr += 4; minW = Math.min(minW, l + rr); sumW += l + rr; n++; lane = Math.min(lane, ra.hw); }
+  return { minW, avgW: sumW / n, lane, cruise: P.world.flight.speed, boxes: w.level.solids.length }; });
+check('0.13: the canyon floor is at least 300 units wide everywhere on the rails (over 450 on average) and the lane is 140 either side', wide.minW >= 300 && wide.avgW >= 450 && wide.lane === 140, JSON.stringify(wide));
 // 8c prototype 0.12: enemies stay until they are destroyed, their shots are slow, and every gun really fires
 await fresh();
 const stay = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; w.god = true; let t = 0, maxFly = 0, fastest = 0, slowest = 1e9, n = 0, flight = 0; const first = new Set(), born = new Map();
   while (w.rails && f.pos.z < 2150 && t < 60) { P.sim(1 / 30, {}); t += 1 / 30; if (t < 12) for (const e of w.enemies) if (e.alive && e.kind !== 'turret') first.add(e); maxFly = Math.max(maxFly, w.flying);
-    for (const q of w.bolts) if (q.active && q.owner === 1) { const rel = Math.hypot(q.vx - f.vel.x, q.vy - f.vel.y, q.vz - f.vel.z); fastest = Math.max(fastest, rel); slowest = Math.min(slowest, rel); n++; if (!born.has(q)) born.set(q, [t, q.z - f.pos.z]); else if (q.z - f.pos.z < 6 && born.get(q)[1] > 150) { flight = Math.max(flight, t - born.get(q)[0]); born.delete(q); } } else born.delete(q); }
+    for (const q of w.bolts) if (q.active && q.owner === 1) { n++; if (!born.has(q)) { const rel = Math.hypot(q.vx - f.vel.x, q.vy - f.vel.y, q.vz - f.vel.z); fastest = Math.max(fastest, rel); slowest = Math.min(slowest, rel); born.set(q, [t, q.z - f.pos.z]); } else if (q.z - f.pos.z < 6 && born.get(q)[1] > 150) { flight = Math.max(flight, t - born.get(q)[0]); born.delete(q); } } else born.delete(q); }
   const held = [...first].filter((e) => e.alive && e.settled && e.state === 'swarm' && e.pos.z > f.pos.z + 100).length;
   return { z: f.pos.z, t, first: first.size, held, maxFly, fastest, slowest, n, flight, kinds: [...new Set([...first].map((e) => e.kind))].join() }; });
 check('0.12: enemies that are not shot down stay in front from one part of the canyon into the next, and the formation never grows past eight', stay.z > 2100 && stay.first >= 7 && stay.held === stay.first && stay.maxFly <= 8, JSON.stringify(stay));
-check('0.12: enemy shots on the rails are slow (they close at about 90 to 120 units a second and take over a second to arrive)', stay.n > 50 && stay.fastest <= 135 && stay.slowest >= 85 && stay.flight > 1.2, JSON.stringify({ n: stay.n, fastest: stay.fastest, slowest: stay.slowest, flight: stay.flight }));
+check('0.12: enemy shots on the rails are slow (they close at about 90 to 120 units a second and take over a second to arrive)', stay.n > 50 && stay.fastest <= 132 && stay.slowest >= 85 && stay.flight > 1.2, JSON.stringify({ n: stay.n, fastest: stay.fastest, slowest: stay.slowest, flight: stay.flight }));
 await fresh();
 const guns = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; w.god = true; w.warp(3); w.debugWave(3); let heavy = 0, far = 0, turret = 0; const seen = new Set();
   for (let i = 0; i < 360; i++) { P.sim(1 / 30, {}); for (const q of w.bolts) if (q.active && q.owner === 1 && !seen.has(q)) { seen.add(q); if (q.wid > 3) { heavy++; far = Math.max(far, q.z - f.pos.z); } } if (i % 30 === 0) seen.clear(); }
@@ -420,7 +425,7 @@ await fresh();
 const gl = await ev(() => { const P = window.__palax, w = P.world, fx = w.fx; w.god = true; P.sim(1.2, {}); const idle = w.boltR.mesh.count, l0 = fx.lightCount;
   P.sim(0.6, { fire: true }); const bolts = w.bolts.filter((b) => b.active).length, drawn = w.boltR.mesh.count, l1 = fx.lightCount;
   P.sim(1.5, {}); P.sim(1.2, { boost: true }); const k = fx.speedK, lines = w.boltR.mesh.count, lb = fx.lightCount; P.sim(2.5, {}); return { idle, l0, bolts, drawn, l1, k, lines, lb, k2: fx.speedK }; });
-check('weapons and speed: bolts carry a hot core and a tail and light what they pass; boost brings speed lines and engine glow', gl.l0 === 0 && gl.bolts >= 3 && gl.drawn >= gl.bolts * 2.5 && gl.l1 >= 1 && gl.k > 0.9 && gl.lines >= 20 && gl.lb >= 1 && gl.k2 < 0.1, JSON.stringify(gl));
+check('weapons and speed: bolts carry a hot core and a tail and light what they pass; boost brings speed lines and engine glow, and a few lines stay at cruise', gl.l0 === 0 && gl.bolts >= 3 && gl.drawn >= gl.bolts * 2.5 && gl.l1 >= 1 && gl.k > 0.9 && gl.lines >= 20 && gl.lb >= 1 && gl.k2 > 0.1 && gl.k2 < 0.2, JSON.stringify(gl));
 await fresh();
 const gg = await ev(() => { const P = window.__palax, w = P.world, fx = w.fx; w.god = true; const out = [];
   for (const z of [0, 2, 4]) { w.reset(false); w.god = true; w.warp(z); P.sim(5, {}); out.push({ zone: w.zone, mul: fx.grade.mul.map((v) => +v.toFixed(3)), sat: +fx.grade.sat.toFixed(2) }); } return out; });

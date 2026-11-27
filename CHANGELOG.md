@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13, 27 November 2026
+
+A wider canyon, more scenery, faster flying.
+
+- The canyon is about a third wider from the rim to the arena, and the lane the ship flies in is 140 units either side (it was 100 to 120).
+- New rock: 29 buttes, spires and buttresses beside the lane.
+- An ore railway down the whole canyon floor, with trackside lamps and abandoned wagons, and loose rock across the floor.
+- Overhead: nine pipe bridges and eight more lamp cables.
+- On the walls: scaffolding, more pipelines. On the rim: wind turbines, refineries with flickering flare stacks, more cranes.
+- On the floor: more pumps, wrecks, camps, derricks, tanks and banners; the outpost has eight more buildings and three more wind pumps.
+- More shapes in the dust storm.
+- Faster: cruise 84 (was 70), boost 150 (was 125), brake 44 (was 36), quicker sideways movement, a slightly wider view, and a few speed lines at cruise.
+- None of the new scenery can be hit, and none of the new rock is in the lane.
+- 122 automated checks.
+
 ## 0.12, 27 November 2026
 
 More room, and enemies that stay.

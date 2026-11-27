@@ -3,7 +3,7 @@ import { C } from '../palette';
 import { JACKAL_MARK } from '../entities/models';
 import { VoxModel } from '../render/voxel';
 import { terrainMaterial, voxMaterial } from '../render/materials';
-import { PAD, Terrain, routeAt } from './terrain';
+import { LANE, PAD, Terrain, routeAt } from './terrain';
 
 export interface AABB { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
 // A piece of the scenery that moves: rotors, pump jacks, hanging loads, cable buckets, blinking lamps.
@@ -49,6 +49,7 @@ export class Koran {
     this.buildStorm();
     this.buildArena();
     this.dress();
+    this.dressWide();
     for (const [m, ph] of [[this.blinkA, 0], [this.blinkB, 0.5]] as [VoxModel, number][]) if (m.boxes.length) this.mover(m, 0, 0, 0, 'blink', 0.85, 0.5, ph);
     this.animate(0);
   }
@@ -77,8 +78,8 @@ export class Koran {
   // First x from the route centre outward where the ground rises above minH.
   private wallX(z: number, side: number, minH: number): number {
     const p = routeAt(z);
-    for (let d = 0; d < 420; d += 6) { const x = p.cx + side * d; if (this.g(x, z) > minH) return x; }
-    return p.cx + side * 420;
+    for (let d = 0; d < 540; d += 6) { const x = p.cx + side * d; if (this.g(x, z) > minH) return x; }
+    return p.cx + side * 540;
   }
 
   private commit(m: VoxModel, rock = false): void {
@@ -293,14 +294,14 @@ export class Koran {
   private dress(): void {
     const m = new VoxModel(), cx = (z: number) => routeAt(z).cx;
     // 1. canyon rim: pumps still nodding on the valley floor, a wreck, a camp
-    for (const [dx, z] of [[72, 190], [-92, 432], [52, 700], [-60, 860]]) this.pumpJack(m, cx(z) + dx, z);
+    for (const [dx, z] of [[72, 190], [-92, 432], [70, 700], [-60, 860]]) this.pumpJack(m, cx(z) + dx, z);
     this.wreck(m, cx(585) - 46, 585); this.camp(m, cx(770) + 96, 770);
     this.crane(m, 640, -1); this.crane(m, 300, 1, 52, 50);
     // 2. narrow canyon: pipeline, lamp cables, an ore bucket on its wire
     this.pipeline(m, 960, 2300, 1, 30);
     this.cable(m, 1210, 150); this.cable(m, 1610, 146, C.teal); this.cable(m, 2085, 150);
     this.cable(m, 1835, 168, C.amber, true);
-    this.camp(m, cx(1420) - 84, 1420); this.wreck(m, cx(2150) + 60, 2150, C.gunmetal); this.pumpJack(m, cx(1060) - 80, 1060);
+    this.camp(m, cx(1420) - 84, 1420); this.wreck(m, cx(2150) + 88, 2150, C.gunmetal); this.pumpJack(m, cx(1060) - 80, 1060);
     this.crane(m, 1380, 1, 40, 56);
     // 3. broken bridge
     this.pipeline(m, 2390, 2700, -1, 34, C.desert2);
@@ -321,13 +322,147 @@ export class Koran {
     this.crane(m, 6120, 1, 70, 70); this.crane(m, 6720, -1, 70, 70);
     this.commit(m);
     // beacons that blink: masts, derricks, the arena pylons
-    for (const [x, z, h] of [[-300, 240, 70], [320, 520, 60], [120, 3130, 80]] as [number, number, number][]) this.blinkB.box(x, this.g(x, z) + h + 17, z, 2.6, 2.6, 2.6, C.red, true, false);
+    for (const [x, z, h] of [[-372, 240, 70], [392, 520, 60], [120, 3130, 80]] as [number, number, number][]) this.blinkB.box(x, this.g(x, z) + h + 17, z, 2.6, 2.6, 2.6, C.red, true, false);
     for (const [z, off, h] of [[4640, -40, 96], [4820, 46, 120], [5010, -52, 88], [5200, 40, 132], [5380, -30, 100], [5560, 56, 84]]) { const x = cx(z) + off; (z % 400 < 200 ? this.blinkA : this.blinkB).box(x, this.g(x, z) + h + 17, z, 3.4, 3.4, 3.4, C.red, true, false); }
     for (const [x, z] of [[-325, 6030], [325, 6050], [-350, 6850], [345, 6840]]) this.blinkA.box(x, this.g(x, z) + 100, z, 4, 4, 4, C.red, true, false);
     // the storm's silhouettes
     const far = new VoxModel();
     const hulks: [number, number, number, number][] = [[4560, 1, 170, 1], [4720, -1, 150, 0], [4900, 1, 190, 2], [5080, -1, 180, 1], [5230, 1, 160, 0], [5420, -1, 200, 2], [5590, 1, 170, 1]];
     for (const [z, side, h, kind] of hulks) { const p = routeAt(z); this.hulk(far, p.cx + side * (p.hw + (kind === 2 ? 30 : 64)), z, h, kind); }
+    const fm = far.mesh(this.farMat, 1); fm.matrixAutoUpdate = false; this.group.add(fm);
+  }
+
+  // ---- 0.13: a wider canyon with more in it ---------------------------------------------------
+  // Everything below stands beside the lane, under it or over it. None of it can be hit, apart
+  // from the outlying buildings, which are well clear of where the ship can go.
+
+  // The old ore railway down the canyon floor. Sleepers rushing under the ship are what make
+  // the flying feel fast.
+  private trackX(z: number): number {
+    const off = z < 4300 ? 34 : z > 4500 ? 4 : 34 - (30 * (z - 4300)) / 200;
+    return routeAt(z).cx + off + Math.sin(z / 260) * 10;
+  }
+
+  private railway(at: (z: number) => VoxModel): void {
+    for (let z = 372, i = 0; z < 5730; z += 6, i++) {
+      const m = at(z), x = this.trackX(z + 3), y = this.g(x, z + 3) + 0.3;
+      for (const s of [-1, 1]) m.box(x + s * 4.6, y + 1.6, z + 3, 1.3, 1.2, 6.4, C.steel, false, false);
+      if (i % 2 === 0) m.box(x, y + 0.6, z + 3, 15, 1.1, 3.2, i % 10 === 0 ? C.graphite : C.rustDeep, false, false);
+      if (i % 16 === 8) {
+        // trackside lamp, low enough to pass under the ship
+        const sx = i % 32 === 8 ? 1 : -1, lx = x + sx * 13, ly = this.g(lx, z + 3);
+        m.box(lx, ly + 6, z + 3, 1.2, 12, 1.2, C.graphite, false, false); m.box(lx - sx * 1.6, ly + 12, z + 3, 4.4, 1.2, 1.2, C.graphite, false, false);
+        m.box(lx - sx * 3.4, ly + 10.8, z + 3, 2.2, 2.2, 2.2, i % 64 < 32 ? C.amber : C.teal, true, false);
+      }
+    }
+    // ore wagons left standing on the line
+    for (const [z0, n] of [[1560, 3], [3310, 4], [5080, 2]]) for (let k = 0; k < n; k++) {
+      const z = z0 + k * 26, x = this.trackX(z), y = this.g(x, z) + 1.8, m = at(z), col = [C.rust2, C.darkred, C.desert2, C.gunmetal][k % 4];
+      m.box(x, y + 1.5, z, 9, 3, 22, C.graphite, false, false); m.box(x, y + 6.5, z, 8, 7, 20, col, false, false); m.box(x, y + 10.6, z, 6, 1.4, 17, C.desert2, false, false);
+    }
+  }
+
+  // Loose rock on the canyon floor.
+  private boulders(at: (z: number) => VoxModel): void {
+    const h = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+    for (let z = 40, i = 0; z < 5770; z += 8, i++) {
+      const p = routeAt(z), u = h(i * 7.13 + 1), v = h(i * 3.71 + 5), x = p.cx + (u * 2 - 1) * (p.hw - 16);
+      if (Math.abs(x - this.trackX(z)) < 14) continue;
+      const s = 2.4 + v * v * 8, y = this.g(x, z), m = at(z);
+      m.box(x, y + s * 0.25, z, s * 1.4, s * 0.8, s * 1.1, 0, false, false);
+      if (v > 0.55) m.box(x + s * 0.6, y + s * 0.15, z + s * 0.7, s * 0.7, s * 0.5, s * 0.8, 0, false, false);
+      if (v > 0.85) m.box(x - s * 0.2, y + s * 0.8, z - s * 0.1, s * 0.8, s * 0.5, s * 0.7, 0, false, false);
+    }
+  }
+
+  // Wind turbine on the canyon rim.
+  private turbine(m: VoxModel, z: number, side: number): void {
+    const x = this.wallX(z, side, 205) + side * 46, y = this.g(x, z), h = 58;
+    m.box(x, y + h / 2, z, 3, h, 3, C.pale, false, false); m.box(x, y + h, z - 1, 5, 5, 8, C.gunmetal, false, false);
+    const r = new VoxModel();
+    for (let k = 0; k < 3; k++) { const a = k * 2.0944; for (let d = 4; d < 30; d += 4) r.box(Math.cos(a) * d, Math.sin(a) * d, 0, 3.2, 3.2, 1, C.pale, false, false); }
+    r.box(0, 0, -0.6, 4, 4, 2, C.rust, false, false);
+    this.mover(r, x, y + h, z - 5.6, 'spin', 0.8 + (z % 7) * 0.07, 0, z);
+    this.blinkB.box(x, y + h + 5, z, 2.2, 2.2, 2.2, C.red, true, false);
+  }
+
+  // Refinery on the rim: tanks, a pipe run and a stack with a flame that flickers.
+  private refinery(m: VoxModel, z: number, side: number): void {
+    const x0 = this.wallX(z, side, 205) + side * 40, y = this.g(x0, z);
+    for (const [dx, dz, r, h, col] of [[0, 0, 11, 26, C.steel], [side * 26, 10, 9, 20, C.rust2], [side * 10, -24, 8, 32, C.desert2]] as [number, number, number, number, number][]) {
+      const x = x0 + dx; m.box(x, y + h / 2, z + dz, r * 2, h, r * 1.4, col, false, false); m.box(x, y + h / 2, z + dz, r * 1.4, h, r * 2, col, false, false);
+      m.box(x, y + h * 0.7, z + dz, r * 2 + 0.6, 2, r * 1.4 + 0.6, C.orange, false, false);
+    }
+    const sx = x0 + side * 44;
+    m.box(sx, y + 35, z - 8, 5, 70, 5, C.graphite, false, false); m.box(sx, y + 71, z - 8, 7, 2, 7, C.rust, false, false);
+    this.blinkA.box(sx, y + 76, z - 8, 4, 7, 4, C.orange, true, false); this.blinkB.box(sx, y + 75, z - 8, 3, 5, 3, C.yellow, true, false);
+    m.box(x0 + side * 12, y + 8, z - 10, 44, 2.4, 2.4, C.rust2, false, false);
+  }
+
+  // A pipe bridge from wall to wall, well above the lane: it sweeps overhead as the ship goes under.
+  private crossing(m: VoxModel, z: number, col = C.rust2, lamp = C.amber): void {
+    const y = routeAt(z).floor + 158, xl = this.wallX(z, 1, y + 4), xr = this.wallX(z, -1, y + 4), w = xl - xr + 8, cx = (xl + xr) / 2;
+    m.box(cx, y, z, w, 4.4, 4.4, col, false, false); m.box(cx, y + 9, z, w, 1.4, 1.4, C.gunmetal, false, false);
+    for (let x = xr + 8, k = 0; x < xl; x += 20, k++) {
+      m.box(x, y, z, 5.6, 5.6, 5.6, C.graphite, false, false); m.box(x, y + 4.8, z, 1.2, 8, 1.2, C.gunmetal, false, false);
+      if (k % 3 === 1) { m.box(x, y - 4, z, 0.8, 3.6, 0.8, C.graphite, false, false); (k % 2 ? this.blinkA : this.blinkB).box(x, y - 6.6, z, 2.4, 2.4, 2.4, lamp, true, false); }
+    }
+    for (const [x, s] of [[xl, 1], [xr, -1]] as [number, number][]) m.box(x + s * 2, y + 3, z, 8, 14, 8, C.gunmetal, false, false);
+  }
+
+  // Miners' scaffolding against a canyon wall.
+  private scaffold(m: VoxModel, z: number, side: number, levels = 3): void {
+    const x = this.wallX(z, side, routeAt(z).floor + 44) - side * 7, y0 = this.g(x, z);
+    for (let k = 0; k < levels; k++) {
+      const y = y0 + 12 + k * 16;
+      m.box(x, y, z, 12, 1.4, 26, C.rust, false, false); m.box(x - side * 5.6, y + 3.4, z, 0.8, 0.8, 26, C.graphite, false, false);
+      for (const dz of [-12, 12]) m.box(x - side * 5, y - 8, z + dz, 1.2, 16, 1.2, C.graphite, false, false);
+      if (k % 2 === 0) m.box(x + side * 2, y + 4.8, z + (k ? 6 : -6), 7, 8, 9, k ? C.desert2 : C.sand, false, false);
+      else m.box(x, y - 7, z - 9, 1, 14, 1, C.steel, false, false);
+    }
+    this.blinkA.box(x - side * 5, y0 + 6 + levels * 16, z + 12, 2, 2, 2, C.amber, true, false);
+  }
+
+  private dressWide(): void {
+    const set = (store: Map<number, VoxModel>) => (z: number): VoxModel => { const k = Math.floor(z / 700); let m = store.get(k); if (!m) { m = new VoxModel(); store.set(k, m); } return m; };
+    const built = new Map<number, VoxModel>(), rock = new Map<number, VoxModel>(), at = set(built), rockAt = set(rock);
+    const cx = (z: number) => routeAt(z).cx;
+    this.railway(at);
+    this.boulders(rockAt);
+    // on the rim, against the sky
+    for (const [z, side] of [[420, 1], [980, -1], [1500, 1], [2280, -1], [2960, 1], [3460, -1], [4060, 1], [4480, -1]] as [number, number][]) this.turbine(at(z), z, side);
+    for (const [z, side] of [[760, -1], [1900, 1], [3240, -1], [4330, 1]] as [number, number][]) this.refinery(at(z), z, side);
+    for (const [z, side, h, jib] of [[1040, -1, 56, 60], [1760, -1, 44, 54], [2420, 1, 60, 64], [3420, 1, 50, 58], [3960, -1, 62, 66], [4700, 1, 48, 56], [5240, -1, 54, 60]] as [number, number, number, number][]) this.crane(at(z), z, side, h, jib);
+    // overhead: pipe bridges and more lamp cables
+    for (const [z, col, lamp] of [[1090, C.rust2, C.amber], [1740, C.desert2, C.teal], [2330, C.rust2, C.amber], [3040, C.gunmetal, C.cyan], [3420, C.rust2, C.amber], [4160, C.desert2, C.teal], [4530, C.rust2, C.red], [5060, C.gunmetal, C.amber], [5480, C.rust2, C.red]] as [number, number, number][]) this.crossing(at(z), z, col, lamp);
+    this.cable(at(960), 960, 156, C.amber); this.cable(at(1380), 1380, 152, C.teal); this.cable(at(2680), 2680, 148); this.cable(at(3300), 3300, 140, C.teal);
+    this.cable(at(4850), 4850, 138, C.red); this.cable(at(5280), 5280, 140, C.red); this.cable(at(2230), 2230, 166, C.amber, true); this.cable(at(4420), 4420, 150, C.amber, true);
+    // on the walls
+    for (const [z, side, n] of [[880, 1, 3], [1250, -1, 4], [1660, 1, 3], [2060, -1, 4], [2500, 1, 3], [3120, -1, 3], [3520, 1, 4], [4040, -1, 3], [4380, 1, 3], [4780, -1, 4], [5180, 1, 3], [5560, -1, 3]] as [number, number, number][]) this.scaffold(at(z), z, side, n);
+    this.pipeline(at(520), 420, 900, -1, 34, C.desert2); this.pipeline(at(1200), 1000, 1700, -1, 44); this.pipeline(at(2900), 2760, 3340, 1, 30);
+    this.pipeline(at(3900), 3760, 4120, 1, 36, C.desert2); this.pipeline(at(4700), 4480, 5100, -1, 30); this.pipeline(at(5400), 5160, 5700, 1, 34, C.desert2);
+    // on the floor, out to the sides of the lane
+    const out = (z: number, k: number) => cx(z) + Math.sign(k) * (LANE + (routeAt(z).hw - 30 - LANE) * Math.abs(k)); // k: 0 at the lane edge, 1 at the wall
+    for (const [z, k] of [[120, -0.5], [300, 0.7], [540, -0.8], [640, -0.2], [1010, 0.5], [1500, -0.6], [1880, 0.5], [2260, -0.7], [2480, 0.6], [2740, -0.5], [3020, 0.8], [3400, -0.4], [3560, 0.7], [4120, 0.6], [4320, -0.8], [4700, 0.5], [4980, -0.6], [5260, 0.6], [5600, 0.5]]) this.pumpJack(at(z), out(z, k), z);
+    for (const [z, k, col] of [[260, -0.8, C.rust2], [930, 0.6, C.gunmetal], [1700, -0.5, C.darkred], [2380, 0.4, C.rust2], [3180, 0.5, C.gunmetal], [3700, -0.9, C.rust2], [4480, 0.7, C.darkred], [5120, -0.5, C.rust2], [5460, 0.8, C.gunmetal]]) this.wreck(at(z), out(z, k), z, col);
+    for (const [z, k] of [[380, 0.8], [1160, 0.7], [1980, -0.6], [2580, -0.8], [3260, -0.7], [4560, -0.7], [5360, 0.7]]) this.camp(at(z), out(z, k), z);
+    for (const [z, k, hh] of [[150, -0.6, 60], [760, 0.9, 74], [2700, 0.9, 66], [3340, 0.6, 70], [4400, -0.5, 64]]) this.derrick(at(z), out(z, k), z, hh);
+    for (const [z, k, r, hh, col] of [[470, 0.5, 9, 18, C.rust2], [500, 0.62, 7, 14, C.steel], [1320, -0.95, 8, 16, C.desert2], [2200, 0.6, 9, 20, C.steel], [3080, -0.8, 10, 22, C.rust2], [3110, -0.66, 7, 15, C.desert2], [4660, -0.8, 9, 18, C.steel], [5400, -0.7, 8, 16, C.rust2]]) this.tank(at(z), out(z, k), z, r, hh, col);
+    for (const [z, k, hh] of [[700, -0.7, 40], [1620, 0.6, 38], [2120, 0.7, 42], [3460, 0.4, 44], [4260, 0.9, 40], [4900, 0.6, 38], [5540, -0.6, 42]]) this.banner(at(z), out(z, k), z, hh);
+    // the outpost spreads across the wider floor
+    const ox = -40, oz = 3900, m4 = at(oz);
+    for (const [x, z, w, h, d, col] of [[ox - 255, oz - 110, 24, 13, 20, C.sand], [ox + 262, oz - 130, 22, 12, 22, C.desert2], [ox - 240, oz + 70, 26, 15, 20, C.rust2], [ox + 262, oz + 30, 22, 12, 18, C.gunmetal],
+      [ox - 215, oz + 250, 24, 13, 22, C.desert2], [ox + 250, oz + 270, 20, 11, 18, C.sand], [ox - 270, oz - 250, 20, 12, 18, C.steel], [ox + 215, oz - 250, 24, 14, 20, C.rust2]]) this.hut(m4, x, this.g(x, z), z, w, h, d, col);
+    for (const [x, z] of [[ox - 285, oz + 160], [ox + 290, oz - 20], [ox - 225, oz - 180]] as [number, number][]) {
+      const y = this.g(x, z); m4.box(x, y + 24, z, 3, 48, 3, C.gunmetal);
+      const r = new VoxModel(); r.box(0, 0, 0, 26, 3, 1, C.pale, false, false); r.box(0, 0, 0, 3, 26, 1, C.pale, false, false); r.box(0, 0, 0.4, 4, 4, 1.4, C.rust, false, false);
+      this.mover(r, x, y + 48, z - 2.5, 'spin', 1.1 + (x % 5) * 0.08, 0, x);
+    }
+    for (const m of built.values()) this.commit(m);
+    for (const m of rock.values()) this.commit(m, true);
+    // more of what the storm hides
+    const far = new VoxModel();
+    for (const [z, side, h, kind] of [[4640, -1, 160, 2], [4810, 1, 150, 0], [5000, -1, 190, 1], [5320, 1, 180, 2], [5500, -1, 170, 0], [5660, 1, 150, 1]] as [number, number, number, number][]) { const p = routeAt(z); this.hulk(far, p.cx + side * (p.hw + (kind === 2 ? 30 : 64)), z, h, kind); }
     const fm = far.mesh(this.farMat, 1); fm.matrixAutoUpdate = false; this.group.add(fm);
   }
 
@@ -348,7 +483,7 @@ export class Koran {
   // ---- 1. canyon rim -----------------------------------------------------
   private buildRim(): void {
     const m = new VoxModel();
-    this.derrick(m, -300, 240, 70); this.derrick(m, 320, 520, 60);
+    this.derrick(m, -372, 240, 70); this.derrick(m, 392, 520, 60);
     // old signal mast and a ruined pump station on the valley floor
     const fx = 60, fz = 330, fy = this.g(fx, fz);
     this.hut(m, fx, fy, fz, 22, 12, 16, C.desert2);
@@ -417,7 +552,7 @@ export class Koran {
     m.box(10, fy + 3, z + 30, 60, 5, 16, C.gunmetal); m.box(-8, fy + 8, z + 24, 20, 6, 10, C.rust);
     this.wagon(m, 22, fy + 5, z + 32, C.rust2);
     // support pylons
-    for (const x of [gapL + 46, gapR - 52]) this.pylon(m, x, z, this.g(x, z), deckY - 3, 14);
+    for (const x of [gapL + 46, gapR - 52, (gapL + 46 + xl) / 2, (gapR - 52 + xr) / 2]) this.pylon(m, x, z, this.g(x, z), deckY - 3, 14);
     // ore train stopped short of the gap
     this.wagon(m, gapL + 22, deckY + 2.5, z, C.darkred);
     this.wagon(m, gapL + 48, deckY + 2.5, z, C.desert2);
@@ -478,7 +613,7 @@ export class Koran {
       const wz = cz - 250, wx = this.wallX(wz, 1, 60) - 44;
       this.wheel(m, wx, wz, 30);
     }
-    for (const [bx, bz, bh] of [[cx - 30, cz - 60, 40], [cx + 80, cz + 80, 44], [cx - 100, cz - 30, 36], [cx + 30, cz + 60, 40], [cx - 170, cz - 150, 46], [cx + 190, cz - 60, 42]] as [number, number, number][]) this.banner(m, bx, bz, bh);
+    for (const [bx, bz, bh] of [[cx - 30, cz - 60, 40], [cx + 80, cz + 80, 44], [cx - 100, cz - 30, 36], [cx + 56, cz + 60, 40], [cx - 170, cz - 150, 46], [cx + 190, cz - 60, 42]] as [number, number, number][]) this.banner(m, bx, bz, bh);
     // shanties on the wall ledges
     for (const [z, side] of [[3620, 1], [3780, -1], [4100, 1], [4220, -1]] as [number, number][]) {
       const x = this.wallX(z, side, 60) + side * 16, y = this.g(x, z);
