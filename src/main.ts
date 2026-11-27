@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Audio } from './audio';
+import { Audio, SOUND_TEST } from './audio';
 import { RES_PRESETS, TUNE } from './config';
 import { ChaseCamera } from './game/camera';
 import { Controls, Input } from './game/input';
@@ -248,9 +248,13 @@ class Game {
       num('PAD DEAD ZONE', () => s.deadzone, (v) => (s.deadzone = v), 0.05, 0, 0.5, (v) => Math.round(v * 100) + '%'),
       tog('CAMERA SHAKE', () => s.shake, (v) => (s.shake = v)),
       num('VOLUME', () => s.volume, (v) => (s.volume = v), 0.1, 0, 1, (v) => Math.round(v * 100) + '%'),
+      { label: () => 'SOUND TEST'.padEnd(18, ' ') + SOUND_TEST[this.soundI][1], quiet: true, act: () => this.audio.test(SOUND_TEST[this.soundI][0]), left: () => this.soundStep(-1), right: () => this.soundStep(1) },
       { label: () => 'BACK', act: () => this.back() },
     ], { w: 270, back: () => this.back(), lines: () => [['LEFT / RIGHT OR CLICK TO CHANGE', COL.steel]] });
   }
+
+  private soundI = 0;
+  private soundStep(d: number): void { this.soundI = (this.soundI + d + SOUND_TEST.length) % SOUND_TEST.length; this.audio.test(SOUND_TEST[this.soundI][0]); }
 
   private pauseMenu(): Menu {
     return new Menu('PAUSED', [
@@ -300,7 +304,7 @@ class Game {
     this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock();
     this.audio.start();
   }
-  pause(): void { if (!this.running) return; this.stack = []; this.menu = this.pauseMenu(); this.input.releaseLock(); this.input.wantLock = false; this.audio.engine(0, false, false); }
+  pause(): void { if (!this.running) return; this.stack = []; this.menu = this.pauseMenu(); this.input.releaseLock(); this.input.wantLock = false; this.audio.engine(0, false, false); this.audio.quiet(); }
   resume(): void { this.menu = null; this.stack = []; this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock(); this.last = performance.now(); }
 
   // ---- frame --------------------------------------------------------------------
@@ -314,7 +318,9 @@ class Game {
     const inp = this.input, w = this.world, fx = w.fx;
     inp.poll(dt);
     // slow motion (the boss kill): the world runs at a third of its speed and eases back
-    if (fx.slowT > 0 && this.mode === 'play' && !this.menu) { fx.slowT = Math.max(0, fx.slowT - dt); dt *= 1 - 0.68 * Math.min(1, fx.slowT / 0.35); }
+    const slow = fx.slowT > 0 && this.mode === 'play' && !this.menu;
+    this.audio.slow(slow ? Math.min(1, fx.slowT / 0.35) : 0); // and the sound drops with it
+    if (slow) { fx.slowT = Math.max(0, fx.slowT - dt); dt *= 1 - 0.68 * Math.min(1, fx.slowT / 0.35); }
 
     // debug keys
     if (inp.keyHit('F3')) this.debug = !this.debug;
@@ -328,7 +334,7 @@ class Game {
       // the hangar pad: the Sunlance turns on its turntable, Nero waits beside it, the camera drifts
       w.menuSpin(dt);
       this.menuCamera();
-      this.audio.engine(0, false, false);
+      this.audio.engine(0, false, false); this.audio.quiet(); this.audio.ambience(0, 0.8); // wind over the pad
     } else {
       // lost pointer lock while flying means the player pressed Esc
       if (this.wasLocked && !inp.locked && this.running && !this.frozen) this.pause(); // (not while a test is driving the game)
@@ -451,7 +457,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.10', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.11', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
         if (this.menu.sel === 2) { // paint

@@ -3,7 +3,7 @@ import { Input } from '../game/input';
 import { COL, Hud } from './hud';
 import { textWidth } from './font';
 
-export interface Item { label: () => string; act?: () => void; left?: () => void; right?: () => void; disabled?: () => boolean }
+export interface Item { label: () => string; act?: () => void; left?: () => void; right?: () => void; disabled?: () => boolean; quiet?: boolean }
 export interface MenuOpts {
   w?: number; x?: number; y?: number; plain?: boolean; border?: string; titleCol?: string;
   lines?: () => [string, string?][]; back?: () => void; cols?: number; lineH?: number;
@@ -34,10 +34,10 @@ export function updateMenu(m: Menu, inp: Input, dt: number, audio: Audio): void 
   if (over >= 0 && !m.items[over].disabled?.() && (inp.click || (inp.device === 'kbm' && inp.mouseMoved))) { if (m.sel !== over) { m.sel = over; if (!inp.click) audio.menu(); } }
   const it = m.items[m.sel];
   if (!it) { if (n.back || n.ok || inp.click) m.o.back?.(); return; }
-  if (n.dx < 0 && it.left) { it.left(); audio.menu(); }
-  if (n.dx > 0 && it.right) { it.right(); audio.menu(); }
+  if (n.dx < 0 && it.left) { it.left(); if (!it.quiet) audio.menu(); }
+  if (n.dx > 0 && it.right) { it.right(); if (!it.quiet) audio.menu(); }
   if ((n.ok || (inp.click && over === m.sel)) && !it.disabled?.()) {
-    if (it.act) { audio.select(); it.act(); } else if (it.right) { it.right(); audio.menu(); }
+    if (it.act) { if (!it.quiet) audio.select(); it.act(); } else if (it.right) { it.right(); audio.menu(); }
   } else if (n.back && m.o.back) { audio.menu(); m.o.back(); }
 }
 

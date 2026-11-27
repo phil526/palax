@@ -155,7 +155,7 @@ export class Enemy implements Target {
     this.w.particles.hit(at.x, at.y, at.z, v1.x, v1.y, v1.z, C.orange, 5);
     if (this.hp <= 0) { this.die(); return; }
     this.wear();
-    this.w.audio.hit();
+    this.w.audio.hit(this.pos);
     if (this.kind === 'razorwing' && this.state !== 'evade' && Math.random() < 0.4) {
       this.prevState = this.state === 'tail' ? 'reposition' : this.state; this.state = 'evade'; this.t = rand(0.6, 1.0);
       this.breakVec.set(rand(-1, 1), rand(-0.2, 0.9), rand(-1, 1)).normalize().multiplyScalar(160);
@@ -174,7 +174,7 @@ export class Enemy implements Target {
       if (this.stage < 2) { this.stage = 2; this.body.geometry = geo(this.gk + 2, () => damaged(this.gb(), 2), this.gs).geo; }
       (this.mat.uniforms.uFlashCol.value as THREE.Color).setHex(C.orange);
       this.w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, huge ? 9 : 5, this.colours, this.vel.x, this.vel.y, this.vel.z);
-      this.w.audio.explosion(false);
+      this.w.audio.explosion(false, this.pos); this.w.audio.spiral(this.pos);
     } else this.blowUp();
     if (this.ward) { const wd = this.ward; this.ward = null; if (wd.shieldedBy === this) { wd.shieldedBy = null; if (wd.alive) this.w.onShieldDown(wd); } }
     this.w.onEnemyKilled(this);
@@ -188,7 +188,7 @@ export class Enemy implements Target {
       for (const s of [-1, 1]) this.w.particles.explosion(this.pos.x + this.fwd.z * s * 12, this.pos.y + 2, this.pos.z - this.fwd.x * s * 12, 10, this.colours, this.vel.x, 20, this.vel.z);
       this.w.onShake(0.9);
     }
-    if (this.pos.distanceTo(this.w.flight.pos) < 900) this.w.audio.explosion(huge);
+    this.w.audio.explosion(huge, this.pos);
     if (k === 'turret' && this.head) this.head.visible = false; else this.group.visible = false;
   }
 
@@ -211,7 +211,7 @@ export class Enemy implements Target {
     this.smoke(dt, big ? 60 : 44, true);
     if (big && Math.floor(this.wt / 0.4) !== Math.floor((this.wt - dt) / 0.4)) {
       w.particles.explosion(this.pos.x + rand(-12, 12), this.pos.y + rand(-4, 6), this.pos.z + rand(-14, 14), 6, this.colours, this.vel.x, this.vel.y, this.vel.z);
-      if (this.pos.distanceTo(fl.pos) < 700) w.audio.explosion(false);
+      w.audio.explosion(false, this.pos);
     }
     const g = w.ground(this.pos.x, this.pos.z);
     if (this.wreck > 0 && this.pos.y > g + 3 && !w.level.solidAt(this.pos.x, this.pos.y, this.pos.z, 2)) return;
@@ -281,7 +281,7 @@ export class Enemy implements Target {
     v1.x += rand(-spread, spread); v1.y += rand(-spread, spread); v1.z += rand(-spread, spread);
     v1.normalize();
     w.spawnBolt(from.x, from.y, from.z, v1, speed, this.stats.damage, 1, col, len, wid);
-    if (d < 500) w.audio.enemyLaser();
+    w.audio.enemyLaser(this.pos);
   }
 
   // Join the formation on the rails: arrive in front of the player, flying away from them.
@@ -308,6 +308,7 @@ export class Enemy implements Target {
     // phases: fly in, turn round, take the attack posture
     const Tin = big ? 2.3 : skiff ? 1.7 : 1.5, Tturn = big ? 1.1 : 0.6, Tpose = 0.4;
     if (this.state === 'enter') {
+      if (this.enterT < 0.25 && this.enterT + dt >= 0.25 && k !== 'turret') w.audio.swoop(this.pos); // heard sweeping in
       this.enterT += dt;
       if (this.enterT >= Tin) { this.state = 'turn'; this.t = skiff ? Tturn : 0; }
     } else if (this.state === 'turn') {
@@ -318,7 +319,7 @@ export class Enemy implements Target {
         // weapons hot: a red glint at the nose
         v3.copy(this.pos).addScaledVector(this.fwd, this.radius);
         w.particles.sparks(v3.x, v3.y, v3.z, C.red, 4, 22);
-        if (this.pos.distanceTo(P) < 420) w.audio.posture();
+        w.audio.posture(this.pos);
       }
       if (this.pose >= 1) { this.state = 'swarm'; this.settled = true; this.fireT = rand(0.3, 1.3); }
     }

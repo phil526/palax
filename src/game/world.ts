@@ -148,7 +148,7 @@ export class World {
   }
   encounterActive(i: number): boolean { return !!this.encounters[i] && this.encounters[i].active; }
   shake(a: number): void { this.onShake(a); }
-  thunder(dist: number): void { this.audio.thunder(dist); this.shake(dist < 300 ? 0.35 : 0.15); }
+  thunder(dist: number, pan = 0): void { this.audio.thunder(dist, pan); this.shake(dist < 300 ? 0.35 : 0.15); }
   banner(title: string, sub: string, t = 3.5): void { this.bannerTitle = title; this.bannerSub = sub; this.bannerT = t; }
   say(text: string, col: number = C.amber, t = 2.2): void { this.notice = text; this.noticeT = t; this.noticeCol = col; }
   // Radio message with a portrait. Lines are placeholder wording, not canon.
@@ -353,6 +353,8 @@ export class World {
     shared.uTime.value = this.time;
     this.level.animate(this.time);
     this.warn = '';
+    this.audio.listen(this.flight.pos, this.flight.right);
+    this.audio.ambience(this.storm, 1);
     if (this.launch) { this.stepLaunch(dt, c); return; }
     if (this.cine) { this.stepIntro(dt, c); return; }
     if (this.playerAlive && this.freezePlayer) {
@@ -398,6 +400,9 @@ export class World {
     this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioT = Math.max(0, this.radioT - dt);
     if (this.completeT >= 0) { this.completeT -= dt; if (this.completeT < 0) this.complete = true; }
     this.audio.engine(this.flight.speed * (this.rails ? 1.7 : 1), this.flight.boosting, this.playerAlive);
+    // the motors of whatever is nearest, and the rig's furnace and treads
+    const rig = this.boss.active && this.boss.state !== 'dead' && this.boss.state !== 'dormant';
+    this.audio.enemies(this.enemies, dt, rig ? this.boss.core.pos : null, 0.7 + Math.min(1, Math.abs(this.boss.driveV) / 8) * 0.5 + (this.boss.rage ? 0.3 : 0));
     if (this.playerAlive && this.hp < 30 && !this.complete) this.audio.alarm(dt);
     else if (this.playerAlive && this.flight.stalled) this.audio.stallWarn(dt);
   }
@@ -457,7 +462,7 @@ export class World {
       this.hp = 0; this.playerAlive = false; this.deadT = 0;
       const p = this.flight.pos;
       this.particles.explosion(p.x, p.y, p.z, 12, [C.white, C.orange, C.graphite, C.cyan], this.flight.vel.x * 0.4, this.flight.vel.y * 0.4, this.flight.vel.z * 0.4);
-      this.audio.explosion(true); this.audio.lose();
+      this.audio.explosion(true, this.flight.pos); this.audio.lose();
       this.rig.root.visible = false; this.shake(1.4);
       this.lockTarget = null; this.locked = false;
     }
@@ -644,7 +649,7 @@ export class World {
   spawnEnemyMissile(pos: THREE.Vector3, dir: THREE.Vector3): void {
     if (this.rails && pos.z < this.flight.pos.z + 60) return;
     this.spawnMissile(pos, dir, 1, null, 150, 58, 10, 6.5);
-    if (pos.distanceTo(this.flight.pos) < 700) { this.audio.missile(); this.say('MISSILE INBOUND', C.red, 1.6); }
+    if (pos.distanceTo(this.flight.pos) < 700) { this.audio.missile(pos); this.say('MISSILE INBOUND', C.red, 1.6); }
   }
 
   private weapons(dt: number, c: Controls): void {
@@ -665,7 +670,7 @@ export class World {
           this.spawnMissile(v1, v2, 0, t, fl.speed + 40, WEAPON.missileTurn, WEAPON.missileDamage, 5, 0.14 + i * 0.03);
         });
         this.audio.missile(); this.shake(0.2);
-      } else { this.say('NO LOCK', C.red, 0.9); this.audio.clank(); }
+      } else { this.say('NO LOCK', C.red, 0.9); this.audio.deny(); }
     }
     if (c.bomb) {
       if (this.bomb.active) this.detonate();
@@ -673,8 +678,8 @@ export class World {
         this.bombs--;
         const b = this.bomb; b.active = true; b.life = WEAPON.bombFuse; b.speed = fl.speed + 190; b.dir.copy(fl.fwd);
         v1.set(0, -1.2, 7); fl.local(v1, b.pos);
-        this.audio.missile(); this.shake(0.25);
-      } else { this.say('NO PLASMA BOMBS', C.red, 0.9); this.audio.clank(); }
+        this.audio.bombAway(); this.shake(0.25);
+      } else { this.say('NO PLASMA BOMBS', C.red, 0.9); this.audio.deny(); }
     }
   }
 
@@ -726,7 +731,7 @@ export class World {
     }
     this.fx.light(b.pos.x, b.pos.y, b.pos.z, C.teal, 380, 0.6, 1.5);
     this.flashT = 1; this.shake(1.3);
-    this.audio.explosion(true); this.audio.bomb();
+    this.audio.bomb(b.pos);
   }
 
   private updateLock(dt: number, c: Controls): void {
@@ -773,11 +778,12 @@ export class World {
       if (b.y < this.ground(b.x, b.z)) {
         // a shot into the ground: sparks thrown back up the line of fire and a puff of dust
         b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.sand, 4);
+        this.audio.impact(v4.set(px, py, pz));
         this.particles.spawn({ x: px, y: py + 1, z: pz, vx: rand(-4, 4), vy: rand(5, 11), vz: rand(-4, 4), life: 0.6, s0: 1.2, s1: 3.4, c0: C.sandHi, c1: C.desert2, a0: 0.6, a1: 0.04, drag: 1.5 });
         continue;
       }
       // The rig's own fire leaves through its hull: only the player's bolts stop on it.
-      if (b.owner === 0 ? this.solidHit(b.x, b.y, b.z, 0.3) : this.level.solidAt(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.orange, 4); if (b.owner === 0) this.audio.clank(); continue; }
+      if (b.owner === 0 ? this.solidHit(b.x, b.y, b.z, 0.3) : this.level.solidAt(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.orange, 4); this.audio.impact(v4.set(px, py, pz)); continue; }
       const dx = b.x - px, dy = b.y - py, dz = b.z - pz, l2 = dx * dx + dy * dy + dz * dz || 1;
       const near = (c: THREE.Vector3, r: number): boolean => {
         let t = ((c.x - px) * dx + (c.y - py) * dy + (c.z - pz) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -791,12 +797,12 @@ export class World {
           if (near(t.pos, t.radius * 1.15 + 0.8 + (b.wid > 2 ? 1.5 : 0))) { t.hit(b.dmg, v4); this.stats.hits++; done = true; break; }
         }
         if (!done) for (const m of this.missiles) {
-          if (m.active && m.owner === 1 && near(m.pos, 4)) { m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.red]); this.audio.explosion(false); done = true; break; }
+          if (m.active && m.owner === 1 && near(m.pos, 4)) { m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.red]); this.audio.explosion(false, m.pos); done = true; break; }
         }
         if (done) { b.active = false; continue; }
       } else if (this.playerAlive && near(fl.pos, PLAYER.radius * (fl.deflecting ? 2.2 : 1) + b.wid * 0.5)) {
         b.active = false;
-        if (fl.deflecting) { this.particles.sparks(v4.x, v4.y, v4.z, C.cyan, 8, 60); this.audio.clank(); this.deflects++; if (this.noticeT < 0.3) this.say('DEFLECTED', C.cyan, 0.7); }
+        if (fl.deflecting) { this.particles.sparks(v4.x, v4.y, v4.z, C.cyan, 8, 60); this.audio.deflect(); this.deflects++; if (this.noticeT < 0.3) this.say('DEFLECTED', C.cyan, 0.7); }
         else { this.particles.sparks(v4.x, v4.y, v4.z, C.red, 6, 40); this.damagePlayer(b.dmg, v3.set(px - b.vx, py - b.vy, pz - b.vz)); }
         continue;
       }
@@ -839,7 +845,7 @@ export class World {
         if (d < hitR) {
           m.active = false;
           this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 5, [C.graphite, C.orange]);
-          this.audio.explosion(false);
+          this.audio.explosion(false, m.pos);
           if (m.owner === 0) { m.target!.hit(m.dmg, m.pos); this.stats.hits++; } else if (!fl.deflecting) this.damagePlayer(m.dmg, v3.copy(m.pos).addScaledVector(m.dir, -40));
           continue;
         }
@@ -851,7 +857,7 @@ export class World {
       m.pos.addScaledVector(m.dir, m.speed * dt);
       if (m.life <= 0 || m.pos.y < this.ground(m.pos.x, m.pos.z) || this.solidHit(m.pos.x, m.pos.y, m.pos.z, 0.5)) {
         m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.orange]);
-        if (m.pos.distanceTo(fl.pos) < 500) this.audio.explosion(false);
+        this.audio.explosion(false, m.pos);
         continue;
       }
       m.smokeT -= dt;

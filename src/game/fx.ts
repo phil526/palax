@@ -114,7 +114,7 @@ export class Fx {
     this.bolt = 0.26; this.strikes++;
     this.light(x, g + 20, z, C.pale, 260, 0.3, 1.1);
     w.particles.sparks(x, g + 3, z, C.pale, 10, 70);
-    w.thunder(Math.hypot(x - fl.pos.x, z - fl.pos.z));
+    w.thunder(Math.hypot(x - fl.pos.x, z - fl.pos.z), (x - fl.pos.x) * fl.right.x + (z - fl.pos.z) * fl.right.z > 0 ? 0.7 : -0.7);
   }
 
   // Lines drawn with the bolt renderer. Call between its begin() and end().

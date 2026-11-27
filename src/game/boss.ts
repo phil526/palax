@@ -212,7 +212,7 @@ export class ScrapHauler {
   // Jaw wide, fire from the furnace, and a noise to match.
   roar(dur: number): void {
     this.roarT = Math.max(this.roarT, dur);
-    this.w.audio.roar();
+    this.w.audio.roar(this.core.pos);
     if (this.w.flight.pos.distanceTo(this.core.pos) < 800) this.w.shake(0.7);
   }
 
@@ -223,7 +223,7 @@ export class ScrapHauler {
     if (at(0.9)) w.audio.bossWarning();
     this.showEyes(t > 1.6 || (t > 0.9 && Math.sin(t * 55) > 0)); // the eyes flicker, then hold
     this.lights.visible = t > 1.9; this.furnace.visible = t > 2.2;
-    if (at(2.4)) { w.audio.explosion(true); w.audio.roar(); w.shake(1.1); }
+    if (at(2.4)) { w.audio.explosion(true); w.audio.roar(); w.shake(1.1); } // the intro is a close-up: heard at full level
     this.jawWant = t > 2.4 && t < 3.9 ? 1 : t >= 3.9 ? 0.15 : 0;
     if (t > 2.5 && t < 3.8) this.flames(3);
     this.rise = clamp((t - 3.6) / 1.2, 0, 1);
@@ -258,7 +258,7 @@ export class ScrapHauler {
     if (this.state !== 'core') return;
     this.core.hp -= dmg; this.flash = 1;
     this.w.particles.sparks(at.x, at.y, at.z, C.yellow, 5, 40);
-    this.w.audio.hit();
+    this.w.audio.hit(at);
     if (this.core.hp <= 0) {
       this.core.hp = 0; this.core.alive = false; this.core.targetable = false;
       this.state = 'dying'; this.t = DIE; this.boomT = 0; this.breathing = 0; this.charging = false;
@@ -291,7 +291,7 @@ export class ScrapHauler {
     for (let k = 0; k < 9; k++) {
       w.particles.spawn({ x: v1.x + rand(-6, 6) * (ox ? 0.3 : 3), y: v1.y + rand(-8, 8), z: v1.z + rand(-6, 6) * (oz ? 0.3 : 5), vx: ox * rand(50, 120) + rand(-20, 20), vy: rand(20, 90), vz: oz * rand(50, 120) + rand(-25, 25), life: rand(1.4, 2.2), s0: rand(5, 9), s1: 4, c0: this.plateCols[i][k % this.plateCols[i].length], grav: 110, drag: 0.3 });
     }
-    w.audio.explosion(false); w.audio.slam();
+    w.audio.explosion(true, v1); w.audio.slam(v1);
     if (w.flight.pos.distanceTo(v1) < 700) w.shake(0.7);
   }
 
@@ -366,7 +366,7 @@ export class ScrapHauler {
           const p = r.mesh.position;
           for (let i = 0; i < 9; i++) w.particles.spawn({ x: p.x + rand(-3, 3), y: p.y + 2, z: p.z + rand(-3, 3), vx: rand(-45, 45), vy: rand(20, 70), vz: rand(-45, 45), life: rand(0.7, 1.3), s0: rand(1.6, r.s * 0.4), s1: 1, c0: i % 2 ? C.rust2 : C.desert, grav: 120, drag: 0.4 });
           for (let i = 0; i < 5; i++) w.particles.spawn({ x: p.x, y: p.y + 2, z: p.z, vx: rand(-14, 14), vy: rand(6, 16), vz: rand(-14, 14), life: 1.3, s0: 6, s1: 15, c0: C.sandHi, c1: C.desert2, a0: 0.8, a1: 0.05, drag: 1 });
-          if (near) { w.audio.crush(); if (w.flight.pos.distanceTo(p) < 420) w.shake(0.25); }
+          if (near) { w.audio.crush(p); if (w.flight.pos.distanceTo(p) < 420) w.shake(0.25); }
         }
       } else if (gap > 34 && fighting) { r.alive = true; r.grow = 0.05; r.mesh.visible = true; r.mesh.scale.setScalar(r.s * 0.05); }
     }
@@ -387,7 +387,7 @@ export class ScrapHauler {
       a.t += dt;
       if (a.phase === 0) {
         a.a += (0.55 + Math.sin(w.time * 0.8 + a.sx * 2) * 0.07 - a.a) * ease(dt, 0.3); a.b += (-1.05 + Math.sin(w.time * 1.1 + a.sx) * 0.06 - a.b) * ease(dt, 0.3);
-        if (fighting && w.playerAlive) { a.cd -= dt; if (a.cd <= 0 && P.distanceTo(this.core.pos) < 760) { a.phase = 1; a.t = 0; a.a0 = a.a; a.b0 = a.b; a.struck = false; w.audio.servo(); } }
+        if (fighting && w.playerAlive) { a.cd -= dt; if (a.cd <= 0 && P.distanceTo(this.core.pos) < 760) { a.phase = 1; a.t = 0; a.a0 = a.a; a.b0 = a.b; a.struck = false; w.audio.servo(a.tip); } }
       } else if (a.phase === 1) {
         const k = clamp(a.t / 0.75, 0, 1), s = k * k * (3 - 2 * k);
         a.a = lerp(a.a0, 1.05, s); a.b = lerp(a.b0, -0.2, s);
@@ -421,7 +421,7 @@ export class ScrapHauler {
     for (let i = 0; i < 12; i++) { const an = (i / 12) * Math.PI * 2; w.particles.spawn({ x, y: y + 2, z, vx: Math.cos(an) * 60, vy: rand(4, 14), vz: Math.sin(an) * 60, life: 1.1, s0: 6, s1: 17, c0: C.sandHi, c1: C.desert2, a0: 0.85, a1: 0.04, drag: 1.6 }); }
     w.particles.sparks(x, y + 4, z, C.yellow, 12, 90);
     const d = P.distanceTo(a.tip);
-    if (d < 900) { w.audio.slam(); w.shake(clamp(1.3 - d / 600, 0.25, 1.2)); }
+    w.audio.slam(a.tip); if (d < 900) w.shake(clamp(1.3 - d / 600, 0.25, 1.2));
     if (!a.struck && d < 30 && w.playerAlive && !w.cine) { a.struck = true; w.damagePlayer(BOSS.slamDamage); }
   }
 
@@ -505,7 +505,7 @@ export class ScrapHauler {
         this.shells(dt, dist, this.rage ? 2.2 : low ? 3.0 : 3.8);
         if (dist < 1000 && w.playerAlive) {
           this.volleyT -= dt;
-          if (this.volleyT < 0.8 && !this.charging) { this.charging = true; w.audio.charge(); }
+          if (this.volleyT < 0.8 && !this.charging) { this.charging = true; w.audio.charge(this.core.pos); }
           if (this.volleyT <= 0) {
             this.charging = false; this.volleyT = this.rage ? 1.9 : low ? 2.5 : 3.4;
             this.volley(this.rage ? 9 : low ? 7 : 5);
@@ -555,6 +555,7 @@ export class ScrapHauler {
     const w = this.w, P = w.flight.pos;
     this.wp(0, RIG.mouth.y, RIG.mouth.z - 8, v2);
     if (this.breathing > 0) {
+      if (this.breathing >= 1.05 && this.breathing - dt < 1.05) w.audio.breath(v2);
       this.breathing -= dt;
       if (this.breathing < 1.05) {
         this.flames(2);
@@ -591,7 +592,7 @@ export class ScrapHauler {
       const k = clamp(e / 3.6, 0, 1), side = Math.random() < 0.5 ? 1 : -1;
       if (e < 3.6) this.wp(side * rand(18, 64), rand(26, 84), 95 - k * 205 + rand(-12, 12)); else this.wp(rand(-60, 60), rand(20, 90), rand(-105, 90));
       w.particles.explosion(v1.x, v1.y, v1.z, rand(8, 15), this.colours);
-      w.audio.explosion(false); w.shake(0.35);
+      w.audio.explosion(Math.random() < 0.3, v1); w.shake(0.35);
     }
     if (at(1.0)) for (let i = 0; i < 4; i++) { this.blowPlate(i); }
     if (at(0.4)) this.fireOn.fill(true);
@@ -630,7 +631,7 @@ export class ScrapHauler {
     for (let i = 0; i < 50; i++) { this.wp(rand(-50, 50), rand(40, 90), rand(-90, 80)); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-130, 130), vy: rand(80, 260), vz: rand(-130, 130), life: rand(1.6, 2.8), s0: rand(3, 9), s1: 2, c0: this.colours[i % this.colours.length], grav: 120, drag: 0.2 }); }
     this.lights.visible = false; this.beacons.visible = false; this.furnace.visible = false; this.showEyes(false);
     this.jawWant = 1; this.rage = false;
-    w.audio.explosion(true); w.audio.slam(); w.shake(2.4); w.flashT = 1;
+    w.audio.explosion(true); w.audio.bomb(); w.audio.slam(); w.shake(2.4); w.flashT = 1; // the last blast is heard at full level
     w.fx.slowT = 2.2; // the rig goes up in slow motion
     this.coreMesh.visible = false; this.coreMat.uniforms.uFlash.value = 0;
     this.hullMat.uniforms.uFlash.value = 0.62;
@@ -652,7 +653,7 @@ export class ScrapHauler {
     const sp = 185, d = v1.distanceTo(w.flight.pos);
     v2.copy(w.flight.pos).addScaledVector(w.flight.vel, (d / sp) * 0.8).sub(v1).normalize();
     w.spawnBolt(v1.x, v1.y, v1.z, v2, sp, BOSS.shellDamage, 1, C.amber, 5, 3.2);
-    w.audio.enemyLaser();
+    w.audio.enemyLaser(v1);
   }
 
   // Fan of bolts from the core, telegraphed by the charge-up.
@@ -665,6 +666,6 @@ export class ScrapHauler {
       v1.copy(v2).applyQuaternion(tq.setFromAxisAngle(UP, a));
       w.spawnBolt(c.x + v1.x * 16, c.y + v1.y * 16, c.z + v1.z * 16, v1, sp, BOSS.volleyDamage, 1, C.magma, 6, 1.6);
     }
-    w.audio.enemyLaser(); w.audio.explosion(false);
+    w.audio.enemyLaser(c); w.audio.explosion(false, c);
   }
 }

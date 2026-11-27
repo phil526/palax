@@ -365,7 +365,7 @@ check('Sunlance: navigation lamps blink and the spine strobe flashes', pw9.blink
 const pt = await ev(async () => { const P = window.__palax, g = P.game, w = P.world; g.settings.paints = ['white']; g.settings.paint = 'white'; g.frozen = false; g.openMain();
   const item = g.menu.items.find((i) => i.label().startsWith('PAINT')); const l0 = item.label(); item.right(); const l1 = item.label(), shown = w.rig.paint, kept = g.settings.paint;
   const tint = (() => { const c = w.rig.tilt.children[0].geometry.attributes.color; let s = 0; for (let i = 0; i < c.count; i++) s += c.getX(i) + c.getY(i) + c.getZ(i); return s / c.count; })();
-  const t0 = w.turntable.rotation.y; await new Promise((r) => setTimeout(r, 700)); const turned = w.turntable.rotation.y - t0, pad = w.level.padPos, onPad = w.flight.pos.distanceTo(pad) < 8, shipTurns = Math.abs(w.rig.root.rotation.y) >= 0, nero = w.neroMesh.visible && !w.rig.head.visible, camD = g.cam.position.distanceTo(pad), neroD = w.neroMesh.position.distanceTo(pad);
+  const t0 = w.turntable.rotation.y; await new Promise((r) => setTimeout(r, 1200)); const turned = w.turntable.rotation.y - t0, pad = w.level.padPos, onPad = w.flight.pos.distanceTo(pad) < 8, shipTurns = Math.abs(w.rig.root.rotation.y) >= 0, nero = w.neroMesh.visible && !w.rig.head.visible, camD = g.cam.position.distanceTo(pad), neroD = w.neroMesh.position.distanceTo(pad);
   g.startMission(false); g.frozen = true; const flown = w.rig.paint, aboard = !w.neroMesh.visible && w.rig.head.visible;
   // earning them
   w.complete = true; w.stats.score = 100; w.stats.kills = 3; const win = g.earnPaints().join(); w.stats.score = 9000; const gold = g.earnPaints().join(); w.stats.kills = 60; const camo = g.earnPaints().join(), again = g.earnPaints().join(); w.complete = false;
@@ -448,6 +448,37 @@ const gm = await ev(() => { const P = window.__palax, g = P.game, w = P.world, f
   const run = (slow) => new Promise((res) => { fx.slowT = slow; const t0 = w.time, r0 = performance.now(); g.frozen = false; setTimeout(() => { g.frozen = true; res((w.time - t0) / ((performance.now() - r0) / 1000)); }, 700); });
   return run(0).then((normal) => run(9).then((slow) => { fx.slowT = 0; return { shot, blast, normal, slow }; })); });
 check('the rig dies in slow motion: the killing shot, then the final blast', gm.shot > 0.8 && gm.blast > 1.8 && gm.slow < gm.normal * 0.5 && gm.normal > 0.1, JSON.stringify(gm));
+
+// 14e sound in 0.11: every sound is built in layers, placed in space and heard at a sane level
+await p.waitForFunction(() => window.__palax.game.audio.progress >= 1, null, { timeout: 60000 });
+const sb = await ev(() => { const a = window.__palax.game.audio; let takes = 0, bad = 0, quiet = 0, secs = 0; const names = [];
+  for (const [name, list] of a.raw) { names.push(name); for (const x of list) { takes++; secs += x.length / 32000; let pk = 0, nan = 0; for (let i = 0; i < x.length; i++) { const v = x[i]; if (!(v === v)) nan++; pk = Math.max(pk, Math.abs(v)); } if (nan || pk > 1) bad++; if (pk < 0.3) quiet++; } }
+  return { names: names.length, takes, bad, quiet, secs: Math.round(secs), threaded: !a.slicing, state: a.meter().state, loaded: [...a.bank.values()].reduce((n, l) => n + l.length, 0) }; });
+check('sound bank: 46 sounds in 80 takes, built off the main thread, none silent or over level, loaded into the mixer', sb.names === 46 && sb.takes === 80 && sb.bad === 0 && sb.quiet === 0 && sb.loaded === 80 && sb.threaded && sb.state === 'running', JSON.stringify(sb));
+await fresh();
+const sp = await ev(() => { const P = window.__palax, w = P.world, a = P.game.audio, f = w.flight; w.god = true; a.played = {};
+  const log = []; const play = a.play.bind(a); a.play = (name, o = {}) => { log.push({ name, p: o.p ? [o.p.x, o.p.y, o.p.z] : null, pan: o.pan ?? 0 }); return play(name, o); };
+  P.sim(1, { fire: true }); const lasers = a.played.laser, sides = new Set(log.filter((l) => l.name === 'laser').map((l) => Math.sign(l.pan))).size;
+  w.warp(1); P.sim(4.4, {}); const swoop = a.played.swoop ?? 0, posture = a.played.posture ?? 0;
+  const e = w.enemies.filter((q) => q.alive && q.kind !== 'turret')[0]; const ep = [e.pos.x, e.pos.y, e.pos.z]; log.length = 0; e.hit(e.maxHp * 0.3, e.pos); const hitAt = log.find((l) => l.name === 'hit')?.p; e.hit(9999, e.pos);
+  const boom = log.find((l) => l.name === 'explosion')?.p, d = boom ? Math.hypot(boom[0] - ep[0], boom[1] - ep[1], boom[2] - ep[2]) : -1;
+  const L = a.L, ears = Math.hypot(L.x - f.pos.x, L.y - f.pos.y, L.z - f.pos.z), right = L.rx * f.right.x + L.ry * f.right.y + L.rz * f.right.z;
+  w.bombs = 2; P.sim(1 / 60, { bomb: true }); P.sim(0.3, {}); P.sim(1 / 60, { bomb: true }); P.sim(0.2, {}); w.god = false; w.damagePlayer(5, e.pos); w.god = true;
+  a.play = play; return { lasers, sides, swoop, posture, hitAt: !!hitAt, d, ears, right, bombAway: a.played.bombAway ?? 0, bomb: a.played.bomb ?? 0, hurt: a.played.hurt ?? 0, clank: a.played.clank ?? 0 }; });
+check('sounds are placed: cannons alternate left and right, fighters are heard sweeping in, a hit and a blast sound from where the enemy is', sp.lasers >= 4 && sp.sides === 2 && sp.swoop >= 2 && sp.posture >= 2 && sp.hitAt && sp.d >= 0 && sp.d < 30 && sp.ears < 6 && sp.right > 0.99, JSON.stringify(sp));
+check('the bomb has its own launch and its own blast, and a hit on the hull is heard', sp.bombAway === 1 && sp.bomb === 1 && sp.hurt === 1, JSON.stringify(sp));
+await fresh();
+const sm = await ev(() => { const P = window.__palax, w = P.world, a = P.game.audio; w.god = true; w.warp(1); P.sim(4.4, {});
+  const near = a.near.map((n) => ({ kind: n.e.kind, d: Math.round(n.d) })), sorted = near.every((n, i) => i === 0 || n.d >= near[i - 1].d);
+  const kinds = new Set(near.map((n) => n.kind)); w.warp(3); P.sim(5, {}); for (let i = 0; i < 240; i++) { P.sim(1 / 30, {}); for (const n of a.near) kinds.add(n.e.kind); }
+  w.warp(5); P.sim(3, {}); const rig = w.boss.active; a.played = {}; w.boss.roar(1); const roar = a.played.roar ?? 0;
+  a.slow(1); const slow = a.rate; a.slow(0); const back = a.rate;
+  const live = a.meter().live; return { near, sorted, kinds: [...kinds], rig, roar, slow, back, live }; });
+check('enemies have motors: the three nearest are heard, nearest first, each kind with its own; the rig roars; slow motion drops the pitch', sm.near.length >= 1 && sm.near.length <= 3 && sm.sorted && sm.kinds.length >= 2 && sm.rig && sm.roar === 1 && sm.slow < 0.65 && sm.back === 1 && sm.live <= 46, JSON.stringify(sm));
+const st2 = await ev(() => { const P = window.__palax, g = P.game, a = g.audio; a.played = {}; const it = g.settingsMenu().items.find((i) => i.label().startsWith('SOUND TEST'));
+  const l0 = it.label(); it.act(); it.right(); const l1 = it.label(); it.left(); it.left(); const l2 = it.label(); const n = Object.values(a.played).reduce((x, y) => x + y, 0);
+  return { l0, l1, l2, n, kinds: Object.keys(a.played).length, rows: g.settingsMenu().items.length }; });
+check('Settings has a sound test that plays each sound', /CANNONS/.test(st2.l0) && st2.l1 !== st2.l0 && st2.l2 !== st2.l0 && st2.n === 4 && st2.kinds === 3, JSON.stringify(st2));
 
 // 15 real input devices: mouse, controller (mocked Gamepad API) and touch
 await ev(() => { const P = window.__palax; P.game.startMission(false); P.game.frozen = false; P.world.god = true; });

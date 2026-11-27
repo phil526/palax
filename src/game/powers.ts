@@ -201,7 +201,7 @@ export class Powers {
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = R / 0.3;
       P.spawn({ x: b.pos.x, y: b.pos.y, z: b.pos.z, vx: Math.cos(a) * s * sp, vy: u * sp, vz: Math.sin(a) * s * sp, life: 0.3, s0: 2.6, s1: 0.8, c0: C.white, c1: C.cyan, a0: 1, a1: 0.4 });
     }
-    w.shake(0.45); w.audio.explosion(false);
+    w.shake(0.45); w.audio.explosion(false, b.pos);
   }
 
   // ---- damage ------------------------------------------------------------------------------

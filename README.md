@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.10, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.11, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 113 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 118 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -107,6 +107,18 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
   - Each zone has its own colour grade, and the picture drifts from one to the next: clear warm morning at the rim, deep reds in the narrows, cold steel at the bridge, orange dusk at the outpost, washed-out storm, furnace red in the arena.
   - HUD: the lock reticle pulses with four circling ticks and fills a ring of dots while locking, pick-ups and the weapons panel show small icons, a wedge at the screen centre points at where a hit came from, and the radio portraits are 40x40.
   - The killing shot on the Scrap-Hauler and its final blast play in slow motion.
+- Sound, since 0.11. Nothing is recorded: each of the 46 sounds is computed once, in layers, and played back like a recording.
+  - Cannons are a hard snap, a falling zap with a metallic ring and a thump, alternating left and right. Heavy bolts bark lower. Jackal guns rasp, so theirs never sound like yours. The charged blast tears out with a deep drop.
+  - Explosions are a crack, a fireball, a low boom, an uneven rumble and debris raining after. There are four small and three big takes, and each is played at a slightly different pitch, so no two are alike.
+  - The plasma bomb has its own launch thump, and its blast pulls the air in first, then booms with lightning in it and a long shimmer.
+  - Missiles clunk off the rack, light and pull away. Hits on armour tick and ring, hits on rock thud, a deflected bolt whines off, the shield crackles.
+  - Everything is placed: left or right of the ship, quieter and duller with distance, a moment late when far off, with the echo of the canyon behind it.
+  - Enemies have motors. The three nearest are always heard, each kind with its own: Sandsting rush, Razorwing scream, drone buzz, skiff throb, the gunship's chop. Fighters are heard sweeping in, their guns whine as they come to bear, and a burning wreck goes down with a long falling whine.
+  - The Sunlance has a turbine roar, a low drone and a thin whine that climb with speed, an afterburner, and a muffled cockpit for half a second when the hull is hit.
+  - Wind in the canyon; a howl, blown sand and rolling thunder in the storm.
+  - The Scrap-Hauler: furnace and treads you can hear from across the arena, a growling roar, hydraulics before an arm rears, tonnes of steel on rock when it lands, fire breath, a klaxon.
+  - Slow motion drops the pitch of everything and dulls it.
+  - Settings has a sound test that plays each sound on its own.
 - 456x248 picture scaled with hard pixels, 30-colour Koran palette, dithered fog and dust, cyan player bolts, red and orange enemy bolts, voxel explosions, pixel HUD.
 - Start menu, mission select, controls, settings, pause, game over and mission complete with results.
 
@@ -141,7 +153,8 @@ src/entities/pickups.ts power-up cubes, wing drone and score ring models
 src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, rapid fire, wing drones, rings, extra life
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/ui/                bitmap font, HUD, menus, radio portraits
-src/audio.ts           synthesised sound
+src/audio.ts           sound: the mixer, placement in space, canyon echo, engine, wind and enemy motor loops
+src/audio/             dsp.ts builds sounds as sample buffers; sounds.ts holds the 46 recipes; worker.ts builds them off the main thread
 src/main.ts            game loop, menus and screens
 scripts/               acceptance checks, scripted pilot, screenshot helper
 ```
@@ -186,6 +199,9 @@ These were decided to keep the build moving. None is fixed.
 34. **Burning wrecks are scenery.** A kill counts at the killing shot; the wreck cannot be hit or locked and cannot hurt the ship. On the rails it drops away ahead (rule 21 holds for wrecks too).
 35. **Colour grades are gentle** because the picture is snapped to the 30-colour palette afterwards: a strong grade turns whole walls one colour. The numbers are in `GRADES` in `src/game/fx.ts`.
 36. **Slow motion is short**: about one second on the killing shot and two on the final blast, in play only, never in menus.
+37. **"More realistic sounds" was built without recordings and without spending anything.** Each sound is still computed, but from the layers a recorded one has, rather than from a single beep. Recorded samples (free ones, or bought ones) could replace any of them later: `play()` in `src/audio.ts` only needs a buffer.
+38. **Sound travels a little.** A far-off blast is heard up to a fifth of a second late and loses its top end. Real sound would be slower still; this keeps the picture and the bang together.
+39. **Only three enemy motors play at once**, the nearest three, so a dozen fighters do not turn into a wall of noise.
 
 ## Not built yet
 
@@ -194,4 +210,5 @@ These were decided to keep the build moving. None is fixed.
 - The full Scrap-Hauler fight (this one is the simplified two-turret version).
 - Velta, Draxis, Nexus and Lyria (listed as "not built" in mission select).
 - Music, voice, story scenes, saved progress and difficulty levels.
+- Listening by a person: the sounds have been measured (level, length, spectrum) but nobody has listened to them yet.
 - Tuning by a person: the rails, the arena and the power-ups have been checked by automated tests and a scripted pilot, not hand-played.

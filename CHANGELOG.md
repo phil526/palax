@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11, 27 November 2026
+
+Sound design.
+
+- Every sound rebuilt. The old ones were single beeps and hisses; the new ones are built in layers, the way a recorded effect is: attack, body, low end and the loose bits that trail after. 46 sounds in 80 takes, worked out on a second thread while the menu is up.
+- Lasers: snap, falling zap with a metallic ring, thump. Heavy bolts, Jackal guns and the charged blast each have their own.
+- Blasts: crack, fireball, boom, rumble and debris, in several takes at varying pitch.
+- Plasma bomb: its own launch, an intake of air, then a boom with lightning in it and a long tail.
+- Enemies: motors for each kind (the three nearest are heard), a sweep as they fly in, a whine as their guns come to bear, a falling whine from burning wrecks.
+- Placement: left and right, distance, a short delay for far-off sounds and a canyon echo.
+- The ship: turbine, afterburner, barrel roll, a muffled cockpit when hit. Wind, storm howl and thunder.
+- The Scrap-Hauler: furnace and treads, roar, hydraulics, arm slams, fire breath, klaxon.
+- Slow motion drops the pitch.
+- Settings: a sound test.
+- 118 automated checks.
+
 ## 0.10, 27 November 2026
 
 The graphics pass. All twelve ideas.
