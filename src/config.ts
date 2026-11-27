@@ -37,7 +37,7 @@ export const TUNE = {
   fovBoost: 69,
   camLag: 0.05,
   barrelTime: 0.42,
-  barrelCooldown: 1.0,
+  barrelCooldown: 0.45,
   // on-rails flight through the canyon (free flight starts at the boss arena)
   railCruise: 70,
   railBrake: 36,
@@ -125,7 +125,7 @@ export const ENEMY: Record<string, EnemyStats> = {
 };
 
 // The rails end and free flight begins here; the arena edge triggers the automatic turn back.
-export const ARENA = { start: 5800, x: 305, z0: 5835, z1: 6900, y: 300, cz: 6430 };
+export const ARENA = { start: 5800, x: 345, z0: 5835, z1: 6990, y: 300, cz: 6430 };
 
 export const BOSS = {
   turretHp: 120,

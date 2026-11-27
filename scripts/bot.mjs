@@ -66,7 +66,7 @@ await p.evaluate((skill) => {
     let tgt = null, best = 1e9;
     for (const t of w.targets) { const d = t.pos.distanceTo(pos); const ah = t.pos.clone().sub(pos).dot(f.fwd) / d; if (d < 720 && d > 60 && ah > 0.25 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
     let aim;
-    if (mode === 'fwd' && pos.z > 6790) mode = 'back'; else if (mode === 'back' && pos.z < 5990) mode = 'fwd';
+    if (mode === 'fwd' && pos.z > 6870) mode = 'back'; else if (mode === 'back' && pos.z < 5990) mode = 'fwd';
     if (tgt && !(tgt.pos.distanceTo(pos) < 150)) { aim = tgt.pos.clone().addScaledVector(tgt.vel, best / (450 + f.speed)); const e = (1 - skill) * 40; aim.x += Math.sin(wob * 3.1) * e; aim.y += Math.cos(wob * 2.3) * e; }
     else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, 5800);
     else aim = new V(Math.sin(wob * 0.5) * 150, 130, pos.z + 240);

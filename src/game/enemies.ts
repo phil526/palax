@@ -10,7 +10,9 @@ import type { World } from './world';
 export type EnemyKind = 'razorwing' | 'sandsting' | 'gunship' | 'drone' | 'turret' | 'shielder' | 'skiff';
 
 // Finite-state machine names used by the fighters and drones.
-export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | 'tail' | 'swarm' | 'leave' | 'destroyed';
+export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | 'tail' | 'enter' | 'turn' | 'swarm' | 'leave' | 'destroyed';
+// How an enemy arrives on the rails: over the canyon rim from one side, down from above, up from the floor, or along the ground.
+export type Entry = 'side' | 'top' | 'rise' | 'ground';
 
 const geoCache = new Map<string, { geo: THREE.BufferGeometry; colours: number[] }>();
 function geo(key: string, build: () => import('../render/voxel').VoxModel, scale: number) {
@@ -51,6 +53,15 @@ export class Enemy implements Target {
   shieldFlash = 0;
   private dustT = 0; private gy = -1e9;
   barrel = 1;
+  // on the rails: a place in the formation ahead of the player
+  ahead = 0; // distance ahead of the player along the rail; it never shrinks quickly
+  entry: Entry = 'side'; eSide = 1; enterT = 0;
+  sx = 0; sy = 0; row = 0; slotI = -1; // slot: fraction of the window to the right, units above the rail, extra distance
+  face = 0; // 0 flying away from the player, 1 turned round to face them
+  pose = 0; // attack posture, 0..1
+  vol = 0; // shots left in the volley it is firing
+  private slide = 0; private fresh = true; private last = new THREE.Vector3();
+  size = 1; // drawn and hit this much bigger than the model (formation enemies sit a long way off)
 
   constructor(public kind: EnemyKind, public enc: number, private w: World) {
     this.stats = ENEMY[kind];
@@ -78,6 +89,8 @@ export class Enemy implements Target {
     if (this.kind === 'turret') { this.group.position.set(x, y, z); this.pos.y += 6 * TURRET_SCALE; }
     return this;
   }
+
+  setSize(k: number): void { this.size = k; this.radius = this.stats.radius * k; this.group.scale.setScalar(k); }
 
   get shielded(): boolean { return !!this.shieldedBy && this.shieldedBy.alive; }
 
@@ -164,105 +177,150 @@ export class Enemy implements Target {
     if (d < 500) w.audio.enemyLaser();
   }
 
-  // ---- On the rails: every flying enemy keeps a station ahead of the player, inside the canyon
-  // and in view. It weaves there and shoots. It never flies at the player or past them; when the
-  // fight moves on it pulls away ahead and climbs out.
+  // Join the formation on the rails: arrive in front of the player, flying away from them.
+  beginRail(slotI: number, sx: number, sy: number, row: number, entry: Entry, eSide: number): void {
+    this.state = 'enter'; this.enterT = 0; this.face = 0; this.pose = 0; this.settled = false; this.fresh = true;
+    this.slotI = slotI; this.sx = sx; this.sy = sy; this.row = row; this.entry = entry; this.eSide = eSide;
+    this.fwd.set(0, 0, 1);
+    this.setSize(this.kind === 'gunship' ? 1.15 : this.kind === 'skiff' ? 1.25 : 1.35);
+    this.updateRail(0);
+  }
+
+  // ---- On the rails: every enemy holds a place ahead of the player, inside the canyon and in
+  // view. It arrives there already in front, flying away; turns round to face the player; takes
+  // an attack posture; and only then shoots. Its distance ahead is set directly and is never
+  // allowed to shrink faster than a crawl, so nothing ever flies at the player. When the fight
+  // moves on it pulls away ahead and climbs out.
   private updateRail(dt: number): void {
-    const w = this.w, fl = w.flight, P = fl.pos, S = this.stats, k = this.kind;
-    v2.copy(P).sub(this.pos);
-    const dist = v2.length();
-    if (this.state === 'idle') {
-      // waiting at its post until the player is near
-      this.group.position.set(this.pos.x, this.pos.y + Math.sin(w.time * 1.2 + this.slot * 2) * 3, this.pos.z);
-      v3.copy(v2).normalize(); turnToward(this.fwd, v3, 120 * D2R * dt);
-      faceAlong(this.group.quaternion, this.fwd, 0);
-      if (!(this.pos.z - P.z < 620 || w.encounterActive(this.enc))) return;
-      this.state = 'swarm';
-      if (k === 'gunship' && w.playerAlive) { w.say('HEAVY GUNSHIP AHEAD', C.red, 2.4); w.radio('gunship', 'nero', ['JACKAL GUNSHIP.', 'THAT IS WHAT HOLDS', 'THE SETTLEMENT.']); }
-    }
+    const w = this.w, fl = w.flight, P = fl.pos, k = this.kind;
+    const skiff = k === 'skiff', big = k === 'gunship';
     const enc = w.encounters[this.enc];
-    if (this.state !== 'leave' && enc && P.z > enc.endZ) { this.state = 'leave'; this.t = 0; if (k === 'gunship' && w.playerAlive) w.say('GUNSHIP BREAKS OFF', C.amber, 2); }
+    if (this.state !== 'leave' && enc && P.z > enc.endZ) { this.state = 'leave'; this.t = 0; if (big && w.playerAlive) w.say('GUNSHIP BREAKS OFF', C.amber, 2); }
     const leaving = this.state === 'leave';
     if (leaving) { this.t += dt; if (this.t > 2.8) { this.escape(); return; } }
-    // station: a distance ahead along the rail and a weaving offset inside the flight window
-    const ph = w.time + (this.slot / Math.max(1, this.slots)) * Math.PI * 2;
-    let D = k === 'gunship' ? 270 : k === 'drone' ? 190 : k === 'sandsting' ? 215 : k === 'shielder' ? 250 : k === 'skiff' ? 255 : 225, ox = 0, oy = 0;
-    const skiff = k === 'skiff';
-    if (k === 'drone') { ox = Math.cos(ph * 0.8) * 0.5; oy = Math.sin(ph * 0.8) * 26 + 6; }
-    else if (k === 'sandsting') { ox = Math.sin(ph * 0.7) * 0.7; oy = Math.sin(ph * 1.3 + 1) * 20 + 10; D += Math.sin(ph * 0.5) * 20; }
-    else if (k === 'razorwing') { ox = Math.sin(ph * 1.15) * 0.72; oy = Math.sin(ph * 2.3) * 28 + 4; D += Math.sin(ph * 0.9) * 30; }
-    else if (k === 'shielder') { ox = Math.sin(ph * 0.6 + 2) * 0.45; oy = 38 + Math.sin(ph * 1.1) * 8; } // above and behind what it protects
-    else if (skiff) { ox = Math.sin(ph * 0.45) * 0.8; D += Math.sin(ph * 0.6) * 25; }
-    else { ox = Math.sin(ph * 0.3 + 1) * 0.3; oy = 16; }
-    if (leaving) { D += this.t * 190; oy += this.t * this.t * 60; }
-    // round a bend the canyon ahead swings off to one side: close up until the station is back in
-    // front of the nose, where the player can see it and bring the guns onto it
+    // phases: fly in, turn round, take the attack posture
+    const Tin = big ? 2.3 : skiff ? 1.7 : 1.5, Tturn = big ? 1.1 : 0.6, Tpose = 0.4;
+    if (this.state === 'enter') {
+      this.enterT += dt;
+      if (this.enterT >= Tin) { this.state = 'turn'; this.t = skiff ? Tturn : 0; }
+    } else if (this.state === 'turn') {
+      this.t += dt;
+      this.face = clamp(this.t / Tturn, 0, 1);
+      const p0 = this.pose; this.pose = clamp((this.t - Tturn) / Tpose, 0, 1);
+      if (p0 === 0 && this.pose > 0 && !skiff && k !== 'shielder') {
+        // weapons hot: a red glint at the nose
+        v3.copy(this.pos).addScaledVector(this.fwd, this.radius);
+        w.particles.sparks(v3.x, v3.y, v3.z, C.red, 4, 22);
+        if (this.pos.distanceTo(P) < 420) w.audio.posture();
+      }
+      if (this.pose >= 1) { this.state = 'swarm'; this.settled = true; this.fireT = rand(0.3, 1.3); }
+    }
+    const e = this.state === 'enter' ? clamp(this.enterT / Tin, 0, 1) : 1, es = e * e * (3 - 2 * e);
+    // station: a distance ahead along the rail and a small weave round its slot in the window
+    const ph = w.time + this.slot * 1.7;
+    let D = (big ? 250 : k === 'drone' ? 176 : k === 'sandsting' ? 190 : k === 'shielder' ? 215 : skiff ? 215 : 200) + this.row, wx = 0, wy = 0;
+    if (k === 'drone') { wx = Math.cos(ph * 0.9) * 0.1; wy = Math.sin(ph * 0.9) * 9; }
+    else if (k === 'sandsting') { wx = Math.sin(ph * 0.7) * 0.13; wy = Math.sin(ph * 1.3 + 1) * 8; }
+    else if (k === 'razorwing') { wx = Math.sin(ph * 1.15) * 0.17; wy = Math.sin(ph * 2.1) * 11; }
+    else if (k === 'shielder') { wx = Math.sin(ph * 0.6 + 2) * 0.05; wy = Math.sin(ph * 1.1) * 5; }
+    else if (skiff) { wx = Math.sin(ph * 0.5) * 0.22; }
+    else { wx = Math.sin(ph * 0.3 + 1) * 0.2; }
     const hx = fl.heading.x, hz = fl.heading.z;
-    const side = (r: RailPoint) => clamp(ox * r.hw + fl.offX * (skiff ? 0.2 : 0.4), -r.hw, r.hw); // the formation drifts part of the way with the player
-    if (!leaving) {
-      let kk = 1;
-      for (; kk > 0.7; kk -= 0.1) {
-        const q = w.railAt(P.z + D * kk), dx = q.x - side(q) - P.x, dz = D * kk;
-        if (Math.abs(Math.atan2(dx * hz - dz * hx, dz * hz + dx * hx)) < 0.36) break;
-      }
-      this.dk += (kk - this.dk) * ease(dt, 0.45);
-      D *= this.dk;
+    const lat = (r: RailPoint) => clamp((this.sx + wx) * r.hw + fl.offX * (skiff ? 0.2 : 0.4), -r.hw, r.hw); // the formation drifts part of the way with the player
+    // round a bend the canyon ahead swings off to one side: close up a little, slowly, so the
+    // station comes back in front of the nose
+    let kk = 1;
+    if (!leaving) for (; kk > 0.75; kk -= 0.1) {
+      // judged on the middle of the canyon, so wide places in the formation do not pull it in
+      const q = w.railAt(P.z + D * kk), dx = q.x - w.railAt(P.z).x, dz = D * kk;
+      if (Math.abs(Math.atan2(dx * hz - dz * hx, dz * hz + dx * hx)) < 0.3) break;
     }
-    const z = Math.max(P.z + D, this.holdZ);
+    this.dk += (kk - this.dk) * ease(dt, 1.6);
+    const a0 = Math.max(104, D * (this.entry === 'top' ? 0.7 : 0.52));
+    let want = Math.max(120, D * this.dk);
+    if (this.state === 'enter') want = a0 + (want - a0) * es;
+    if (leaving) want += this.t * 190;
+    if (this.fresh) this.ahead = want;
+    else this.ahead = want > this.ahead ? Math.min(want, this.ahead + (leaving ? 400 : 110) * dt) : Math.max(want, this.ahead - 10 * dt);
+    const z = P.z + this.ahead;
     const r = w.railAt(z), r2 = w.railAt(z + 12);
-    this.goal.set(r.x - side(r), r.y + oy + fl.offY * 0.45, z);
-    if (!skiff) this.goal.y = clamp(this.goal.y, P.y - (z - P.z) * 0.22, P.y + (z - P.z) * 0.3); // and never above or below the picture
-    if (!leaving) {
-      // still off to one side: slide across the canyon toward the line of flight
-      const dx = this.goal.x - P.x, dz = z - P.z, ang = Math.atan2(dx * hz - dz * hx, dz * hz + dx * hx);
-      if (Math.abs(ang) > 0.42) {
-        const a = Math.atan2(hx, hz) + Math.sign(ang) * 0.42;
-        this.goal.x = clamp(P.x + Math.tan(a) * dz, r.x - r.hw - 20, r.x + r.hw + 20);
-      }
+    // where it sits across and up the window
+    let right = lat(r), y = r.y + this.sy + wy + fl.offY * 0.45;
+    if (!skiff) y = clamp(y, P.y - this.ahead * 0.22, P.y + this.ahead * 0.3); // never above or below the picture
+    if (leaving) y += this.t * this.t * 60;
+    // the way in: from outside the picture to its slot, always moving away from the player
+    if (e < 1) {
+      // sideways it comes in fast, from just outside the picture, so the fly-past is seen close to
+      const out = 1 - es, fast = Math.pow(1 - e, 2.4);
+      if (this.entry === 'top') y += 200 * fast;
+      else if (this.entry === 'rise') y -= (y - (w.ground(r.x - right, z) + 8)) * out;
+      else { right += this.eSide * (this.ahead * 1.15 + 70) * fast; if (!skiff) y += 46 * fast; }
     }
-    const gy = w.ground(this.goal.x, this.goal.z) + (k === 'gunship' ? 40 : 18);
-    if (this.goal.y < gy) this.goal.y = gy;
-    if (skiff) this.goal.y = this.pos.y; // a skiff stays on the ground: only x and z are steered
-    des.copy(this.goal).sub(this.pos);
-    const dg = des.length();
-    this.settled = dg < 80;
-    const maxRel = leaving ? 260 : k === 'gunship' ? 70 : 150;
-    des.multiplyScalar(Math.min(2.4, maxRel / Math.max(dg, 0.001)));
-    // once the player is nearly up to it the station moves off with them: pick up their pace in good time
-    const pace = clamp(1 - (this.holdZ - (P.z + D)) / 110, 0, 1);
-    if (pace > 0) { des.z += fl.vel.z * pace; des.x += ((r2.x - r.x) / 12) * fl.vel.z * pace; des.y += ((r2.y - r.y) / 12) * fl.vel.z * pace; }
-    this.vel.lerp(des, ease(dt, k === 'gunship' ? 0.6 : 0.3));
-    if (this.vel.z < 0) this.vel.z = 0; // never back down the canyon toward the player
-    this.pos.addScaledVector(this.vel, dt);
-    if (this.pos.z < P.z + 120) this.pos.z = P.z + 120; // never alongside or behind
-    const g = w.ground(this.pos.x, this.pos.z) + 8; if (this.pos.y < g) this.pos.y = g;
+    let x = r.x - right;
+    // still off to one side of the nose: slide across the canyon toward the line of flight
+    let corr = 0;
+    if (!leaving && e >= 1) {
+      const dx = x - P.x, dz = this.ahead, ang = Math.atan2(dx * hz - dz * hx, dz * hz + dx * hx);
+      if (Math.abs(ang) > 0.42) { const a = Math.atan2(hx, hz) + Math.sign(ang) * 0.42; corr = clamp(P.x + Math.tan(a) * dz, r.x - r.hw - 20, r.x + r.hw + 20) - x; }
+    }
+    this.slide = this.fresh ? corr : this.slide + (corr - this.slide) * ease(dt, 0.35);
+    x += this.slide;
     if (skiff) {
       // rides the canyon floor, throwing up dust
-      const gh = w.ground(this.pos.x, this.pos.z) + 3.5;
-      this.gy = this.gy < -1e8 ? gh : this.gy + (gh - this.gy) * ease(dt, 0.12);
-      this.pos.y = this.gy; this.vel.y = 0;
+      const gh = w.ground(x, z) + 3.5 * this.size;
+      this.gy = this.gy < -1e8 || this.fresh ? gh : this.gy + (gh - this.gy) * ease(dt, 0.12);
+      y = this.gy;
       this.dustT -= dt;
-      if (this.dustT <= 0) { this.dustT = 0.05; w.particles.spawn({ x: this.pos.x + rand(-4, 4), y: this.pos.y - 2, z: this.pos.z - 9, vx: rand(-8, 8), vy: rand(4, 12), vz: this.vel.z * 0.5, life: 0.7, s0: 3, s1: 8, c0: C.sandHi, c1: C.desert2, a0: 0.8, a1: 0.05 }); }
+      if (this.dustT <= 0) { this.dustT = 0.05; w.particles.spawn({ x: x + rand(-4, 4), y: y - 2, z: z - 9, vx: rand(-8, 8), vy: rand(4, 12), vz: fl.vel.z * 0.5, life: 0.7, s0: 3, s1: 8, c0: C.sandHi, c1: C.desert2, a0: 0.8, a1: 0.05 }); }
+    } else {
+      const g = w.ground(x, z) + (big ? 40 : 14); if (y < g) y = g;
     }
-    // faces the player, banks with its weave
-    v3.copy(v2).normalize();
-    if (leaving) v3.set(0, 0.3, 1).normalize();
-    if (skiff) v3.set((r2.x - r.x) / 12, 0, 1).normalize(); // a skiff points where it is going
-    turnToward(this.fwd, v3, (k === 'gunship' ? 60 : 240) * D2R * dt);
-    if (skiff) this.fwd.copy(v3);
-    const lat = this.vel.x - ((r2.x - r.x) / 12) * fl.vel.z * pace;
-    this.bank += (clamp(lat * 0.012, -0.7, 0.7) - this.bank) * ease(dt, 0.2);
+    this.pos.set(x, y, z);
+    if (this.fresh) { this.last.copy(this.pos); this.vel.set(0, 0, fl.vel.z); this.fresh = false; }
+    else if (dt > 0) { this.vel.copy(this.pos).sub(this.last).divideScalar(dt); this.last.copy(this.pos); }
+    // which way it points: along its flight on the way in, then round to the player
+    v2.copy(P).sub(this.pos); const dist = v2.length(); v2.divideScalar(Math.max(dist, 0.01));
+    let roll = 0;
+    if (skiff) { this.fwd.set((r2.x - r.x) / 12, 0, 1).normalize(); roll = clamp(-(this.vel.x - ((r2.x - r.x) / 12) * fl.vel.z) * 0.004, -0.2, 0.2); }
+    else if (leaving) { v3.set(0, 0.3, 1).normalize(); turnToward(this.fwd, v3, 240 * D2R * dt); }
+    else if (this.state === 'enter') {
+      // nose along the path, wings banked into the curve
+      v3.copy(this.vel); if (v3.lengthSq() < 25) v3.set(0, 0, 1); v3.normalize();
+      turnToward(this.fwd, v3, 300 * D2R * dt);
+      roll = this.entry === 'side' ? this.eSide * 0.9 * Math.sin(Math.PI * Math.min(1, e * 1.15)) : 0;
+    } else if (this.state === 'turn' && this.face < 1) {
+      // swing round through the outside of the formation to face the player
+      const s = this.face * this.face * (3 - 2 * this.face), a = this.eSide * Math.PI * s;
+      v3.set((r2.x - r.x) / 12, 0, 1).normalize();
+      this.fwd.set(v3.x * Math.cos(a) + v3.z * Math.sin(a), 0, v3.z * Math.cos(a) - v3.x * Math.sin(a));
+      this.fwd.lerp(v2, s * s).normalize();
+      roll = -this.eSide * Math.sin(Math.PI * s) * (big ? 0.35 : 1.0);
+    } else {
+      turnToward(this.fwd, v2, (big ? 90 : 300) * D2R * dt);
+      const lv = this.vel.x - ((r2.x - r.x) / 12) * fl.vel.z;
+      roll = clamp(lv * 0.012, -0.6, 0.6) * (big ? 0.3 : 1);
+    }
+    this.bank += (roll - this.bank) * ease(dt, 0.12);
     this.group.position.copy(this.pos);
-    faceAlong(this.group.quaternion, this.fwd, k === 'gunship' || skiff ? this.bank * 0.3 : this.bank);
-    if (leaving || !this.settled || !w.playerAlive || dist > 620 || k === 'shielder') return;
+    faceAlong(this.group.quaternion, this.fwd, this.bank);
+    // attack posture: a short flare as the weapons come up
+    const flare = this.state === 'turn' ? Math.sin(Math.PI * this.pose) : 0;
+    this.group.scale.setScalar(this.size * (1 + flare * 0.16));
+    if (leaving || this.state !== 'swarm' || !w.playerAlive || dist > 620 || k === 'shielder') return;
     this.fireRail(dt, dist);
   }
 
   private fireRail(dt: number, dist: number): void {
     const w = this.w, P = w.flight.pos, S = this.stats, k = this.kind;
     this.fireT -= dt; this.missileT -= dt;
+    // the formation shares its fire: only so many volleys a second, however many are on screen
+    if (this.fireT <= 0 && this.vol <= 0) {
+      if (w.volleyT > 0) this.fireT = rand(0.1, 0.35);
+      else { w.volleyT = w.volleyGap; this.vol = k === 'gunship' ? 3 : k === 'drone' ? 1 : 2; }
+    }
     if (this.fireT <= 0) {
-      if (!w.level.terrain.lineClear(k === 'skiff' ? des.set(this.pos.x, this.pos.y + 9, this.pos.z) : this.pos, P)) this.fireT = 0.3;
+      this.vol--;
+      if (!w.level.terrain.lineClear(k === 'skiff' ? des.set(this.pos.x, this.pos.y + 9, this.pos.z) : this.pos, P)) { this.fireT = 0.3; this.vol = 0; }
       else if (k === 'razorwing') {
         this.burst++; this.fireT = this.burst % 2 === 0 ? 2.7 + rand(0, 1.1) : 0.18;
         v3.copy(this.pos).addScaledVector(this.fwd, 8);
@@ -291,7 +349,9 @@ export class Enemy implements Target {
     }
     if ((k === 'drone' || k === 'gunship') && this.missileT <= 0) {
       this.missileT = k === 'drone' ? rand(9, 15) : rand(9, 13);
-      if (dist > 180 && w.level.terrain.lineClear(this.pos, P)) {
+      if (w.missileGapT > 0 && k === 'drone') this.missileT = rand(1, 3);
+      else if (dist > 180 && w.level.terrain.lineClear(this.pos, P)) {
+        w.missileGapT = 5;
         if (k === 'drone') w.spawnEnemyMissile(this.pos, this.fwd);
         else { v1.crossVectors(UP, this.fwd).normalize(); for (const sd of [-1, 1]) { v3.copy(this.pos).addScaledVector(v1, sd * 9); v3.y -= 4; w.spawnEnemyMissile(v3, this.fwd); } }
       }
@@ -307,7 +367,7 @@ export class Enemy implements Target {
     this.t -= dt;
     const ahead = v2.dot(fl.heading) < 0; // enemy is in front of the player
     switch (this.state) {
-      case 'idle': this.state = 'approach'; break;
+      case 'idle': case 'enter': case 'turn': case 'swarm': case 'leave': this.state = 'approach'; break;
       case 'approach':
       case 'attack': {
         const lead = clamp(dist / (speed + fl.speed), 0, 1.2);
@@ -402,32 +462,27 @@ export class Enemy implements Target {
     faceAlong(this.group.quaternion, this.fwd, this.bank);
   }
 
-  // ---- Hunter drone: holds a rotating formation in front of the player ----
+  // ---- Hunter drone in the arena: a guard ring round the rig, on the player's side of it. The
+  // drones slide round the rig as the player circles; they never leave it to chase the ship.
+  private ringA = 1e9;
   private updateDrone(dt: number): void {
     const w = this.w, fl = w.flight, P = fl.pos, S = this.stats;
     v2.copy(P).sub(this.pos);
     const dist = v2.length();
-    const z = this.zone!;
-    if (this.state === 'idle') {
-      // hover on station until the player comes near
-      this.goal.y += Math.sin(w.time * 1.3 + this.slot * 2) * 4 * dt;
-      if (dist < 560 || w.encounterActive(this.enc)) { this.state = 'swarm'; }
-      v1.copy(this.goal);
-    } else {
-      // anchor ahead of the player, kept inside this drone's zone
-      v3.copy(fl.heading); v3.y = 0; if (v3.lengthSq() < 0.01) v3.set(0, 0, 1); v3.normalize();
-      const az = clamp(P.z + v3.z * 270, z.z0, z.z1);
-      const r = w.route(az);
-      const axx = clamp(P.x + v3.x * 270, r.cx - r.hw * 0.55, r.cx + r.hw * 0.55);
-      const ay = clamp(P.y + 12, w.ground(axx, az) + 34, 300);
-      const a = w.time * 0.8 + (this.slot / this.slots) * Math.PI * 2;
-      v1.set(axx + Math.cos(a) * 70 * v3.z, ay + Math.sin(a) * 34, az - Math.cos(a) * 70 * v3.x);
-      const g = w.ground(v1.x, v1.z) + 18; if (v1.y < g) v1.y = g;
+    const o = w.boss.origin;
+    // bearing of the player from the rig; held while the player is close in, so the ring does not whip round
+    const px = P.x - o.x, pz = P.z - o.z, pr = Math.hypot(px, pz);
+    if (this.ringA > 1e8) this.ringA = Math.atan2(this.pos.x - o.x, this.pos.z - o.z);
+    if (pr > 190) {
+      let da = Math.atan2(px, pz) + (this.slot - (this.slots - 1) / 2) * 0.55 - this.ringA;
+      while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+      this.ringA += clamp(da, -0.55 * dt, 0.55 * dt);
     }
+    const R = 132 + (this.slot % 2) * 22;
+    v1.set(o.x + Math.sin(this.ringA) * R, o.y + 84 + this.slot * 15 + Math.sin(w.time * 1.1 + this.slot * 2) * 9, o.z + Math.cos(this.ringA) * R);
     des.copy(v1).sub(this.pos);
     const dg = des.length();
-    const maxS = dg > 320 ? S.speed * 1.7 : dg > 160 ? S.speed * 1.3 : S.speed; // quick to get back in front of the player
-    des.multiplyScalar(Math.min(1.8, maxS / Math.max(dg, 0.001)));
+    des.multiplyScalar(Math.min(1.8, S.speed / Math.max(dg, 0.001)));
     this.vel.lerp(des, ease(dt, 0.45));
     this.pos.addScaledVector(this.vel, dt);
     const g2 = w.ground(this.pos.x, this.pos.z) + 8; if (this.pos.y < g2) this.pos.y = g2;
@@ -436,11 +491,12 @@ export class Enemy implements Target {
     turnToward(this.fwd, v3, 200 * D2R * dt);
     this.group.position.copy(this.pos);
     faceAlong(this.group.quaternion, this.fwd, clamp(-this.vel.x * 0.006, -0.5, 0.5));
-    if (this.state !== 'swarm' || !w.playerAlive) return;
+    this.settled = dg < 60;
+    if (!w.playerAlive) return;
     // a drone only shoots from where the player can see it: in front of the nose
-    if (fl.fwd.dot(v3) > -0.3) { this.fireT = Math.max(this.fireT, 0.5); this.missileT = Math.max(this.missileT, 1.5); return; }
+    if (fl.fwd.dot(v3) > -0.3 || dist < 110) { this.fireT = Math.max(this.fireT, 0.5); this.missileT = Math.max(this.missileT, 1.5); return; }
     this.fireT -= dt; this.missileT -= dt;
-    if (this.fireT <= 0 && dist < 470 && this.fwd.dot(v3) > 0.9) {
+    if (this.fireT <= 0 && dist < 520 && this.fwd.dot(v3) > 0.9) {
       if (w.level.terrain.lineClear(this.pos, P)) {
         v1.copy(this.pos).addScaledVector(this.fwd, 4);
         this.shoot(v1, 240, 0.035, 0.7, C.orange, 3.5, 1.1);

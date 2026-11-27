@@ -16,7 +16,7 @@ export const DEFAULT_KEYS: Record<string, string[]> = {
 export const ACTION_LABELS: [string, string][] = [
   ['rollL', 'ROLL LEFT'], ['rollR', 'ROLL RIGHT'], ['throttleUp', 'THROTTLE UP'], ['throttleDown', 'BRAKE'],
   ['boost', 'BOOST'], ['fire', 'FIRE'], ['missile', 'MISSILE'], ['bomb', 'PLASMA BOMB'], ['lock', 'HOLD LOCK'],
-  ['dodgeL', 'DODGE LEFT'], ['dodgeR', 'DODGE RIGHT'], ['noseUp', 'NOSE UP'], ['noseDown', 'NOSE DOWN'],
+  ['dodgeL', 'BARREL ROLL L'], ['dodgeR', 'BARREL ROLL R'], ['noseUp', 'NOSE UP'], ['noseDown', 'NOSE DOWN'],
   ['yawL', 'YAW LEFT'], ['yawR', 'YAW RIGHT'],
 ];
 

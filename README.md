@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.6, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.7, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 72 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 78 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -54,7 +54,7 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 | Hold lock | Right click or L | LT | LCK |
 | Homing missiles (need a lock) | Space or K | A | MSL |
 | Plasma bomb (press again to set it off early) | B or F | Y | BMB |
-| Barrel roll (deflects fire) | Q / E, or double-tap A / D | X (left) / B (right) | Double-tap R< or R> |
+| Barrel roll (deflects fire) | Q / E, or double-tap A / D or the left / right arrows | X (left) / B (right), or click either stick | One tap on <ROLL or ROLL> |
 | Pause | Esc or P | Start | Pause button |
 | Restart | Hold R | Pause menu | Pause menu |
 
@@ -64,7 +64,8 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 
 - One connected voxel canyon with six landmarks: canyon rim, narrow canyon, broken mining bridge, raider settlement, dust storm passage and the Scrap-Hauler arena.
 - On rails from the rim to the arena. The ship is carried down the canyon; the stick moves it inside a flight window and swings the nose, which is where the guns point. Brake slows the run so you can line up, boost speeds it up. Rock and structures cost armour when you clip them but never stop the run.
-- Enemies hold formation in front of you on the rails. Fighters drop in over the rim ahead, drones and the gunship wait at their posts, and all of them then keep a place ahead of the ship, on screen, weaving and shooting until destroyed. None flies at the player or past them, and nothing attacks from behind. When the fight moves on they pull away ahead and climb out.
+- Enemies arrive in waves and hold formation in front of you on the rails. Each one sweeps into the picture close ahead of the ship (fighters from the sides, drones up from the canyon floor, the gunship down from above, skiffs along the ground), flies away from you to its place, turns round to face you, flares into an attack posture with a red glint at the nose, and only then opens fire. Nothing waits at a post for you to fly up to, the distance to an enemy never closes by more than a crawl (10 units a second, against a cruise of 70), none flies at the player or past them, and nothing attacks from behind. The formation shares its fire, so more enemies on screen means more to shoot, not a wall of bolts. When the fight moves on they pull away ahead and climb out.
+- Barrel roll: one press spins the ship right round, slides it sideways and knocks away any bolt that reaches it. It is ready again in under half a second. A ROLL gauge sits under the boost bar, and a pilot who is hit before ever rolling is shown how.
 - Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself. Three Hunter Drones guard the rig; they use guns only and only shoot from in front of you.
 - Charged blast. Holding fire keeps the cannons firing and charges a blast in one second; a bar under the crosshair fills and a diamond marks what it will chase. Letting go launches it: a homing shot that does 45 damage to what it strikes and 24 to everything within 50 units. The next charge starts 0.9 seconds later.
 - Cannon upgrades, picked up as GUN: twin bolts, then a wide spread (the usual bolt plus two angled outward), then heavy bolts from both guns at once. A hit of 10 damage or more knocks the cannons down one level.
@@ -84,7 +85,7 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 - Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Shield Drones, Sand Skiffs, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white.
 - Shield Drones (24 HP) throw a teal shield over one other enemy. Nothing hurts that enemy, and it cannot be locked for missiles or caught by a plasma bomb, until the drone is destroyed. The drone itself does not shoot.
 - Sand Skiffs (34 HP) race along the canyon floor ahead of the ship, kicking up dust and firing upward. Get low to hit them. They exist only on the rails.
-- Encounters: 2 Sandstings at the rim, 3 Razorwings and 2 Sand Skiffs in the narrows, 2 drones (one shielded) and a turret at the bridge, the shielded gunship with 2 Sandsting escorts and a turret at the settlement, 4 drones and 2 Sand Skiffs in the storm, then the boss. This follows the "recommended enemy placements" table in the brief.
+- Encounters, in waves (the next wave comes at its place on the route, or sooner if you clear the sky): 11 Sandstings at the rim; 11 Razorwings and 2 Sand Skiffs in the narrows; 9 drones (one shielded) and a turret at the bridge; the shielded gunship with 8 Sandsting escorts and a turret at the settlement; 11 drones and 2 Sand Skiffs in the storm, then the boss. The kinds in each area follow the "recommended enemy placements" table in the brief; the numbers are higher since 0.7, when more to shoot was asked for.
 - Radio box with pixel portraits of Nero and Rixa at five moments in the mission.
 - 456x248 picture scaled with hard pixels, 30-colour Koran palette, dithered fog and dust, cyan player bolts, red and orange enemy bolts, voxel explosions, pixel HUD.
 - Start menu, mission select, controls, settings, pause, game over and mission complete with results.
@@ -131,7 +132,7 @@ These were decided to keep the build moving. None is fixed.
 1. **Route length and rail speed.** The route is about 5,900 units from the start to the arena. On rails the ship cruises at 70, brakes to 36 and boosts to 125, so the canyon takes about a minute and a half and the whole mission about two and a half minutes. The brief asked for 5 to 8 minutes: the canyon would need to be longer, or have more waves, to reach that.
 2. **Camera.** Height 7.5, tilted down 8 degrees, vertical field of view 60 (69 when boosting). On rails it looks along the canyon and follows most of the ship's movement, so the ship moves about the screen.
 3. **Brake is free.** Holding the brake costs nothing and has no time limit. Boost still drains its tank.
-4. **Barrel roll deflects enemy bolts**, with a 1 second cooldown.
+4. **Barrel roll deflects enemy bolts**, with a 0.45 second cooldown, and while it spins it catches bolts a little wider than the ship.
 5. **Clearing an area repairs 20 armour**, and there is one checkpoint before the boss.
 6. **Missiles fly faster than the 220 in the brief** once launched so they can catch Razorwings, and they need a lock.
 7. **Auto-level is on by default** and there is a small aim assist (4 degrees). Both are for first-time players and auto-level can be switched off.
@@ -148,6 +149,10 @@ These were decided to keep the build moving. None is fixed.
 18. **Extra life** means a revive on the spot, once, not a lives counter with restarts. Mission failed still offers the checkpoint.
 19. **Timed power-ups**: rapid fire 8 seconds, wing drones 30, overdrive 6. Wing drones cannot be shot down.
 20. **Balance.** With every power-up in, the scripted pilots finish on full armour. Fewer pick-ups or harder enemies would bring the pressure back.
+21. **"Enemies were flying towards me"** was read as a hard rule: on the rails no enemy's distance ahead may visibly shrink, and nothing sits at a post while the ship flies up to it. In the arena the Hunter Drones hold a guard ring round the rig on your side of it and no longer chase round to your nose.
+22. **More enemies, same pressure.** There are 55 enemies in the canyon (21 before), up to a dozen on screen. Only one of them starts a volley every 0.55 seconds and one drone missile every 5 seconds, however many there are. A pilot who never moves or shoots is shot down at the settlement; one who keeps moving takes little.
+23. **Formation enemies are drawn and hit 15 to 35 percent bigger** than their models, because they sit 180 to 250 units ahead.
+24. **Arena size.** The floor is about 12 percent wider and 90 units longer than in 0.6 (edge at 345 either side, was 305).
 
 ## Not built yet
 

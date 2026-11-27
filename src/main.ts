@@ -169,13 +169,13 @@ class Game {
         [k('throttleDown') + ' BRAKE  ' + k('throttleUp') + ' FASTER     ' + k('boost').split('/')[0] + '  BOOST', COL.white],
         ['LEFT CLICK / ' + k('fire') + '  FIRE     RIGHT CLICK / ' + k('lock') + '  HOLD LOCK', COL.white],
         [k('missile') + '  MISSILE, NEEDS A LOCK     ' + k('bomb') + '  PLASMA BOMB', COL.white],
-        [k('dodgeL') + ' ' + k('dodgeR') + ' OR DOUBLE-TAP ROLL  BARREL ROLL, DEFLECTS FIRE', COL.white],
+        [k('dodgeL') + ' ' + k('dodgeR') + ' OR DOUBLE-TAP A SIDE KEY  BARREL ROLL, DEFLECTS FIRE', COL.white],
         ['ARROWS  MOVE WITHOUT MOUSE      ESC  PAUSE     HOLD R  RESTART', COL.white],
         ['CONTROLLER', COL.cyan],
         ['LEFT STICK / D-PAD MOVE AND AIM  RIGHT STICK BANK  RT FIRE  LT LOCK', COL.white],
-        ['A MISSILE  Y PLASMA BOMB  X / B BARREL ROLL  LB BRAKE  RB BOOST', COL.white],
+        ['A MISSILE  Y BOMB  X / B OR STICK CLICK BARREL ROLL  LB BRAKE  RB BOOST', COL.white],
         ['TOUCH', COL.cyan],
-        ['LEFT STICK MOVE AND AIM   R< R> BANK   FIRE  MSL  BMB  BST  BRK  LCK', COL.white],
+        ['LEFT STICK MOVE AND AIM   <ROLL ROLL> BARREL ROLL   FIRE MSL BMB BST BRK LCK', COL.white],
         ['FLYING', COL.cyan],
         ['THE CANYON IS ON RAILS: MOVE TO DODGE AND AIM, BRAKE TO LINE UP.', COL.pale],
         ['AT THE RIG YOU FLY FREE. LEAVE THE ARENA AND THE SHIP ROLLS BACK.', COL.pale],
@@ -393,7 +393,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.6', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.7', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
       } else h.dither();
@@ -403,12 +403,12 @@ class Game {
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
         if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine) {
-          h.text('HOLD FIRE TO CHARGE A BLAST, LET GO TO FIRE IT', h.w / 2, h.h - 38, COL.cyan, 1);
+          h.text('HOLD FIRE TO CHARGE A BLAST, LET GO TO FIRE IT', h.w / 2, h.h - 58, COL.cyan, 1);
           const d = this.input.device;
-          const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y PLASMA BOMB']
-            : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT ANYTHING WITH RED BRACKETS   BMB PLASMA BOMB']
-            : ['MOUSE OR ARROWS MOVE AND AIM   S BRAKE   SHIFT BOOST', 'CLICK OR J FIRE   SPACE MISSILE   B PLASMA BOMB'];
-          h.text(l[0], h.w / 2, h.h - 58, COL.white, 1); h.text(l[1], h.w / 2, h.h - 48, COL.pale, 1);
+          const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']
+            : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT RED BRACKETS   TAP ROLL TO BARREL ROLL']
+            : ['MOUSE OR ARROWS MOVE AND AIM   S BRAKE   SHIFT BOOST', 'CLICK OR J FIRE   SPACE MISSILE   ' + this.input.keyLabel('dodgeL') + ' / ' + this.input.keyLabel('dodgeR') + ' BARREL ROLL'];
+          h.text(l[0], h.w / 2, h.h - 78, COL.white, 1); h.text(l[1], h.w / 2, h.h - 68, COL.pale, 1);
         }
         if (this.debug) h.debug(w, this.fps, this.tris);
         if (this.menu) h.dither();

@@ -5,7 +5,7 @@ import { CANNON_NAMES } from '../game/powers';
 import { C, css } from '../palette';
 import { Input } from '../game/input';
 import { World } from '../game/world';
-import { Target } from '../game/types';
+import { Target, clamp } from '../game/types';
 import { drawText } from './font';
 import { PORTRAIT_SIZE, portrait } from './portraits';
 
@@ -149,7 +149,7 @@ export class Hud {
     this.bar(46, 17, Math.round(80 * w.maxHp / 100), 7, hpF, lowHp ? COL.red : w.hp < 60 ? COL.amber : COL.cyan); // a longer bar once ring chains have extended it
     this.text('SCORE ' + String(w.stats.score).padStart(6, '0'), W / 2, 5, COL.pale, 1);
     // what the ship is carrying, one line each
-    let sy = touch ? 55 : 28;
+    let sy = touch ? 66 : 28;
     const line = (label: string, col: string, frac: number, low: boolean) => {
       this.text(label, 6, sy, low && blink ? COL.white : col);
       if (frac >= 0) this.bar(46, sy + 1, 40, 5, frac, low && blink ? COL.white : col);
@@ -176,7 +176,7 @@ export class Hud {
       w.boss.turrets.forEach((tu, i) => { this.rect(bx - 9 + i * (bw + 13), 35, 6, 7, COL.navy); this.rect(bx - 8 + i * (bw + 13), 36, 4, 5, tu.alive ? COL.orange : COL.graphite); });
     }
     // --- bottom left: speed and boost (moved up on touch so thumbs do not cover them)
-    const by = touch ? 29 : H - 30, bxl = 6;
+    const by = touch ? 29 : H - 42, bxl = 6;
     const stalled = fl.stalled;
     const rails = w.rails, top = rails ? TUNE.railBoost : TUNE.boostSpeed;
     this.text((fl.braking ? 'BRAKE ' : 'SPEED ') + String(Math.round(fl.speed)).padStart(3, ' '), bxl, by, stalled && blink ? COL.red : fl.braking ? COL.amber : COL.cyan);
@@ -185,6 +185,9 @@ export class Hud {
     const od = pw.overT > 0;
     this.text(od ? 'OVERDRIVE' : 'BOOST', bxl, by + 12, od ? (blink ? COL.white : COL.amber) : fl.boostLock ? COL.red : COL.white);
     this.bar(bxl + 58, by + 12, 68, 7, od ? pw.overT / POWER.overdriveTime : fl.boost / TUNE.boostMax, od ? COL.amber : fl.boosting ? COL.white : COL.blue);
+    const rollK = 1 - clamp(fl.barrelCd / (TUNE.barrelCooldown + TUNE.barrelTime), 0, 1);
+    this.text('ROLL', bxl, by + 24, fl.barrel > 0 ? COL.white : rollK >= 1 ? COL.cyan : COL.steel);
+    this.bar(bxl + 58, by + 24, 68, 7, rollK, fl.barrel > 0 ? COL.white : COL.cyan);
     // --- bottom right: weapons
     const wy = touch ? 49 : H - 30, wx = W - 6;
     this.text('GUN', wx - 78, wy, COL.amber);
@@ -206,6 +209,12 @@ export class Hud {
     this.radioBox(w, t, 84);
     if (w.warn && blink) this.text(w.warn, W / 2, 74, COL.red, 1);
     if (w.noticeT > 0) this.text(w.notice, W / 2, 122, css(w.noticeCol), 1);
+    if (w.rollHintT > 0 && w.playerAlive) {
+      const how = touch ? 'TAP ROLL' : inp.device === 'pad' ? 'PRESS X OR B' : 'PRESS ' + inp.keyLabel('dodgeL') + ' OR ' + inp.keyLabel('dodgeR');
+      const msg = 'BARREL ROLL: ' + how + ' TO DEFLECT THEIR FIRE', tw = msg.length * 6 + 12;
+      this.rect(W / 2 - tw / 2, 143, tw, 11, COL.navy); this.frame(W / 2 - tw / 2, 143, tw, 11, blink ? COL.white : COL.cyan);
+      this.text(msg, W / 2, 145, blink ? COL.white : COL.cyan, 1);
+    }
     if (stalled && w.playerAlive) { if (blink) this.text('STALL', W / 2, 132, COL.red, 1, 2); this.text('DIVE OR BOOST TO RECOVER', W / 2, 150, COL.white, 1); }
     if (w.completeT >= 0) this.text('RIG DESTROYED', W / 2, 74, COL.amber, 1, 2);
 

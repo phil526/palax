@@ -1,4 +1,4 @@
-import { Settings } from '../settings';
+import { Settings, keyName } from '../settings';
 
 export interface Controls {
   pitch: number; yaw: number; roll: number; throttle: number;
@@ -72,8 +72,8 @@ export class Input {
       b('lock', w - 38, h - 106, 14, 'LCK'),
       b('brake', w - 134, h - 62, 15, 'BRK'),
       b('bomb', w - 80, h - 114, 14, 'BMB'),
-      b('rollL', 136, h - 24, 17, 'R<'),
-      b('rollR', w - 142, h - 24, 17, 'R>'),
+      b('rollL', 138, h - 26, 19, '<ROLL'),
+      b('rollR', w - 150, h - 22, 19, 'ROLL>'),
       b('pause', Math.round(w / 2), h - 13, 10, 'II'),
     ];
   }
@@ -96,7 +96,7 @@ export class Input {
       for (const b of this.buttons) {
         if (Math.hypot(g.x - b.x, g.y - b.y) < b.r + 5) {
           b.down = true; this.touchIds.set(e.pointerId, b.id); this.pressed.add('touch:' + b.id);
-          if (b.id === 'rollL' || b.id === 'rollR') this.tapCheck('touch:' + b.id);
+          if (b.id === 'rollL') this.dodgeQueued = -1; else if (b.id === 'rollR') this.dodgeQueued = 1; // one tap is a barrel roll
           return;
         }
       }
@@ -157,7 +157,7 @@ export class Input {
 
   private tapCheck(code: string): void {
     const now = performance.now();
-    const isL = this.is('rollL', code) || code === 'touch:rollL', isR = this.is('rollR', code) || code === 'touch:rollR';
+    const isL = this.is('rollL', code) || this.is('yawL', code), isR = this.is('rollR', code) || this.is('yawR', code);
     if (isL || isR) {
       const k = isL ? 'L' : 'R';
       if (now - (this.lastTap[k] || 0) < 260) this.dodgeQueued = isL ? -1 : 1;
@@ -166,6 +166,8 @@ export class Input {
   }
 
   private is(action: string, code: string): boolean { return (this.s.keys[action] || []).includes(code); }
+  // The first key bound to an action, as shown on screen.
+  keyLabel(action: string): string { const c = (this.s.keys[action] || [])[0]; return c ? keyName(c) : '?'; }
   held(action: string): boolean { for (const c of this.s.keys[action] || []) if (this.keys.has(c)) return true; return false; }
   hit(action: string): boolean { for (const c of this.s.keys[action] || []) if (this.pressed.has(c)) return true; return false; }
   keyHit(code: string): boolean { return this.pressed.has(code); }
@@ -227,7 +229,6 @@ export class Input {
     if (this.tb('brake')) throttle -= 1;
     // touch
     if (this.stick.active) { yaw += this.stick.x; pitch += this.s.stickFlight ? this.stick.y : -this.stick.y; }
-    roll += (this.tb('rollR') ? 1 : 0) - (this.tb('rollL') ? 1 : 0);
     if (this.s.invertX) yaw = -yaw;
     if (this.s.invertRoll) roll = -roll;
     const c = (v: number) => Math.max(-1, Math.min(1, v));
@@ -236,6 +237,8 @@ export class Input {
     if (this.hit('dodgeR')) dodge = 1;
     if (this.padHit(2)) dodge = -1;
     if (this.padHit(1)) dodge = 1;
+    // either stick button rolls toward the way the stick leans (right if centred)
+    if (this.padHit(10) || this.padHit(11)) dodge = lx < -0.2 ? -1 : 1;
     return {
       pitch: c(pitch), yaw: c(yaw), roll: c(roll), throttle: c(throttle),
       boost: this.held('boost') || !!this.padNow[5] || this.tb('boost'),

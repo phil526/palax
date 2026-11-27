@@ -333,13 +333,13 @@ export class Koran {
   // ---- 6. boss arena dressing -------------------------------------------------
   private buildArena(): void {
     const m = new VoxModel();
-    for (const [x, z] of [[-290, 6030], [290, 6050], [-310, 6790], [305, 6780]] as [number, number][]) {
+    for (const [x, z] of [[-325, 6030], [325, 6050], [-350, 6850], [345, 6840]] as [number, number][]) {
       const y = this.g(x, z);
       this.pylon(m, x, z, y, y + 90, 10);
       m.box(x, y + 94, z, 10, 5, 10, C.amber, true, false);
     }
-    for (const [x, z] of [[-110, 6050], [130, 6760], [-280, 6430]] as [number, number][]) this.tank(m, x, z, 9, 16, C.rust2);
-    for (const [x, z] of [[70, 6010], [-70, 6010], [270, 6410]] as [number, number][]) this.banner(m, x, z, 44);
+    for (const [x, z] of [[-110, 6050], [130, 6840], [-325, 6430]] as [number, number][]) this.tank(m, x, z, 9, 16, C.rust2);
+    for (const [x, z] of [[70, 6010], [-70, 6010], [320, 6410]] as [number, number][]) this.banner(m, x, z, 44);
     this.commit(m);
   }
 }

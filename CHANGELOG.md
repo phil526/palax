@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7, 27 November 2026
+
+Enemies in front, and a barrel roll you can find.
+
+- Nothing flies at you any more. Enemies used to drop in far ahead and close to their station, or wait at a post while you flew up to them. Now every enemy arrives in a wave close in front of the ship, flies away from you to its place, turns round to face you, flares into an attack posture, and only then fires. The distance to an enemy never shrinks by more than a crawl.
+- More to shoot: 55 enemies in the canyon in 14 waves (21 before), up to a dozen on screen. The next wave comes early if you clear the sky. The formation shares its fire so the bolts stay dodgeable.
+- Formation enemies are drawn and hit bigger, and sit a little closer.
+- Barrel roll: one tap on the new <ROLL and ROLL> touch buttons, Q / E or a double-tap of a side key, X / B or a stick click on a controller. It is ready again in under half a second (one second before), catches bolts a little wider than the ship, shows DEFLECTED, and has a ROLL gauge under the boost bar. The first-seconds hints name it, and if you are hit before ever rolling the game shows you the button.
+- In the arena the Hunter Drones hold a guard ring round the rig instead of chasing round to your nose.
+- Boss arena a little bigger again: about 12 percent wider and 90 units longer.
+- 78 automated checks.
+
 ## 0.6, 27 November 2026
 
 Weapons and power-ups.

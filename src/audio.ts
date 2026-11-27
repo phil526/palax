@@ -78,6 +78,7 @@ export class Audio {
   blast(): void { this.tone('sawtooth', 1500, 180, 0.35, 0.09); this.burst(0.3, 0.16, 2600, 400, 'bandpass'); }
   heavy(): void { this.tone('square', 900, 200, 0.11, 0.06); this.tone('sawtooth', 450, 120, 0.09, 0.04); }
   ring(n: number): void { const f = 660 * Math.pow(1.122, n); this.tone('square', f, f, 0.08, 0.06); this.tone('square', f * 1.5, f * 1.5, 0.12, 0.06, 0.07); }
+  posture(): void { this.tone('square', 520, 780, 0.07, 0.035); }
   shield(): void { this.tone('square', 1400, 1900, 0.06, 0.05); }
   hit(): void { this.tone('triangle', 900, 500, 0.05, 0.07); }
   clank(): void { this.tone('square', 260, 180, 0.06, 0.05); }
