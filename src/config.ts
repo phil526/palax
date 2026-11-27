@@ -134,6 +134,10 @@ export const BOSS = {
   turretDamage: 9,
   volleyDamage: 9,
   shellDamage: 12,
+  breathDamage: 7, // each bolt of the fire breath
+  armDamage: 10, // flying into a grinder arm
+  slamDamage: 14, // caught under an arm as it comes down
+  rageAt: 0.35, // core armour left when the rig goes into its rage
 };
 
 // Level geometry constants

@@ -5,6 +5,7 @@ import { ChaseCamera } from './game/camera';
 import { Controls, Input } from './game/input';
 import { World } from './game/world';
 import { modelByName } from './entities/models';
+import { RIG_SCALE } from './entities/scraphauler';
 import { BOSS_POS } from './level/koran';
 import { C, KORAN_PALETTE, css } from './palette';
 import { PixelRenderer } from './render/pixel';
@@ -312,7 +313,7 @@ class Game {
       this.audio.engine(0, false, false);
     } else {
       // lost pointer lock while flying means the player pressed Esc
-      if (this.wasLocked && !inp.locked && this.running) this.pause();
+      if (this.wasLocked && !inp.locked && this.running && !this.frozen) this.pause(); // (not while a test is driving the game)
       if (this.running) {
         if (inp.pauseHit()) this.pause();
         else if (!this.frozen) {
@@ -355,8 +356,8 @@ class Game {
     }
     if (w.complete && this.endShown) {
       const a = this.t * 0.2;
-      this.cam.position.set(BOSS_POS.x + Math.cos(a) * 290, w.boss.origin.y + 125, BOSS_POS.z + Math.sin(a) * 290);
-      this.cam.up.set(0, 1, 0); this.cam.lookAt(BOSS_POS.x, w.boss.origin.y + 45, BOSS_POS.z);
+      this.cam.position.set(BOSS_POS.x + Math.cos(a) * 240, w.boss.origin.y + 150, w.boss.origin.z + Math.sin(a) * 320); // an oval, inside the arena's rock pillars
+      this.cam.up.set(0, 1, 0); this.cam.lookAt(BOSS_POS.x, w.boss.origin.y + 58, w.boss.origin.z);
       return;
     }
     if (w.cine) { this.introCamera(w.cine.t); this.wasCine = true; return; }
@@ -381,7 +382,8 @@ class Game {
       const k = sm((t - 4.3) / 3.1), a = 1.0 - 0.62 * k, r = 285 - 30 * k;
       px = Math.sin(a) * r; py = 130 - 26 * k; pz = -Math.cos(a) * r; ly = 52; lz = -6; fov = 50;
     }
-    c.position.set(o.x + px, o.y + py, o.z + pz); c.up.set(0, 1, 0); c.lookAt(o.x + lx, o.y + ly, o.z + lz);
+    const S = RIG_SCALE; // the shots were framed on the rig at its model size
+    c.position.set(o.x + px * S, o.y + py * S, o.z + pz * S); c.up.set(0, 1, 0); c.lookAt(o.x + lx * S, o.y + ly * S, o.z + lz * S);
     if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); }
   }
 
@@ -393,7 +395,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.7', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.8', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
       } else h.dither();

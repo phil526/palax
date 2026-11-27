@@ -238,6 +238,57 @@ check('boss intro: not repeated after a checkpoint retry', introRetry.cp && !int
 await fresh();
 const introSkip = await ev(() => { const P = window.__palax, w = P.world; w.skipIntro = false; w.warp(5); let t = 0; while (!w.cine && t < 8) { P.sim(1 / 60, {}); t += 1 / 60; } P.sim(1, {}); const before = !!w.cine; P.sim(0.1, { fire: true }); const r = { before, after: !!w.cine, state: w.boss.state, mode: w.flight.mode, rise: w.boss.rise, lights: w.boss.lights.visible }; w.skipIntro = true; return r; });
 check('boss intro: fire skips it', introSkip.before && !introSkip.after && introSkip.state === 'turrets' && introSkip.mode === 'free' && introSkip.rise === 1 && introSkip.lights, JSON.stringify(introSkip));
+// 14b the rig in 0.8: bigger, alive and falling apart
+await fresh();
+const rig = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, B = w.boss, pw = w.pw; w.warp(5); w.god = true; P.sim(2.5, {});
+  const hold = (x, y, z, t, fn) => { for (let i = 0; i < t * 30; i++) { f.pos.set(x, y, z); f.q.set(0, 0, 0, 1); f.vel.set(0, 0, 0); P.sim(1 / 30, {}); if (fn) fn(); } };
+  const o = B.origin, r = {}; r.scale = B.group.scale.x; r.coreY = Math.round(B.core.pos.y - o.y);
+  // the core can be hit from straight ahead, over the skull
+  r.clear = true; for (let d = 500; d > 34; d -= 2) if (B.solidAt(B.core.pos.x, B.core.pos.y + 4, B.core.pos.z - d, 0.3)) r.clear = false;
+  // eyes follow the ship
+  hold(o.x + 170, o.y + 90, o.z - 360, 1.5); const eL = B.eyes[0].position.x; hold(o.x - 170, o.y + 90, o.z - 360, 1.5); r.eyes = [eL, B.eyes[0].position.x].map((v) => +v.toFixed(1));
+  // treads: the rig travels, its solids travel with it and boulders are ground up
+  const d0 = B.drive, skull = (dz) => !!w.solidHit(o.x, o.y + 92, o.z - 82 + dz, 0.5); r.solid0 = skull(0);
+  let toward = 0, vmax = 0; const leg = (sgn) => { const z0 = o.z; let lo = B.drive, hi = B.drive, n = 0; hold(o.x, o.y + 200, z0 + sgn * 420, 7, () => { lo = Math.min(lo, B.drive); hi = Math.max(hi, B.drive); vmax = Math.max(vmax, Math.abs(B.driveV)); if (++n > 45 && B.driveV * sgn > 0.5) toward++; }); return hi - lo; };
+  r.settle = (hold(o.x, o.y + 200, o.z + 420, 12), +B.drive.toFixed(0)); r.moved = +leg(-1).toFixed(1); r.solid1 = skull(0); r.moved2 = +leg(1).toFixed(1); r.toward = toward; r.crushed = B.crushed; r.speed = +vmax.toFixed(1); hold(o.x, o.y + 200, o.z - 420, 3);
+  // grinder arm: reaches for a ship on its side, smashes the ground and hurts whatever is under it
+  const a = B.arms[0]; let tip = null, phases = new Set(); const side = a.sx; const idle = () => { let n = 0; while (a.phase !== 0 && n++ < 200) hold(o.x, o.y + 220, o.z - 420, 0.1); a.cd = 0; }; idle();
+  hold(a.shoulder.x + side * 85, o.y + 40, a.shoulder.z - 45, 3.2, () => { phases.add(a.phase); if (a.phase === 3 && !tip) tip = a.tip.clone(); });
+  r.phases = [...phases].sort().join(''); r.tipDown = tip ? +(tip.y - w.ground(tip.x, tip.z)).toFixed(1) : null; r.reach = tip ? Math.round(Math.hypot(tip.x - a.shoulder.x, tip.z - a.shoulder.z)) : 0;
+  hold(o.x, o.y + 220, o.z - 420, 1.2); idle(); w.god = false; pw.invuln = 0; w.hp = 100; pw.shield = 0; let seen = false;
+  if (tip) hold(tip.x, w.ground(tip.x, tip.z) + 7, tip.z - (B.drive - 0) * 0, 3.2, () => { if (a.phase === 2) seen = true; });
+  r.slamHurt = 100 - w.hp; r.slamSeen = seen; w.god = true; w.hp = 100; return r; });
+check('rig: 35 percent bigger, with the command core raised clear above the skull', rig.scale === 1.35 && rig.coreY > 120 && rig.clear, JSON.stringify({ scale: rig.scale, coreY: rig.coreY, clear: rig.clear }));
+check('rig: its eyes follow the ship from side to side', rig.eyes[0] - rig.eyes[1] > 6, JSON.stringify(rig.eyes));
+check('rig: it drives on its treads, never toward the ship, its hull stays solid where it now stands and it crushes boulders', rig.moved > 25 && rig.moved2 > 25 && rig.toward === 0 && rig.solid0 && rig.solid1 && rig.crushed >= 1 && rig.speed > 4, JSON.stringify({ settle: rig.settle, moved: rig.moved, moved2: rig.moved2, toward: rig.toward, solid0: rig.solid0, solid1: rig.solid1, crushed: rig.crushed, speed: rig.speed }));
+check('rig: a grinder arm rears up, smashes the ground and hurts a ship caught under it', rig.phases.includes('1') && rig.phases.includes('2') && rig.phases.includes('3') && rig.tipDown < 14 && rig.reach > 60 && rig.slamSeen && rig.slamHurt >= 10, JSON.stringify({ phases: rig.phases, tipDown: rig.tipDown, reach: rig.reach, hurt: rig.slamHurt }));
+const rig2 = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, B = w.boss, pw = w.pw, o = B.origin, r = {};
+  const hold = (x, y, z, t, fn) => { for (let i = 0; i < t * 30; i++) { f.pos.set(x, y, z); f.q.set(0, 0, 0, 1); f.vel.set(0, 0, 0); P.sim(1 / 30, {}); if (fn) fn(); } };
+  const front = (t, fn) => hold(o.x, o.y + 150, o.z - 400, t, fn);
+  r.plates0 = B.plateOn.join(); for (const t of B.turrets) t.hit(999, t.pos); front(2.6); r.state = B.state; r.plates1 = B.plateOn.join(); r.fires1 = B.fireOn.filter(Boolean).length;
+  // fire breath: jaw gapes and roars first, then a stream of fire
+  const made = []; const sb = w.spawnBolt.bind(w); w.spawnBolt = (x, y, z, d, sp, dmg, ...rest) => { made.push({ dmg, t: w.time, vz: d.z, jaw: B.jawOpen }); return sb(x, y, z, d, sp, dmg, ...rest); };
+  B.breathT = 0.05; B.shellT = 99; B.volleyT = 99; B.missileT = 99; let t0 = -1, roared = false, miss = 1e9; w.god = false; pw.invuln = 0; pw.shield = 0; w.hp = 100;
+  const rnd = Math.random; Math.random = () => 0.5; f.pos.set(o.x, o.y + 120, o.z - 600); f.q.set(0, 0, 0, 1); for (let i = 0; i < 3.4 * 30; i++) { P.sim(1 / 30, {}); if (B.breathing > 0 && t0 < 0) { t0 = w.time; roared = B.roarT > 0; } pw.invuln = 0; for (const q of w.bolts) if (q.active && q.owner === 1 && q.dmg === 7) miss = Math.min(miss, Math.hypot(q.x - f.pos.x, q.y - f.pos.y, q.z - f.pos.z)); } Math.random = rnd;
+  const fire = made.filter((m) => m.dmg === 7); r.breath = { n: fire.length, warn: fire.length ? +(fire[0].t - t0).toFixed(2) : 0, jaw: fire.length ? +fire[0].jaw.toFixed(2) : 0, fwd: fire.every((m) => m.vz < 0), roared, miss: +miss.toFixed(1), hurt: 100 - w.hp };
+  w.god = true; w.hp = 100;
+  // normal pace against rage pace
+  const pace = () => { made.length = 0; B.drive = -40; B.shellT = 1; B.volleyT = 1; B.missileT = 99; B.breathT = 99; let v = 0; front(8, () => { v = Math.max(v, Math.abs(B.driveV)); B.breathT = 99; B.missileT = 99; }); return { bolts: made.length, v: +v.toFixed(1) }; };
+  r.calm = pace();
+  const C0 = B.core, to = (k) => { C0.hit(C0.hp - C0.maxHp * k, C0.pos); front(0.2); };
+  to(0.8); r.s1 = { plates: B.plateOn.join(), fires: B.fireOn.filter(Boolean).length };
+  to(0.6); r.s2 = { plates: B.plateOn.join(), eyeDead: B.eyeDead.join(), eye0: B.eyes[0].visible, eye1: B.eyes[1].visible };
+  to(0.46); r.s3 = { fires: B.fireOn.filter(Boolean).length, rage: B.rage };
+  to(0.33); front(0.4); r.s4 = { rage: B.rage, fires: B.fireOn.filter(Boolean).length, glow: +B.hullMat.uniforms.uFlash.value.toFixed(2), col: B.hullMat.uniforms.uFlashCol.value.getHex(), rageEye: B.eyesRage[1].visible, calmEye: B.eyes[1].visible, deadEye: B.eyesRage[0].visible };
+  r.rage = pace(); w.spawnBolt = sb;
+  // death sequence
+  C0.hit(99999, C0.pos); front(0.1); r.d0 = B.state; front(3.6); r.d1 = { state: B.state, plates: B.plateOn.join(), jawY: +B.jaw.position.y.toFixed(1), complete: w.complete, ct: w.completeT }; front(2.8);
+  r.d2 = { state: B.state, drones: w.enemies.filter((e) => e.alive && e.enc === 5).length, eyes: B.eyes.some((m) => m.visible) || B.eyesRage.some((m) => m.visible), furnace: B.furnace.visible, obj: w.stats.objectives }; front(4); r.d3 = w.complete; return r; });
+check('rig: losing a turret blows the flank plate off and starts a fire there', rig2.plates0 === 'true,true,true,true' && rig2.plates1 === 'false,false,true,true' && rig2.fires1 === 2 && rig2.state === 'core', JSON.stringify({ plates: rig2.plates1, fires: rig2.fires1, state: rig2.state }));
+check('rig: fire breath is announced by a roar and a gaping jaw, then a stream of fire leaves the mouth toward the ship', rig2.breath.roared && rig2.breath.warn >= 0.8 && rig2.breath.jaw > 0.8 && rig2.breath.n >= 8 && rig2.breath.fwd && rig2.breath.miss < 14, JSON.stringify(rig2.breath));
+check('rig: it comes apart as the core is shot down (stern plate, then the forehead plate and one eye, then more fires)', rig2.s1.plates === 'false,false,false,true' && rig2.s1.fires === 3 && rig2.s2.plates === 'false,false,false,false' && rig2.s2.eyeDead === 'true,false' && !rig2.s2.eye0 && rig2.s2.eye1 && rig2.s3.fires === 6 && !rig2.s3.rage, JSON.stringify({ s1: rig2.s1, s2: rig2.s2, s3: rig2.s3 }));
+check('rig: rage below 35 percent: red-hot hull, red eye, faster treads and more fire', rig2.s4.rage && rig2.s4.fires === 8 && rig2.s4.glow > 0.15 && rig2.s4.rageEye && !rig2.s4.calmEye && !rig2.s4.deadEye && rig2.rage.v > rig2.calm.v + 4 && rig2.rage.bolts > rig2.calm.bolts * 1.3, JSON.stringify({ s4: rig2.s4, calm: rig2.calm, rage: rig2.rage }));
+check('rig: a death sequence: it burns for six seconds, the jaw drops off, then the final blast takes the drones with it', rig2.d0 === 'dying' && rig2.d1.state === 'dying' && rig2.d1.plates === 'false,false,false,false' && rig2.d1.jawY < 10 && !rig2.d1.complete && rig2.d2.state === 'dead' && rig2.d2.drones === 0 && !rig2.d2.eyes && !rig2.d2.furnace && rig2.d2.obj >= 1 && rig2.d3, JSON.stringify({ d0: rig2.d0, d1: rig2.d1, d2: rig2.d2, d3: rig2.d3 }));
 // 14 boss: turrets, core, completion
 await fresh();
 const boss = await ev(() => { const P = window.__palax, w = P.world; const flash = {}; w.warp(5); w.god = true; P.sim(2.5, {}); const active = w.boss.state; const dr = () => w.enemies.filter((e) => e.alive && e.kind === 'drone' && e.enc === 5); const drones = dr().length; P.sim(2, {}); const f = w.flight, ahead = dr().filter((e) => e.pos.clone().sub(f.pos).normalize().dot(f.fwd) > 0).length; dr()[0].hit(999, dr()[0].pos); const coreBefore = w.boss.core.targetable; w.boss.core.hit(50, w.boss.core.pos); const shielded = w.boss.core.hp; const U = (m) => m.uniforms.uFlash.value; const tu = w.boss.turrets[0]; tu.hit(5, tu.pos); P.sim(1 / 60, {}); flash.turret = U(tu.mat) === 1 && U(w.boss.sponsonMats[0]) === 1 && U(w.boss.sponsonMats[1]) === 0 && U(w.boss.hullMat) === 0 && tu.mat.uniforms.uFlashCol.value.getHex() === 0xffffff; P.sim(0.4, {}); flash.turretOff = U(tu.mat) === 0 && U(w.boss.sponsonMats[0]) === 0; for (const t of w.boss.turrets) t.hit(999, t.pos); P.sim(2.4, { throttle: -1 }); const exposed = w.boss.state; return { flash, active, coreBefore, shielded, exposed, max: w.boss.core.maxHp, drones, ahead, after: dr().length }; });
@@ -245,7 +296,7 @@ check('arena: three Hunter Drones launch from the rig, and it tops them back up 
 check('the core is armoured until both turrets are destroyed', boss.active === 'turrets' && !boss.coreBefore && boss.shielded === boss.max && boss.exposed === 'core', JSON.stringify(boss));
 const coreFlash = await ev(() => { const P = window.__palax, w = P.world, U = (m) => m.uniforms.uFlash.value; w.boss.core.hit(5, w.boss.core.pos); P.sim(1 / 60, {}); const on = U(w.boss.coreMat) === 1 && U(w.boss.plinthMat) === 1 && U(w.boss.hullMat) === 0; P.sim(0.4, {}); return { on, off: U(w.boss.coreMat) === 0 && U(w.boss.plinthMat) === 0 }; });
 check('boss parts flash white while they take damage: a turret with its sponson, the core with its cage', boss.flash.turret && boss.flash.turretOff && coreFlash.on && coreFlash.off, JSON.stringify({ ...boss.flash, ...coreFlash }));
-const win = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; const c = w.boss.core.pos; f.pos.set(c.x, c.y + 6, c.z - 420); f.q.set(0, 0, 0, 1); let t = 0; while (t < 60 && w.boss.core.hp > 0) { if (c.z - f.pos.z < 150) { f.pos.set(c.x, c.y + 6, c.z - 420); f.q.set(0, 0, 0, 1); } P.sim(0.1, { fire: true }); t += 0.1; } const dead = w.boss.core.hp <= 0; P.sim(8, {}); return { dead, t, complete: w.complete, obj: w.stats.objectives }; });
+const win = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; const c = w.boss.core.pos; f.pos.set(c.x, c.y + 6, c.z - 420); f.q.set(0, 0, 0, 1); let t = 0; while (t < 60 && w.boss.core.hp > 0) { if (c.z - f.pos.z < 150) { f.pos.set(c.x, c.y + 6, c.z - 420); f.q.set(0, 0, 0, 1); } P.sim(0.1, { fire: true }); t += 0.1; } const dead = w.boss.core.hp <= 0; P.sim(11, {}); return { dead, t, complete: w.complete, obj: w.stats.objectives }; });
 check('cannon fire into the exposed core destroys the rig', win.dead && win.complete, JSON.stringify(win));
 await ev(() => { window.__palax.game.frozen = false; }); await p.waitForTimeout(600);
 const done = await ev(() => ({ title: window.__palax.game.menu?.title, lines: window.__palax.game.menu?.o.lines().map((l) => l[0]) }));

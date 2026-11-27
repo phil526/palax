@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ARENA, PLAYER, POWER, TUNE, WEAPON } from '../config';
+import { RIG_SCALE } from '../entities/scraphauler';
 import { C } from '../palette';
 import { Audio } from '../audio';
 import { SunlanceRig, buildSunlance, nero } from '../entities/models';
@@ -98,7 +99,7 @@ export class World {
     for (let i = 0; i < 200; i++) this.bolts.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, dmg: 0, owner: 0, col: 0, len: 1, wid: 1, active: false });
     for (let i = 0; i < 16; i++) this.missiles.push({ pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, dmg: 0, owner: 0, target: null, turn: 0, active: false, smokeT: 0, tracking: true });
     this.boss = new ScrapHauler(this);
-    this.scene.add(this.boss.group);
+    this.scene.add(this.boss.group); this.scene.add(this.boss.field);
     for (const t of this.boss.turrets) this.scene.add(t.group);
     // Nero stands by the landing pad in the menu scene
     this.neroMesh = nero().mesh(voxMaterial(), 0.19);
@@ -244,7 +245,7 @@ export class World {
     if (n <= 0) return;
     for (let i = 0; i < n; i++) {
       const e = new Enemy('drone', 5, this);
-      e.place(o.x + (i - (n - 1) / 2) * 34, o.y + 62, o.z + 30);
+      e.place(o.x + (i - (n - 1) / 2) * 34, o.y + 62 * RIG_SCALE, o.z + 30 * RIG_SCALE);
       // each takes a free place on the guard ring
       let slot = 0; while (enc.enemies.some((q) => q.alive && q.kind === 'drone' && q.slot === slot)) slot++;
       e.state = 'swarm'; e.slot = slot; e.slots = 3; e.setSize(1.2);
@@ -441,10 +442,7 @@ export class World {
   }
 
   solidHit(x: number, y: number, z: number, r: number): AABB | null {
-    const a = this.level.solidAt(x, y, z, r);
-    if (a) return a;
-    if (this.boss.shieldUp) { const s = this.boss.shieldBox; if (x > s.x0 - r && x < s.x1 + r && y > s.y0 - r && y < s.y1 + r && z > s.z0 - r && z < s.z1 + r) return s; }
-    return null;
+    return this.level.solidAt(x, y, z, r) ?? this.boss.solidAt(x, y, z, r);
   }
 
   // On rails a bump costs armour and slides the ship back toward clear air; it never stops the run.
@@ -735,7 +733,8 @@ export class World {
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.life -= dt;
       if (b.life <= 0) { b.active = false; continue; }
       if (b.y < this.ground(b.x, b.z)) { b.active = false; this.particles.sparks(px, py, pz, C.sand, 3, 25); continue; }
-      if (this.solidHit(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.sparks(px, py, pz, C.orange, 3, 25); if (b.owner === 0) this.audio.clank(); continue; }
+      // The rig's own fire leaves through its hull: only the player's bolts stop on it.
+      if (b.owner === 0 ? this.solidHit(b.x, b.y, b.z, 0.3) : this.level.solidAt(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.sparks(px, py, pz, C.orange, 3, 25); if (b.owner === 0) this.audio.clank(); continue; }
       const dx = b.x - px, dy = b.y - py, dz = b.z - pz, l2 = dx * dx + dy * dy + dz * dz || 1;
       const near = (c: THREE.Vector3, r: number): boolean => {
         let t = ((c.x - px) * dx + (c.y - py) * dy + (c.z - pz) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;

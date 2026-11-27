@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { BOSS } from '../config';
 import { C } from '../palette';
 import { TURRET_SCALE } from '../entities/models';
-import { RIG, rigBeacons, rigCrane, rigHull, rigJaw, rigLights, rigPlinth, rigRadar, rigShield, rigSponson } from '../entities/scraphauler';
+import {
+  CLEAT_PITCH, RIG, RIG_SCALE as RS, boulder, rigArmBoom, rigArmFore, rigBeacons, rigCleats, rigCrane, rigEye, rigFurnace, rigGrinder, rigHull,
+  rigJaw, rigLights, rigPlate, rigPlinth, rigRadar, rigShield, rigSponson,
+} from '../entities/scraphauler';
 import { VoxModel } from '../render/voxel';
 import { voxMaterial } from '../render/materials';
 import { AABB, BOSS_POS } from '../level/koran';
@@ -12,12 +15,32 @@ import type { World } from './world';
 
 export type BossState = 'dormant' | 'turrets' | 'opening' | 'core' | 'dying' | 'dead';
 
-const TSCALE = 1.6; // the rig's turrets are bigger than the canyon's
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tq = new THREE.Quaternion();
+const TSCALE = 1.9; // the rig's turrets are bigger than the canyon's
+const DIE = 6.2; // seconds from the last hit on the core to the final blast
+const DRIVE = 46; // how far the rig crawls either side of its start
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), tq = new THREE.Quaternion();
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-// Scrap-Hauler Command Rig: knock out both turrets, then the exposed core.
+// One grinder arm: shoulder, upper arm, forearm and a spinning drum. 0 idle, 1 raise, 2 smash, 3 grind, 4 recover.
+interface Arm {
+  sx: number; root: THREE.Group; boom: THREE.Group; fore: THREE.Group; drum: THREE.Mesh;
+  yaw: number; a: number; b: number; a0: number; b0: number; phase: number; t: number; cd: number; struck: boolean;
+  tip: THREE.Vector3; elbow: THREE.Vector3; shoulder: THREE.Vector3;
+}
+interface Rock { mesh: THREE.Mesh; lz: number; front: boolean; s: number; grow: number; alive: boolean }
+
+// Distance from p to the segment a-b.
+function segDist(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number {
+  v2.copy(b).sub(a); const l2 = v2.lengthSq();
+  const k = l2 > 0 ? clamp(v3.copy(p).sub(a).dot(v2) / l2, 0, 1) : 0;
+  return v3.copy(a).addScaledVector(v2, k).distanceTo(p);
+}
+
+// Scrap-Hauler Command Rig: knock out both turrets, then the exposed core. It crawls on its
+// treads, swings two grinder arms, watches the ship and comes apart as it is shot up.
 export class ScrapHauler {
   group = new THREE.Group();
+  field = new THREE.Group(); // boulders on the arena floor, in world space
   state: BossState = 'dormant';
   turrets: Enemy[] = [];
   core: Target;
@@ -25,21 +48,33 @@ export class ScrapHauler {
   coreMat: THREE.ShaderMaterial;
   hullMat: THREE.ShaderMaterial;
   shield: THREE.Mesh;
-  shieldBox: AABB;
   shieldUp = true;
   // moving parts
-  lights: THREE.Mesh; beacons: THREE.Mesh; jaw: THREE.Mesh; radar: THREE.Mesh; crane: THREE.Mesh;
+  lights: THREE.Mesh; beacons: THREE.Mesh; jaw: THREE.Mesh; radar: THREE.Mesh; crane: THREE.Mesh; furnace: THREE.Mesh; cleats: THREE.Mesh;
+  eyes: THREE.Mesh[] = []; eyesRage: THREE.Mesh[] = []; eyeDead = [false, false];
+  plates: THREE.Mesh[] = []; plateOn = [true, true, true, true]; private plateCols: number[][] = [];
+  arms: Arm[] = [];
+  fireOn: boolean[] = RIG.fires.map(() => false);
   plinthMat: THREE.ShaderMaterial; sponsonMats: THREE.ShaderMaterial[] = []; // parts that flash white when hit
   jawOpen = 0; jawWant = 0;
+  private jawFall = { on: false, vy: 0, landed: false };
   rise = 0; // turrets: 0 stowed in their sponsons, 1 raised
   power = 0; // 0 asleep, 1 fully awake (fills the boss bar during the intro)
+  rage = false; // the last third of the core's armour
+  roarT = 0; breathT = 7; breathing = 0; private breathShot = 0;
+  drive = 0; driveV = 0; private driveDir = -1; // crawling on the treads, along z
+  crushed = 0; // boulders ground up under the treads
   t = 0; shellT = 2; volleyT = 3; missileT = 5; smokeT = 0; charging = false; boomT = 0; flash = 0;
+  private armHitT = 0; private emberT = 0; private dripT = 0; private stage = 0;
+  private solids: AABB[] = []; // in world units, relative to the origin
+  private rocks: Rock[] = [];
+  private base = BOSS_POS.clone();
   origin = BOSS_POS.clone();
   colours: number[];
 
   constructor(private w: World) {
     const o = this.origin;
-    o.y = w.ground(o.x, o.z);
+    o.y = this.base.y = w.ground(o.x, o.z);
     const hull = rigHull();
     this.colours = hull.colours();
     this.hullMat = voxMaterial();
@@ -50,30 +85,48 @@ export class ScrapHauler {
     for (const sx of [1, -1]) { const sp = rigSponson(sx), mat = voxMaterial(); parts.push(sp); this.sponsonMats.push(mat); this.group.add(sp.mesh(mat, 1)); }
     this.shield = rigShield().mesh(this.hullMat, 1);
     this.group.add(this.shield);
+    this.cleats = rigCleats().mesh(this.hullMat, 1); this.group.add(this.cleats);
+    for (let i = 0; i < 4; i++) { const pm = rigPlate(i); this.plateCols.push(pm.colours()); const mesh = pm.mesh(this.hullMat, 1); this.plates.push(mesh); this.group.add(mesh); }
     const glow = voxMaterial();
     this.lights = rigLights().mesh(glow, 1); this.group.add(this.lights);
     this.beacons = rigBeacons().mesh(glow, 1); this.group.add(this.beacons);
-    this.jaw = rigJaw().mesh(this.hullMat, 1); this.jaw.position.set(0, RIG.jaw.y, RIG.jaw.z); this.group.add(this.jaw);
+    this.furnace = rigFurnace().mesh(glow, 1); this.group.add(this.furnace);
+    for (const sx of [1, -1]) {
+      const e = rigEye(false).mesh(glow, 1), r = rigEye(true).mesh(glow, 1);
+      e.position.set(sx * RIG.eye.x, RIG.eye.y, RIG.eye.z); r.position.copy(e.position); r.visible = false;
+      this.eyes.push(e); this.eyesRage.push(r); this.group.add(e, r);
+    }
+    this.jaw = rigJaw().mesh(this.hullMat, 1); this.group.add(this.jaw);
     this.radar = rigRadar().mesh(this.hullMat, 1); this.radar.position.set(RIG.radar.x, RIG.radar.y, RIG.radar.z); this.group.add(this.radar);
     this.crane = rigCrane().mesh(this.hullMat, 1); this.crane.position.set(RIG.crane.x, RIG.crane.y, RIG.crane.z); this.group.add(this.crane);
+    // grinder arms
+    const boomG = rigArmBoom().geometry(1), foreG = rigArmFore().geometry(1), drumG = rigGrinder().geometry(1);
+    for (const sx of [1, -1]) {
+      const root = new THREE.Group(), boom = new THREE.Group(), fore = new THREE.Group(), drum = new THREE.Mesh(drumG, this.hullMat);
+      root.position.set(sx * RIG.arm.x, RIG.arm.y, RIG.arm.z);
+      boom.add(new THREE.Mesh(boomG, this.hullMat)); fore.add(new THREE.Mesh(foreG, this.hullMat));
+      fore.position.z = -RIG.arm.boom; drum.position.z = -RIG.arm.fore;
+      fore.add(drum); boom.add(fore); root.add(boom); this.group.add(root);
+      this.arms.push({ sx, root, boom, fore, drum, yaw: 1.1, a: 0.55, b: -1.05, a0: 0.55, b0: -1.05, phase: 0, t: 0, cd: sx > 0 ? 3.5 : 6.5, struck: false, tip: new THREE.Vector3(), elbow: new THREE.Vector3(), shoulder: new THREE.Vector3() });
+    }
     this.coreMat = voxMaterial({ unlit: true, fogAmt: 0.4 });
     const cm = new VoxModel().box(0, 0, 0, 17, 17, 17, C.magma, true).box(0, 0, 0, 11, 19, 11, C.amber, true).box(0, 0, 0, 19, 11, 11, C.amber, true).box(0, 0, 0, 11, 11, 19, C.amber, true);
     this.coreMesh = cm.mesh(this.coreMat, 1);
     this.coreMesh.position.set(0, RIG.core.y, RIG.core.z);
     this.group.add(this.coreMesh);
+    this.group.scale.setScalar(RS);
     this.group.position.copy(o);
-    // collisions for the big hull pieces, the jaw and the crane pedestal
+    // collisions for the big hull pieces, the jaw and the crane pedestal. They move with the rig.
     for (const part of parts) for (const b of part.boxes) {
       if (!b.solid || b.w * b.h * b.d < 400) continue;
-      w.level.addSolid({ x0: o.x + b.x - b.w / 2, x1: o.x + b.x + b.w / 2, y0: o.y + b.y - b.h / 2, y1: o.y + b.y + b.h / 2, z0: o.z + b.z - b.d / 2, z1: o.z + b.z + b.d / 2 });
+      this.solids.push({ x0: (b.x - b.w / 2) * RS, x1: (b.x + b.w / 2) * RS, y0: (b.y - b.h / 2) * RS, y1: (b.y + b.h / 2) * RS, z0: (b.z - b.d / 2) * RS, z1: (b.z + b.d / 2) * RS });
     }
-    w.level.addSolid({ x0: o.x - 50, x1: o.x + 50, y0: o.y + 6, y1: o.y + 32, z0: o.z - 130, z1: o.z - 84 });
-    w.level.addSolid({ x0: o.x + RIG.crane.x - 8, x1: o.x + RIG.crane.x + 8, y0: o.y + 50, y1: o.y + 74, z0: o.z + RIG.crane.z - 8, z1: o.z + RIG.crane.z + 18 });
-    const sh = RIG.shield;
-    this.shieldBox = { x0: o.x - sh.half, x1: o.x + sh.half, y0: o.y + sh.y0, y1: o.y + sh.y1, z0: o.z + RIG.core.z - sh.half, z1: o.z + RIG.core.z + sh.half };
+    this.solids.push({ x0: -50 * RS, x1: 50 * RS, y0: 6 * RS, y1: 32 * RS, z0: -130 * RS, z1: -84 * RS });
+    this.solids.push({ x0: -13 * RS, x1: 13 * RS, y0: 50 * RS, y1: (56 + RIG.core.lift) * RS, z0: (RIG.core.z - 13) * RS, z1: (RIG.core.z + 13) * RS });
+    this.solids.push({ x0: (RIG.crane.x - 8) * RS, x1: (RIG.crane.x + 8) * RS, y0: 50 * RS, y1: 74 * RS, z0: (RIG.crane.z - 8) * RS, z1: (RIG.crane.z + 18) * RS });
     const self = this;
     this.core = {
-      pos: new THREE.Vector3(o.x, o.y + RIG.core.y, o.z + RIG.core.z), vel: new THREE.Vector3(), radius: 12, hp: BOSS.coreHp, maxHp: BOSS.coreHp,
+      pos: new THREE.Vector3(o.x, o.y + RIG.core.y * RS, o.z + RIG.core.z * RS), vel: new THREE.Vector3(), radius: 12 * RS, hp: BOSS.coreHp, maxHp: BOSS.coreHp,
       alive: true, targetable: false, name: 'COMMAND CORE',
       hit(dmg: number, at: THREE.Vector3) { self.hitCore(dmg, at); },
     };
@@ -81,26 +134,70 @@ export class ScrapHauler {
       const t = new Enemy('turret', 5, w);
       t.stats = { ...t.stats, hp: BOSS.turretHp, fire: BOSS.turretFire, damage: BOSS.turretDamage, name: 'RIG TURRET' };
       t.hp = t.maxHp = BOSS.turretHp; t.name = 'RIG TURRET';
-      t.place(o.x + sx * RIG.turret.x, o.y + RIG.turret.y, o.z + RIG.turret.z);
-      t.group.scale.setScalar(TSCALE); t.pos.y = o.y + RIG.turret.y + 6 * TURRET_SCALE * TSCALE; t.radius *= 1.4;
+      t.place(o.x + sx * RIG.turret.x * RS, o.y + RIG.turret.y * RS, o.z + RIG.turret.z * RS);
+      t.group.scale.setScalar(TSCALE); t.radius *= 1.6;
       t.fireT = 1 + (sx > 0 ? 0 : 0.75);
       this.turrets.push(t);
+    }
+    // boulders in the path of the treads
+    const rg = boulder().geometry(1), rm = voxMaterial();
+    for (const sx of [1, -1]) for (const front of [true, false]) for (let i = 0; i < 4; i++) {
+      const mesh = new THREE.Mesh(rg, rm);
+      const r: Rock = { mesh, lz: front ? -134 - i * 11 - rand(0, 5) : 126 + i * 11 + rand(0, 5), front, s: rand(7, 12), grow: 1, alive: true };
+      const x = o.x + sx * (RIG.pod.x + rand(-9, 9)) * RS, z = this.base.z + r.lz;
+      mesh.position.set(x, w.ground(x, z) - 0.5, z); mesh.rotation.y = rand(0, 6.28); mesh.scale.setScalar(r.s);
+      this.rocks.push(r); this.field.add(mesh);
     }
     this.wake(false);
   }
 
+  // A point on the rig, from model units to the world.
+  private wp(x: number, y: number, z: number, out: THREE.Vector3 = v1): THREE.Vector3 {
+    return out.set(this.origin.x + x * RS, this.origin.y + y * RS, this.origin.z + z * RS);
+  }
+
+  // Part of the rig overlapping a sphere, if any.
+  solidAt(x: number, y: number, z: number, r: number): AABB | null {
+    const o = this.origin, lx = x - o.x, ly = y - o.y, lz = z - o.z;
+    if (Math.abs(lx) > 140 + r || lz < -180 - r || lz > 140 + r || ly > 190 + r) return null;
+    for (const a of this.solids) {
+      if (lx > a.x0 - r && lx < a.x1 + r && ly > a.y0 - r && ly < a.y1 + r && lz > a.z0 - r && lz < a.z1 + r) return { x0: a.x0 + o.x, x1: a.x1 + o.x, y0: a.y0 + o.y, y1: a.y1 + o.y, z0: a.z0 + o.z, z1: a.z1 + o.z };
+    }
+    if (this.shieldUp) {
+      const s = RIG.shield, h = s.half * RS, cz = RIG.core.z * RS;
+      if (lx > -h - r && lx < h + r && ly > s.y0 * RS - r && ly < s.y1 * RS + r && lz > cz - h - r && lz < cz + h + r) return { x0: o.x - h, x1: o.x + h, y0: o.y + s.y0 * RS, y1: o.y + s.y1 * RS, z0: o.z + cz - h, z1: o.z + cz + h };
+    }
+    return null;
+  }
+
   // Asleep: lights out, turrets stowed, jaw shut. Awake: the opposite.
   wake(on: boolean): void {
-    this.lights.visible = on; this.beacons.visible = on;
+    this.lights.visible = on; this.beacons.visible = on; this.furnace.visible = on;
     this.rise = on ? 1 : 0; this.power = on ? 1 : 0;
     this.jawWant = on ? 0.15 : 0; this.jawOpen = this.jawWant;
+    this.showEyes(on);
     this.pose();
   }
 
+  private showEyes(on: boolean): void {
+    for (let i = 0; i < 2; i++) { this.eyes[i].visible = on && !this.eyeDead[i] && !this.rage; this.eyesRage[i].visible = on && !this.eyeDead[i] && this.rage; }
+  }
+
   private pose(): void {
-    const k = this.rise * this.rise * (3 - 2 * this.rise);
-    for (const t of this.turrets) t.group.position.y = this.origin.y + RIG.turret.y - (1 - k) * 15 * TSCALE;
-    this.jaw.rotation.x = -0.4 * this.jawOpen;
+    const o = this.origin, k = this.rise * this.rise * (3 - 2 * this.rise);
+    this.group.position.copy(o);
+    this.turrets.forEach((t, i) => {
+      const sx = i === 0 ? 1 : -1, x = o.x + sx * RIG.turret.x * RS, y = o.y + RIG.turret.y * RS, z = o.z + RIG.turret.z * RS;
+      t.group.position.set(x, y - (1 - k) * 15 * TSCALE, z);
+      t.pos.set(x, y + 6 * TURRET_SCALE * TSCALE, z);
+    });
+    this.core.pos.set(o.x, o.y + RIG.core.y * RS, o.z + RIG.core.z * RS);
+    if (!this.jawFall.on) { this.jaw.position.set(0, RIG.jaw.y, RIG.jaw.z); this.jaw.rotation.x = -0.5 * this.jawOpen; }
+    const off = this.drive / RS;
+    this.cleats.position.z = ((off % CLEAT_PITCH) + CLEAT_PITCH) % CLEAT_PITCH;
+    for (const a of this.arms) { a.root.rotation.y = -a.sx * a.yaw; a.boom.rotation.x = a.a; a.fore.rotation.x = a.b; }
+    this.group.updateMatrixWorld(true);
+    for (const a of this.arms) { a.root.getWorldPosition(a.shoulder); a.fore.getWorldPosition(a.elbow); a.drum.getWorldPosition(a.tip); }
   }
 
   // The fight starts: called when the intro ends (or straight away when it has been seen).
@@ -108,24 +205,31 @@ export class ScrapHauler {
     if (this.state !== 'dormant') return;
     this.wake(true);
     this.state = 'turrets';
+    this.roar(0.9);
     this.w.spawnArenaDrones(3);
+  }
+
+  // Jaw wide, fire from the furnace, and a noise to match.
+  roar(dur: number): void {
+    this.roarT = Math.max(this.roarT, dur);
+    this.w.audio.roar();
+    if (this.w.flight.pos.distanceTo(this.core.pos) < 800) this.w.shake(0.7);
   }
 
   // Boss intro, driven by the world's clock. Every pose is set from t, so skipping ahead is safe.
   intro(t: number, dt: number): void {
-    const w = this.w, o = this.origin;
+    const w = this.w;
     const at = (x: number) => t >= x && t - dt < x;
     if (at(0.9)) w.audio.bossWarning();
-    this.lights.visible = t > 1.6 || (t > 0.9 && Math.sin(t * 55) > 0); // the eyes flicker, then hold
-    if (at(2.4)) { w.audio.explosion(true); w.audio.charge(); w.shake(1.1); }
+    this.showEyes(t > 1.6 || (t > 0.9 && Math.sin(t * 55) > 0)); // the eyes flicker, then hold
+    this.lights.visible = t > 1.9; this.furnace.visible = t > 2.2;
+    if (at(2.4)) { w.audio.explosion(true); w.audio.roar(); w.shake(1.1); }
     this.jawWant = t > 2.4 && t < 3.9 ? 1 : t >= 3.9 ? 0.15 : 0;
-    if (t > 2.5 && t < 3.8) {
-      // furnace roar: fire from the mouth, flame from the stacks
-      for (let i = 0; i < 3; i++) w.particles.spawn({ x: o.x + rand(-28, 28), y: o.y + RIG.mouth.y + rand(-4, 4), z: o.z + RIG.mouth.z, vx: rand(-14, 14), vy: rand(-4, 14), vz: rand(-150, -70), life: rand(0.35, 0.7), s0: 5, s1: 2, c0: C.yellow, c1: C.magma, a0: 1, a1: 0.2 });
-      for (const sx of [-1, 1]) w.particles.spawn({ x: o.x + sx * RIG.stack.x, y: o.y + RIG.stack.y, z: o.z + RIG.stack.z, vx: rand(-4, 4), vy: rand(40, 70), vz: rand(-4, 4), life: 0.6, s0: 6, s1: 3, c0: C.amber, c1: C.magma, a0: 1, a1: 0.1 });
-    }
+    if (t > 2.5 && t < 3.8) this.flames(3);
     this.rise = clamp((t - 3.6) / 1.2, 0, 1);
     if (at(3.6)) w.audio.charge();
+    // both arms come up and smash the ground in the wide shot
+    if (at(4.5)) for (const a of this.arms) if (a.phase === 0) { a.phase = 1; a.t = 0; a.a0 = a.a; a.b0 = a.b; a.struck = true; }
     this.beacons.visible = t > 3.4 && Math.sin(t * 9) > -0.2;
     this.power = clamp((t - 4.4) / 1.7, 0, 1);
   }
@@ -137,8 +241,15 @@ export class ScrapHauler {
   reset(awake = false): void {
     this.state = 'dormant'; this.shieldUp = true; this.shield.position.y = 0; this.shield.visible = true;
     this.core.hp = BOSS.coreHp; this.core.alive = true; this.core.targetable = false;
-    this.coreMesh.visible = true; this.hullMat.uniforms.uFlash.value = 0;
+    this.coreMesh.visible = true; this.hullMat.uniforms.uFlash.value = 0; (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(0xffffff);
     this.shellT = 2; this.volleyT = 3; this.missileT = 5; this.charging = false;
+    this.rage = false; this.roarT = 0; this.breathT = 7; this.breathing = 0; this.stage = 0;
+    this.drive = 0; this.driveV = 0; this.driveDir = -1; this.origin.copy(this.base);
+    this.eyeDead = [false, false]; this.fireOn.fill(false);
+    this.plateOn = [true, true, true, true]; for (const p of this.plates) p.visible = true;
+    this.jawFall.on = false; this.jawFall.vy = 0; this.jawFall.landed = false; this.jaw.rotation.set(0, 0, 0);
+    this.arms.forEach((a, i) => { a.phase = 0; a.t = 0; a.cd = i === 0 ? 3.5 : 6.5; a.a = 0.55; a.b = -1.05; a.yaw = 1.1; a.struck = false; });
+    for (const r of this.rocks) { r.alive = true; r.grow = 1; r.mesh.visible = true; r.mesh.scale.setScalar(r.s); }
     for (const t of this.turrets) { t.hp = t.maxHp; t.alive = true; t.targetable = true; t.head!.visible = true; t.group.visible = true; t.fireT = 1.5; }
     this.wake(awake);
   }
@@ -150,36 +261,222 @@ export class ScrapHauler {
     this.w.audio.hit();
     if (this.core.hp <= 0) {
       this.core.hp = 0; this.core.alive = false; this.core.targetable = false;
-      this.state = 'dying'; this.t = 3.4;
+      this.state = 'dying'; this.t = DIE; this.boomT = 0; this.breathing = 0; this.charging = false;
+      this.roar(1.2);
       this.w.onBossDying();
     }
   }
 
+  // ---- effects ---------------------------------------------------------------------
+  // Fire out of the furnace mouth.
+  private flames(n: number): void {
+    const w = this.w;
+    for (let i = 0; i < n; i++) {
+      this.wp(rand(-28, 28), RIG.mouth.y + rand(-4, 4), RIG.mouth.z);
+      w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-18, 18), vy: rand(-6, 18), vz: rand(-190, -90), life: rand(0.35, 0.7), s0: 7, s1: 2.5, c0: C.yellow, c1: C.magma, a0: 1, a1: 0.2 });
+    }
+    for (const s of RIG.stacks) { this.wp(s.x, s.y, s.z); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-4, 4), vy: rand(50, 90), vz: rand(-4, 4), life: 0.6, s0: 8, s1: 3, c0: C.amber, c1: C.magma, a0: 1, a1: 0.1 }); }
+  }
+
+  // A plate of armour is blown clean off.
+  private blowPlate(i: number): void {
+    if (!this.plateOn[i]) return;
+    this.plateOn[i] = false; this.plates[i].visible = false;
+    const w = this.w, p = RIG.plates[i];
+    this.wp(p.x, p.y, p.z);
+    w.particles.explosion(v1.x, v1.y, v1.z, 15, this.plateCols[i]);
+    // the plate itself, in big tumbling pieces
+    const ox = i < 2 ? Math.sign(p.x) : 0, oz = i === 2 ? 1 : i === 3 ? -1 : 0;
+    for (let k = 0; k < 9; k++) {
+      w.particles.spawn({ x: v1.x + rand(-6, 6) * (ox ? 0.3 : 3), y: v1.y + rand(-8, 8), z: v1.z + rand(-6, 6) * (oz ? 0.3 : 5), vx: ox * rand(50, 120) + rand(-20, 20), vy: rand(20, 90), vz: oz * rand(50, 120) + rand(-25, 25), life: rand(1.4, 2.2), s0: rand(5, 9), s1: 4, c0: this.plateCols[i][k % this.plateCols[i].length], grav: 110, drag: 0.3 });
+    }
+    w.audio.explosion(false); w.audio.slam();
+    if (w.flight.pos.distanceTo(v1) < 700) w.shake(0.7);
+  }
+
+  private fires(dt: number, k: number): void {
+    const w = this.w;
+    RIG.fires.forEach((f, i) => {
+      if (!this.fireOn[i]) return;
+      if (Math.random() < dt * 16 * k) { this.wp(f.x + rand(-5, 5), f.y, f.z + rand(-5, 5)); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-5, 5) + 5, vy: rand(22, 46), vz: rand(-5, 5), life: rand(0.35, 0.7), s0: rand(5, 8), s1: 1.5, c0: Math.random() < 0.4 ? C.yellow : C.orange, c1: C.red, a0: 1, a1: 0.3 }); }
+      if (Math.random() < dt * 4 * k) { this.wp(f.x, f.y + 8, f.z); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(2, 10), vy: rand(16, 26), vz: rand(-3, 3), life: rand(1.8, 2.8), s0: 6, s1: 15, c0: C.shadow, c1: C.smoke, a0: 0.8, a1: 0.05 }); }
+    });
+  }
+
+  // Black smoke, heat haze, embers and dripping molten scrap.
+  private breathe(dt: number, dist: number): void {
+    const w = this.w, awake = this.power > 0 && this.state !== 'dead';
+    this.smokeT -= dt;
+    if (this.smokeT <= 0 && dist < 1700) {
+      const hot = this.rage || this.state === 'dying';
+      this.smokeT = this.state === 'dead' ? 0.3 : !awake ? 0.35 : hot ? 0.045 : 0.08;
+      const s = RIG.stacks[Math.floor(Math.random() * RIG.stacks.length)];
+      this.wp(s.x, s.y, s.z);
+      w.particles.spawn({ x: v1.x + rand(-3, 3), y: v1.y, z: v1.z + rand(-3, 3), vx: rand(4, 12), vy: rand(16, 26), vz: rand(-3, 3), life: rand(2.6, 3.6), s0: rand(6, 9), s1: rand(18, 26), c0: hot && Math.random() < 0.25 ? C.dusk : C.shadow, c1: C.smoke, a0: 0.9, a1: 0.04, drag: 0.15 });
+      // heat haze dancing over the stack
+      if (awake) w.particles.spawn({ x: v1.x + rand(-6, 6), y: v1.y + 4, z: v1.z + rand(-6, 6), vx: rand(-14, 14), vy: rand(50, 80), vz: rand(-14, 14), life: 0.32, s0: 2.2, s1: 1, c0: C.sandHi, c1: C.amber, a0: 0.3, a1: 0 });
+    }
+    if (!awake || dist > 1200) return;
+    // embers drift out of the furnace, more when the jaw is wide
+    this.emberT -= dt;
+    if (this.emberT <= 0) {
+      this.emberT = 1 / (7 + this.jawOpen * 40 + (this.rage ? 14 : 0));
+      this.wp(rand(-30, 30), RIG.mouth.y + rand(-5, 6), RIG.mouth.z - 2);
+      w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-12, 12), vy: rand(4, 26), vz: rand(-60, -14) * (0.5 + this.jawOpen), life: rand(0.8, 1.7), s0: 1.8, s1: 0.6, c0: C.yellow, c1: C.magma, a0: 1, a1: 0.4, grav: -8, drag: 0.6 });
+    }
+    // molten scrap drips from the teeth and from under the hull
+    this.dripT -= dt;
+    if (this.dripT <= 0) {
+      this.dripT = rand(0.12, 0.3) * (this.rage ? 0.5 : 1);
+      if (Math.random() < 0.7) this.wp(rand(-46, 46), RIG.jaw.y + 2 - this.jawOpen * 14, RIG.jaw.z - 44); else this.wp((Math.random() < 0.5 ? 1 : -1) * rand(20, 50), 14, rand(-70, 80));
+      w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vy: -6, life: 0.62, s0: 2.6, s1: 1.4, c0: C.yellow, c1: C.magma, grav: 130 });
+    }
+  }
+
+  // Treads: crawl back and forth, crush boulders, drag a wake of dust.
+  private crawl(dt: number): void {
+    const w = this.w, fighting = this.state === 'turrets' || this.state === 'opening' || this.state === 'core';
+    // The rig never drives at the ship: it backs away along its own length from whichever end the ship is at.
+    const dzP = w.flight.pos.z - this.origin.z;
+    if (dzP < -60) this.driveDir = 1; else if (dzP > 60) this.driveDir = -1;
+    let want = fighting ? this.driveDir * (this.rage ? 16 : 8.5) : 0;
+    if ((want > 0 && this.drive >= DRIVE) || (want < 0 && this.drive <= -DRIVE)) want = 0;
+    this.driveV += (want - this.driveV) * ease(dt, want * this.driveV < 0 ? 0.3 : 0.9); // brakes hard, pulls away slowly
+    this.drive += this.driveV * dt;
+    this.origin.z = this.base.z + this.drive;
+    const sp = Math.abs(this.driveV), near = w.flight.pos.distanceTo(this.core.pos) < 1100;
+    if (sp > 1 && near) {
+      // dust off both ends of every pod, heavier behind
+      const dir = Math.sign(this.driveV);
+      for (const sx of [1, -1]) for (const pz of RIG.pod.zs) for (const end of [1, -1]) {
+        if (Math.random() > dt * sp * (end === dir ? 0.5 : 1.6)) continue;
+        const x = this.origin.x + sx * (RIG.pod.x + rand(-13, 13)) * RS, z = this.origin.z + (pz + end * RIG.pod.len / 2) * RS;
+        w.particles.spawn({ x, y: w.ground(x, z) + 2, z, vx: sx * rand(2, 16), vy: rand(6, 20), vz: -dir * rand(4, 18), life: rand(0.9, 1.6), s0: 5, s1: rand(12, 18), c0: C.sandHi, c1: C.desert2, a0: 0.75, a1: 0.04, drag: 0.8 });
+      }
+    }
+    // boulders under the leading edge burst; new ones are shaken loose once the treads have backed away
+    const fz = (RIG.pod.zs[0] - RIG.pod.len / 2) * RS + this.drive, bz = (RIG.pod.zs[1] + RIG.pod.len / 2) * RS + this.drive;
+    for (const r of this.rocks) {
+      const gap = r.front ? fz - r.lz : r.lz - bz; // how far the tread still is from the boulder
+      if (r.alive) {
+        if (r.grow < 1) { r.grow = Math.min(1, r.grow + dt * 1.2); r.mesh.scale.setScalar(r.s * r.grow); }
+        if (gap < r.s * 0.3) {
+          r.alive = false; r.mesh.visible = false; this.crushed++;
+          const p = r.mesh.position;
+          for (let i = 0; i < 9; i++) w.particles.spawn({ x: p.x + rand(-3, 3), y: p.y + 2, z: p.z + rand(-3, 3), vx: rand(-45, 45), vy: rand(20, 70), vz: rand(-45, 45), life: rand(0.7, 1.3), s0: rand(1.6, r.s * 0.4), s1: 1, c0: i % 2 ? C.rust2 : C.desert, grav: 120, drag: 0.4 });
+          for (let i = 0; i < 5; i++) w.particles.spawn({ x: p.x, y: p.y + 2, z: p.z, vx: rand(-14, 14), vy: rand(6, 16), vz: rand(-14, 14), life: 1.3, s0: 6, s1: 15, c0: C.sandHi, c1: C.desert2, a0: 0.8, a1: 0.05, drag: 1 });
+          if (near) { w.audio.crush(); if (w.flight.pos.distanceTo(p) < 420) w.shake(0.25); }
+        }
+      } else if (gap > 34 && fighting) { r.alive = true; r.grow = 0.05; r.mesh.visible = true; r.mesh.scale.setScalar(r.s * 0.05); }
+    }
+  }
+
+  // Grinder arms: follow the ship, rear up and smash the ground.
+  private swing(dt: number): void {
+    const w = this.w, P = w.flight.pos, fighting = this.state === 'turrets' || this.state === 'opening' || this.state === 'core';
+    const limp = this.state === 'dying' || this.state === 'dead';
+    this.armHitT = Math.max(0, this.armHitT - dt);
+    for (const a of this.arms) {
+      a.drum.rotation.x += dt * (limp ? 0 : a.phase === 3 ? 26 : a.phase === 2 ? 20 : 7);
+      if (limp) { a.phase = 0; a.a += (-0.42 - a.a) * ease(dt, 0.5); a.b += (-0.8 - a.b) * ease(dt, 0.5); continue; }
+      // which way to reach: toward the ship if it is on this side, else a slow sweep
+      const dx = (P.x - a.shoulder.x) * a.sx, dz = -(P.z - a.shoulder.z);
+      const want = dx > 10 ? clamp(Math.atan2(dx, dz), 0.85, 2.0) : 1.15 + Math.sin(w.time * 0.5 + a.sx) * 0.3;
+      if (a.phase <= 1) a.yaw += clamp(want - a.yaw, -0.9 * dt, 0.9 * dt);
+      a.t += dt;
+      if (a.phase === 0) {
+        a.a += (0.55 + Math.sin(w.time * 0.8 + a.sx * 2) * 0.07 - a.a) * ease(dt, 0.3); a.b += (-1.05 + Math.sin(w.time * 1.1 + a.sx) * 0.06 - a.b) * ease(dt, 0.3);
+        if (fighting && w.playerAlive) { a.cd -= dt; if (a.cd <= 0 && P.distanceTo(this.core.pos) < 760) { a.phase = 1; a.t = 0; a.a0 = a.a; a.b0 = a.b; a.struck = false; w.audio.servo(); } }
+      } else if (a.phase === 1) {
+        const k = clamp(a.t / 0.75, 0, 1), s = k * k * (3 - 2 * k);
+        a.a = lerp(a.a0, 1.05, s); a.b = lerp(a.b0, -0.2, s);
+        if (k >= 1) { a.phase = 2; a.t = 0; }
+      } else if (a.phase === 2) {
+        const k = clamp(a.t / 0.17, 0, 1);
+        a.a = lerp(1.05, -0.4, k * k); a.b = lerp(-0.2, -0.72, k * k);
+        if (k >= 1) { a.phase = 3; a.t = 0; this.impact(a); }
+      } else if (a.phase === 3) {
+        if (Math.random() < dt * 30) w.particles.sparks(a.tip.x + rand(-6, 6), a.tip.y - 4, a.tip.z + rand(-6, 6), C.orange, 2, 60);
+        if (a.t > 0.55) { a.phase = 4; a.t = 0; }
+      } else {
+        const k = clamp(a.t / 1.0, 0, 1), s = k * k * (3 - 2 * k);
+        a.a = lerp(-0.4, 0.55, s); a.b = lerp(-0.72, -1.05, s);
+        if (k >= 1) { a.phase = 0; a.cd = this.rage ? rand(2.4, 3.8) : rand(5, 8); }
+      }
+      // the arm is solid enough to hurt: worst while it is coming down
+      if (fighting && w.playerAlive && this.armHitT <= 0 && !w.cine) {
+        const d = Math.min(segDist(P, a.shoulder, a.elbow), segDist(P, a.elbow, a.tip));
+        if (d < (a.phase === 2 ? 15 : 10)) { this.armHitT = 1; w.damagePlayer(a.phase === 2 ? BOSS.slamDamage : BOSS.armDamage); w.particles.sparks(P.x, P.y, P.z, C.orange, 8, 60); w.audio.clank(); }
+      }
+    }
+  }
+
+  // The drum hits the ground.
+  private impact(a: Arm): void {
+    const w = this.w, P = w.flight.pos;
+    this.pose();
+    const x = a.tip.x, z = a.tip.z, y = w.ground(x, z);
+    for (let i = 0; i < 14; i++) w.particles.spawn({ x: x + rand(-8, 8), y: y + 2, z: z + rand(-8, 8), vx: rand(-70, 70), vy: rand(40, 130), vz: rand(-70, 70), life: rand(0.8, 1.6), s0: rand(2, 6), s1: 1.4, c0: i % 3 === 0 ? C.rust : i % 3 === 1 ? C.rust2 : C.desert, grav: 150, drag: 0.3 });
+    for (let i = 0; i < 12; i++) { const an = (i / 12) * Math.PI * 2; w.particles.spawn({ x, y: y + 2, z, vx: Math.cos(an) * 60, vy: rand(4, 14), vz: Math.sin(an) * 60, life: 1.1, s0: 6, s1: 17, c0: C.sandHi, c1: C.desert2, a0: 0.85, a1: 0.04, drag: 1.6 }); }
+    w.particles.sparks(x, y + 4, z, C.yellow, 12, 90);
+    const d = P.distanceTo(a.tip);
+    if (d < 900) { w.audio.slam(); w.shake(clamp(1.3 - d / 600, 0.25, 1.2)); }
+    if (!a.struck && d < 30 && w.playerAlive && !w.cine) { a.struck = true; w.damagePlayer(BOSS.slamDamage); }
+  }
+
+  // The eyes follow the ship.
+  private watch(dt: number): void {
+    const P = this.w.flight.pos, E = RIG.eye;
+    for (let i = 0; i < 2; i++) {
+      const sx = i === 0 ? 1 : -1;
+      this.wp(sx * E.x, E.y, E.z, v2);
+      const dz = Math.max(40, v2.z - P.z), ahead = P.z < v2.z;
+      let ex = ahead ? clamp(((P.x - v2.x) / dz) * 12, -E.rx, E.rx) : Math.sin(this.w.time * 0.7) * E.rx;
+      let ey = ahead ? clamp(((P.y - v2.y) / dz) * 12, -E.ry, E.ry) : 0;
+      if (this.state === 'dormant' && this.power <= 0) { ex = 0; ey = 0; }
+      const m = this.eyes[i], k = ease(dt, 0.14);
+      m.position.x += (sx * E.x + ex - m.position.x) * k; m.position.y += (E.y + ey - m.position.y) * k;
+      this.eyesRage[i].position.copy(m.position);
+    }
+  }
+
   update(dt: number): void {
-    const w = this.w, P = w.flight.pos, o = this.origin;
+    const w = this.w, P = w.flight.pos;
+    this.crawl(dt);
+    this.swing(dt);
+    this.watch(dt);
+    this.pose();
+    const o = this.origin;
     for (const t of this.turrets) { if (this.state === 'dormant' || this.state === 'dying' || this.state === 'dead') { t.flash = Math.max(0, t.flash - dt * 6); t.mat.uniforms.uFlash.value = 0; } else t.update(dt); }
     const dist = P.distanceTo(this.core.pos);
-    // stack smoke
-    this.smokeT -= dt;
-    if (this.smokeT <= 0 && dist < 1500 && this.state !== 'dead') {
-      this.smokeT = 0.16;
-      const sx = Math.random() < 0.5 ? RIG.stack.x : -RIG.stack.x;
-      w.particles.spawn({ x: o.x + sx, y: o.y + RIG.stack.y, z: o.z + RIG.stack.z, vx: rand(-2, 2) + 6, vy: rand(10, 16), vz: rand(-2, 2), life: 2.2, s0: 5, s1: 11, c0: C.smoke, c1: C.dusk2, a0: 0.7, a1: 0.08 });
-    }
+    this.breathe(dt, dist);
+    this.fires(dt, this.state === 'dead' ? 0.6 : 1);
     this.flash = Math.max(0, this.flash - dt * 7);
     // whatever is taking damage flashes white: the core with its cage, a turret with its sponson
     this.coreMat.uniforms.uFlash.value = this.plinthMat.uniforms.uFlash.value = this.flash > 0.25 ? 1 : 0;
     this.turrets.forEach((t, i) => { this.sponsonMats[i].uniforms.uFlash.value = t.alive && t.flash > 0.25 && this.active ? 1 : 0; });
-    const pulse = 1 + Math.sin(w.time * 6) * 0.06 + (this.charging ? 0.25 : 0);
+    const pulse = 1 + Math.sin(w.time * 6) * 0.06 + (this.charging ? 0.25 : 0) + (this.rage ? 0.12 + Math.sin(w.time * 17) * 0.06 : 0);
     this.coreMesh.scale.setScalar(pulse);
-    this.coreMesh.rotation.y += dt * (this.state === 'core' ? 1.6 : 0.4);
-    // moving parts: radar turns, crane swings, beacons blink, the jaw works
+    this.coreMesh.rotation.y += dt * (this.state === 'core' ? (this.rage ? 3.4 : 1.6) : 0.4);
+    // moving parts: radar turns, crane swings, beacons blink, the furnace flickers, the jaw works
     const live = this.state !== 'dead' && this.power > 0;
-    if (live) this.radar.rotation.y += dt * 1.7;
+    if (live) this.radar.rotation.y += dt * (this.rage ? 4.5 : 1.7);
     if (this.state !== 'dead') this.crane.rotation.y = -0.22 + Math.sin(w.time * 0.35) * 0.3;
-    if (this.active) { this.beacons.visible = Math.sin(w.time * 9) > -0.2; if (this.state !== 'dying') this.jawWant = this.shellT < 0.55 ? 1 : 0.15; }
-    this.jawOpen += (this.jawWant - this.jawOpen) * ease(dt, 0.12);
-    this.pose();
+    this.roarT = Math.max(0, this.roarT - dt);
+    if (this.active) {
+      this.beacons.visible = Math.sin(w.time * (this.rage ? 18 : 9)) > -0.2;
+      if (this.state !== 'dying') this.jawWant = this.roarT > 0 || this.breathing > 0 ? 1 : this.shellT < 0.55 ? 0.8 : 0.15 + (this.rage ? 0.12 : 0);
+      else this.jawWant = this.roarT > 0 ? 1 : 0.5 + Math.sin(w.time * 9) * 0.3;
+      if (this.roarT > 0 && this.state !== 'dying') this.flames(2);
+    }
+    this.jawOpen += (this.jawWant - this.jawOpen) * ease(dt, this.jawWant > this.jawOpen ? 0.07 : 0.16);
+    const fl = 0.85 + this.jawOpen * 0.5 + Math.sin(w.time * 23) * 0.08 + Math.sin(w.time * 37) * 0.06;
+    this.furnace.scale.y = fl; this.furnace.position.y = 28 * (1 - fl);
+    // red hot in a rage
+    if (this.rage && (this.state === 'core' || this.state === 'opening')) {
+      this.hullMat.uniforms.uFlash.value = 0.27 + Math.sin(w.time * 7) * 0.09;
+      (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.magma);
+    }
 
     switch (this.state) {
       case 'dormant':
@@ -187,69 +484,167 @@ export class ScrapHauler {
         break;
       case 'turrets':
         this.shells(dt, dist, 2.8);
+        this.turrets.forEach((t, i) => { if (!t.alive && this.plateOn[i]) { this.blowPlate(i); this.fireOn[i] = true; } });
         if (this.turrets.every((t) => !t.alive)) {
           this.state = 'opening'; this.t = 1.8;
           w.banner('ARMOUR SHUTTERS FAILING', 'HIT THE COMMAND CORE', 3);
           w.audio.bossWarning();
+          this.roar(1.3);
         }
         break;
       case 'opening':
         this.t -= dt;
         this.shield.position.y = -RIG.shield.drop * (1 - Math.max(0, this.t) / 1.8);
-        if (Math.random() < dt * 14) w.particles.sparks(o.x + rand(-18, 18), o.y + 58, o.z + RIG.core.z + rand(-18, 18), C.orange, 3, 30);
+        if (Math.random() < dt * 14) { this.wp(rand(-18, 18), 58 + RIG.core.lift, RIG.core.z + rand(-18, 18)); w.particles.sparks(v1.x, v1.y, v1.z, C.orange, 3, 30); }
         if (this.t <= 0) { w.radio('core', 'rixa', ['THE CORE IS OPEN!', 'ALL GUNS ON THAT', 'FIGHTER!'], 4); this.state = 'core'; w.spawnArenaDrones(2); this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
         break;
       case 'core': {
-        const low = this.core.hp < this.core.maxHp * 0.5;
-        this.shells(dt, dist, low ? 3.0 : 3.8);
+        const f = this.core.hp / this.core.maxHp, low = f < 0.5;
+        this.damage(f);
+        this.shells(dt, dist, this.rage ? 2.2 : low ? 3.0 : 3.8);
         if (dist < 1000 && w.playerAlive) {
           this.volleyT -= dt;
           if (this.volleyT < 0.8 && !this.charging) { this.charging = true; w.audio.charge(); }
           if (this.volleyT <= 0) {
-            this.charging = false; this.volleyT = low ? 2.5 : 3.4;
-            this.volley(low ? 7 : 5);
+            this.charging = false; this.volleyT = this.rage ? 1.9 : low ? 2.5 : 3.4;
+            this.volley(this.rage ? 9 : low ? 7 : 5);
           }
-          if (this.core.hp < this.core.maxHp * 0.65) {
+          if (f < 0.65) {
             this.missileT -= dt;
             if (this.missileT <= 0) {
-              this.missileT = low ? 5 : 7;
-              v1.set(o.x + rand(-8, 8), o.y + RIG.rack.y, o.z + RIG.rack.z);
+              this.missileT = this.rage ? 3.6 : low ? 5 : 7;
+              this.wp(rand(-8, 8), RIG.rack.y, RIG.rack.z);
               w.spawnEnemyMissile(v1, UP);
             }
           }
+          this.breath(dt, dist);
         }
         break;
       }
-      case 'dying':
-        this.t -= dt; this.boomT -= dt;
-        if (this.boomT <= 0) {
-          this.boomT = 0.13;
-          w.particles.explosion(o.x + rand(-70, 70), o.y + rand(10, 90), o.z + rand(-105, 90), rand(7, 15), this.colours);
-          w.audio.explosion(false); w.shake(0.35);
-        }
-        if (this.t <= 0) {
-          this.state = 'dead';
-          for (let i = 0; i < 7; i++) w.particles.explosion(o.x + rand(-45, 45), o.y + rand(30, 80), o.z + rand(-70, 60), 24, this.colours);
-          this.lights.visible = false; this.beacons.visible = false; this.jawWant = 1;
-          w.audio.explosion(true); w.shake(1.6);
-          this.coreMesh.visible = false;
-          this.hullMat.uniforms.uFlash.value = 0.62;
-          (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.navy);
-          w.onBossDestroyed();
-        }
-        break;
-      case 'dead':
-        if (Math.random() < dt * 5) w.particles.spawn({ x: o.x + rand(-55, 55), y: o.y + rand(45, 75), z: o.z + rand(-80, 80), vy: rand(10, 20), life: 2.5, s0: 6, s1: 14, c0: C.smoke, c1: C.dusk, a0: 0.8, a1: 0.05 });
-        break;
+      case 'dying': this.die(dt); break;
+      case 'dead': break;
     }
+  }
+
+  // The rig comes apart as the core's armour goes: plates, fires, an eye, then the rage.
+  private damage(f: number): void {
+    const w = this.w;
+    if (this.stage < 1 && f < 0.82) { this.stage = 1; this.blowPlate(2); this.fireOn[2] = true; }
+    if (this.stage < 2 && f < 0.62) {
+      this.stage = 2; this.blowPlate(3); this.fireOn[3] = true;
+      // one eye goes dark
+      this.eyeDead[0] = true; this.showEyes(true);
+      this.wp(RIG.eye.x, RIG.eye.y, RIG.eye.z - 3); w.particles.explosion(v1.x, v1.y, v1.z, 7, [C.amber, C.graphite, C.steel]); w.particles.sparks(v1.x, v1.y, v1.z, C.yellow, 14, 80);
+    }
+    if (this.stage < 3 && f < 0.48) { this.stage = 3; this.fireOn[4] = this.fireOn[5] = true; this.wp(RIG.fires[4].x, RIG.fires[4].y, RIG.fires[4].z); w.particles.explosion(v1.x, v1.y, v1.z, 12, this.colours); w.audio.explosion(false); }
+    if (this.stage < 4 && f < BOSS.rageAt) {
+      this.stage = 4; this.rage = true; this.fireOn[6] = this.fireOn[7] = true;
+      this.showEyes(true);
+      this.roar(1.5); w.audio.bossWarning();
+      w.banner('THE RIG IS RUNNING RED HOT', 'FINISH THE CORE', 3.2);
+      w.radio('rage', 'rixa', ['YOU WILL NOT TAKE', 'MY RIG. FULL BURN!'], 4);
+      this.breathT = Math.min(this.breathT, 2.5);
+    }
+    // the dead socket spits sparks now and then
+    if (this.eyeDead[0] && Math.random() < 0.02) { this.wp(RIG.eye.x + rand(-5, 5), RIG.eye.y, RIG.eye.z - 2); w.particles.sparks(v1.x, v1.y, v1.z, C.cyan, 3, 40); }
+  }
+
+  // Fire breath: the jaw gapes and roars for a moment, then a stream of fire follows the ship.
+  private breath(dt: number, dist: number): void {
+    const w = this.w, P = w.flight.pos;
+    this.wp(0, RIG.mouth.y, RIG.mouth.z - 8, v2);
+    if (this.breathing > 0) {
+      this.breathing -= dt;
+      if (this.breathing < 1.05) {
+        this.flames(2);
+        this.breathShot -= dt;
+        if (this.breathShot <= 0) {
+          this.breathShot = 0.1;
+          const sp = 175, d = v2.distanceTo(P);
+          v2.x += rand(-20, 20); v2.y += rand(-3, 3);
+          // lead the ship: two passes are enough to settle where the fire and the ship meet
+          let tt = d / sp; tt = v1.copy(P).addScaledVector(w.flight.vel, tt).distanceTo(v2) / sp; tt = v1.copy(P).addScaledVector(w.flight.vel, tt).distanceTo(v2) / sp;
+          v1.copy(P).addScaledVector(w.flight.vel, tt * 0.94).sub(v2).normalize();
+          v1.x += rand(-0.045, 0.045); v1.y += rand(-0.035, 0.035); v1.normalize();
+          w.spawnBolt(v2.x, v2.y, v2.z, v1, sp, BOSS.breathDamage, 1, C.magma, 8, 3.6);
+        }
+      }
+      return;
+    }
+    this.breathT -= dt;
+    // only at a ship in front of the face
+    if (this.breathT <= 0 && P.z < v2.z - 60 && dist < 640 && Math.abs(P.x - v2.x) < (v2.z - P.z) * 1.2 && w.level.terrain.lineClear(v2, P)) {
+      this.breathT = this.rage ? 6 : 10; this.breathing = 1.95; this.breathShot = 0;
+      this.roar(1.9);
+    }
+  }
+
+  // Death: explosions march from stern to skull, the stacks go, the eyes fail, the jaw drops
+  // off, the core runs away, and the whole rig goes up.
+  private die(dt: number): void {
+    const w = this.w, o = this.origin, e0 = DIE - this.t;
+    this.t -= dt; this.boomT -= dt;
+    const e = DIE - this.t, at = (x: number) => e >= x && e0 < x;
+    if (this.boomT <= 0) {
+      this.boomT = e < 3.6 ? 0.15 : 0.32;
+      const k = clamp(e / 3.6, 0, 1), side = Math.random() < 0.5 ? 1 : -1;
+      if (e < 3.6) this.wp(side * rand(18, 64), rand(26, 84), 95 - k * 205 + rand(-12, 12)); else this.wp(rand(-60, 60), rand(20, 90), rand(-105, 90));
+      w.particles.explosion(v1.x, v1.y, v1.z, rand(8, 15), this.colours);
+      w.audio.explosion(false); w.shake(0.35);
+    }
+    if (at(1.0)) for (let i = 0; i < 4; i++) { this.blowPlate(i); }
+    if (at(0.4)) this.fireOn.fill(true);
+    if (at(2.0)) { for (const s of RIG.stacks) { this.wp(s.x, s.y - 6, s.z); w.particles.explosion(v1.x, v1.y, v1.z, 18, [C.rustDeep, C.graphite, C.gunmetal]); } w.audio.explosion(true); w.shake(0.9); }
+    // eyes gutter and go out
+    if (e > 2.4 && e < 3.4) { const on = Math.sin(e * 60) > 0.2; for (let i = 0; i < 2; i++) { const m = this.rage ? this.eyesRage[i] : this.eyes[i]; m.visible = on && !this.eyeDead[i]; } }
+    if (at(3.4)) { this.eyeDead = [true, true]; this.showEyes(false); this.lights.visible = false; }
+    // the jaw tears loose and falls
+    if (at(3.0)) { this.jawFall.on = true; this.jawFall.vy = 0; this.wp(0, RIG.jaw.y, RIG.jaw.z); w.particles.explosion(v1.x - 50, v1.y, v1.z, 10, this.colours); w.particles.explosion(v1.x + 50, v1.y, v1.z, 10, this.colours); w.audio.explosion(false); }
+    if (this.jawFall.on && !this.jawFall.landed) {
+      this.jawFall.vy -= 120 * dt;
+      this.jaw.position.y += this.jawFall.vy * dt; this.jaw.position.z -= 14 * dt; this.jaw.rotation.x = Math.max(-0.5, this.jaw.rotation.x) + dt * 0.5;
+      if (this.jaw.position.y <= 8.5) {
+        this.jaw.position.y = 8.5; this.jaw.rotation.x = 0.06; this.jawFall.landed = true;
+        this.wp(0, 2, this.jaw.position.z - 20);
+        for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; w.particles.spawn({ x: v1.x + Math.cos(an) * 40, y: v1.y, z: v1.z + Math.sin(an) * 20, vx: Math.cos(an) * 50, vy: rand(6, 18), vz: Math.sin(an) * 50, life: 1.3, s0: 7, s1: 18, c0: C.sandHi, c1: C.desert2, a0: 0.85, a1: 0.04, drag: 1.4 }); }
+        w.audio.slam(); w.shake(1.0);
+      }
+    }
+    // the core runs away: brighter, bigger, the hull flickering white
+    if (at(3.7) || at(4.7)) w.audio.charge();
+    if (e > 3.6) {
+      const k = clamp((e - 3.6) / (DIE - 3.6), 0, 1);
+      this.coreMesh.scale.setScalar(1 + k * 1.1 + Math.sin(e * 40) * 0.1 * k);
+      this.coreMat.uniforms.uFlash.value = Math.sin(e * (20 + k * 50)) > 0 ? k : 0;
+      this.hullMat.uniforms.uFlash.value = Math.sin(e * (16 + k * 44)) > 0.3 ? 0.1 + k * 0.5 : 0.04;
+      (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(k > 0.6 ? C.pale : C.amber);
+      if (Math.random() < dt * 30) { this.wp(rand(-20, 20), RIG.core.y + rand(-16, 16), RIG.core.z + rand(-20, 20)); w.particles.sparks(v1.x, v1.y, v1.z, C.yellow, 4, 90); }
+    }
+    if (this.t > 0) return;
+    // final blast
+    this.state = 'dead';
+    for (let i = 0; i < 14; i++) { this.wp(rand(-62, 62), rand(24, 96), rand(-112, 92)); w.particles.explosion(v1.x, v1.y, v1.z, rand(22, 32), this.colours); }
+    const gy = o.y + 3;
+    for (let i = 0; i < 44; i++) { const an = (i / 44) * Math.PI * 2; w.particles.spawn({ x: o.x + Math.cos(an) * 60, y: gy, z: o.z + Math.sin(an) * 90, vx: Math.cos(an) * 250, vy: rand(4, 18), vz: Math.sin(an) * 250, life: 1.3, s0: 9, s1: 22, c0: C.pale, c1: C.desert2, a0: 0.95, a1: 0.03, drag: 1.1 }); }
+    for (let i = 0; i < 50; i++) { this.wp(rand(-50, 50), rand(40, 90), rand(-90, 80)); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-130, 130), vy: rand(80, 260), vz: rand(-130, 130), life: rand(1.6, 2.8), s0: rand(3, 9), s1: 2, c0: this.colours[i % this.colours.length], grav: 120, drag: 0.2 }); }
+    this.lights.visible = false; this.beacons.visible = false; this.furnace.visible = false; this.showEyes(false);
+    this.jawWant = 1; this.rage = false;
+    w.audio.explosion(true); w.audio.slam(); w.shake(2.4); w.flashT = 1;
+    this.coreMesh.visible = false; this.coreMat.uniforms.uFlash.value = 0;
+    this.hullMat.uniforms.uFlash.value = 0.62;
+    (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.navy);
+    this.fireOn.fill(true);
+    // the blast takes the rig's escort with it
+    for (const en of w.enemies) if (en.alive && en.enc === 5) en.hit(9999, en.pos);
+    w.onBossDestroyed();
   }
 
   // Slow, heavy shells from the furnace mouth; the jaw drops just before each one.
   private shells(dt: number, dist: number, interval: number): void {
     const w = this.w;
     this.shellT -= dt;
-    if (this.shellT > 0 || dist > 950 || !w.playerAlive) return;
-    v1.set(this.origin.x, this.origin.y + RIG.mouth.y, this.origin.z + RIG.mouth.z);
+    if (this.shellT > 0 || dist > 950 || !w.playerAlive || this.breathing > 0) return;
+    this.wp(0, RIG.mouth.y, RIG.mouth.z);
     if (!w.level.terrain.lineClear(v1, w.flight.pos)) { this.shellT = 0.4; return; }
     this.shellT = interval;
     const sp = 185, d = v1.distanceTo(w.flight.pos);
@@ -266,7 +661,7 @@ export class ScrapHauler {
     for (let i = 0; i < n; i++) {
       const a = (i - (n - 1) / 2) * 7.5 * D2R;
       v1.copy(v2).applyQuaternion(tq.setFromAxisAngle(UP, a));
-      w.spawnBolt(c.x + v1.x * 12, c.y + v1.y * 12, c.z + v1.z * 12, v1, sp, BOSS.volleyDamage, 1, C.magma, 6, 1.6);
+      w.spawnBolt(c.x + v1.x * 16, c.y + v1.y * 16, c.z + v1.z * 16, v1, sp, BOSS.volleyDamage, 1, C.magma, 6, 1.6);
     }
     w.audio.enemyLaser(); w.audio.explosion(false);
   }

@@ -473,13 +473,13 @@ export class Enemy implements Target {
     // bearing of the player from the rig; held while the player is close in, so the ring does not whip round
     const px = P.x - o.x, pz = P.z - o.z, pr = Math.hypot(px, pz);
     if (this.ringA > 1e8) this.ringA = Math.atan2(this.pos.x - o.x, this.pos.z - o.z);
-    if (pr > 190) {
+    if (pr > 250) {
       let da = Math.atan2(px, pz) + (this.slot - (this.slots - 1) / 2) * 0.55 - this.ringA;
       while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
       this.ringA += clamp(da, -0.55 * dt, 0.55 * dt);
     }
-    const R = 132 + (this.slot % 2) * 22;
-    v1.set(o.x + Math.sin(this.ringA) * R, o.y + 84 + this.slot * 15 + Math.sin(w.time * 1.1 + this.slot * 2) * 9, o.z + Math.cos(this.ringA) * R);
+    const R = 196 + (this.slot % 2) * 26; // clear of the hull and the grinder arms
+    v1.set(o.x + Math.sin(this.ringA) * R, o.y + 118 + this.slot * 17 + Math.sin(w.time * 1.1 + this.slot * 2) * 9, o.z + Math.cos(this.ringA) * R);
     des.copy(v1).sub(this.pos);
     const dg = des.length();
     des.multiplyScalar(Math.min(1.8, S.speed / Math.max(dg, 0.001)));

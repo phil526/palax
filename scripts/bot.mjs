@@ -71,7 +71,7 @@ await p.evaluate((skill) => {
     else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, 5800);
     else aim = new V(Math.sin(wob * 0.5) * 150, 130, pos.z + 240);
     const d = aim.clone().sub(pos).normalize();
-    for (const look of [0.4, 0.8, 1.3]) { const q = pos.clone().addScaledVector(f.fwd, f.speed * look); if (w.ground(q.x, q.z) > q.y - 16 || w.level.solidAt(q.x, q.y, q.z, 12)) { d.y += 1.4 / look * 0.5; } }
+    for (const look of [0.4, 0.8, 1.3]) { const q = pos.clone().addScaledVector(f.fwd, f.speed * look); if (w.ground(q.x, q.z) > q.y - 16 || w.solidHit(q.x, q.y, q.z, 12)) { d.y += 1.4 / look * 0.5; } }
     if (tgt && best < 170) d.y += 0.9;
     if (pos.y > 235) d.y -= (pos.y - 235) * 0.04;
     d.normalize();

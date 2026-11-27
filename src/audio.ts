@@ -92,6 +92,10 @@ export class Audio {
   menu(): void { this.tone('square', 660, 660, 0.04, 0.05); }
   select(): void { this.tone('square', 660, 660, 0.05, 0.06); this.tone('square', 990, 990, 0.08, 0.06, 0.05); }
   clear(): void { [523, 659, 784].forEach((f, i) => this.tone('square', f, f, 0.12, 0.06, i * 0.1)); }
+  roar(): void { this.burst(1.4, 0.5, 520, 80); this.tone('sawtooth', 96, 42, 1.3, 0.22); this.tone('square', 61, 36, 1.3, 0.12); this.tone('sawtooth', 143, 60, 0.9, 0.08, 0.05); }
+  slam(): void { this.burst(0.55, 0.55, 700, 40); this.tone('sine', 92, 26, 0.55, 0.4); }
+  crush(): void { this.burst(0.3, 0.22, 1800, 200, 'bandpass'); this.tone('triangle', 140, 50, 0.2, 0.1); }
+  servo(): void { this.tone('sawtooth', 110, 270, 0.7, 0.05); }
   charge(): void { this.tone('sawtooth', 120, 700, 0.7, 0.07); }
   bossWarning(): void { for (let i = 0; i < 3; i++) { this.tone('sawtooth', 300, 600, 0.35, 0.09, i * 0.5); this.tone('sawtooth', 600, 300, 0.15, 0.09, i * 0.5 + 0.35); } }
   win(): void { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone('square', f, f, 0.18, 0.07, i * 0.14)); }

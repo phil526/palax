@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8, 27 November 2026
+
+A Scrap-Hauler worth being afraid of.
+
+- Scale: the rig is 35 percent bigger and fills the arena.
+- A skull for a face: a heavy scowling brow, sunken eye sockets, a nose cavity, jagged teeth and corner fangs, horns, and spikes along the skirts.
+- Grinder arms: two jointed arms with spinning drums follow the ship, rear up and smash the arena floor. Being under one costs 14 armour, brushing an arm 10.
+- Roaring furnace: the jaw gapes and roars before the big attacks, with flames and embers. New attack in the core phase: fire breath, a one second stream of fire after a one second roar. The eyes follow the ship.
+- Trophies: a Resistance fighter chained to the flank, another hanging gutted from the crane, wing panels nailed to the tower, torn Jackal banners, a kill tally, and Rixa's mark on the forehead plate and the tower.
+- Smoke and heat: four stacks pouring black smoke, heat haze, sparks and molten scrap dripping from the jaw.
+- Treads: the rig drives on its tracks, crushes the boulders in its way and drags a wake of dust. It only ever backs away from the ship, never drives at it.
+- Visible damage: each turret you destroy blows a flank plate off and starts a fire; the stern plate goes at 82 percent core armour; the forehead plate and one eye at 62 percent; more fires at 48 percent.
+- Rage below 35 percent: the hull glows red-hot, the remaining eye turns red, the treads and arms speed up, and shells, volleys, missiles and fire breath come faster. Rixa has a new line.
+- Death sequence, six seconds: explosions march from stern to skull, the plates fly off, the stacks blow, the eyes gutter out, the jaw tears loose and drops, the core runs away, then one blast with a shock ring that takes the last drones with it.
+- The command core now stands on a reactor column above the skull, so it can still be hit from straight ahead.
+- 87 automated checks.
+
 ## 0.7, 27 November 2026
 
 Enemies in front, and a barrel roll you can find.

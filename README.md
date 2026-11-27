@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.7, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.8, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 78 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 87 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -82,7 +82,7 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 - Score: enemies, rings and the rig add to a score shown at the top of the screen and on the results.
 - Drops: the gunship drops a plasma bomb, the bridge's Shield Drone drops a shield bubble and the gunship's drops a small repair.
 - Lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart. The checkpoint keeps missiles, bombs, cannon level, extended armour and the extra life.
-- Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Shield Drones, Sand Skiffs, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white.
+- Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Shield Drones, Sand Skiffs, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white. Since 0.8 it is a skull-faced crawler 35 percent bigger than before: its eyes follow the ship, two grinder arms smash the floor, the furnace roars and breathes fire, the treads crush boulders, plates blow off and fires start as it is shot up, it rages below 35 percent core armour, and it dies in a six second sequence that ends with the jaw dropping off and one last blast.
 - Shield Drones (24 HP) throw a teal shield over one other enemy. Nothing hurts that enemy, and it cannot be locked for missiles or caught by a plasma bomb, until the drone is destroyed. The drone itself does not shoot.
 - Sand Skiffs (34 HP) race along the canyon floor ahead of the ship, kicking up dust and firing upward. Get low to hit them. They exist only on the rails.
 - Encounters, in waves (the next wave comes at its place on the route, or sooner if you clear the sky): 11 Sandstings at the rim; 11 Razorwings and 2 Sand Skiffs in the narrows; 9 drones (one shielded) and a turret at the bridge; the shielded gunship with 8 Sandsting escorts and a turret at the settlement; 11 drones and 2 Sand Skiffs in the storm, then the boss. The kinds in each area follow the "recommended enemy placements" table in the brief; the numbers are higher since 0.7, when more to shoot was asked for.
@@ -153,6 +153,9 @@ These were decided to keep the build moving. None is fixed.
 22. **More enemies, same pressure.** There are 55 enemies in the canyon (21 before), up to a dozen on screen. Only one of them starts a volley every 0.55 seconds and one drone missile every 5 seconds, however many there are. A pilot who never moves or shoots is shot down at the settlement; one who keeps moving takes little.
 23. **Formation enemies are drawn and hit 15 to 35 percent bigger** than their models, because they sit 180 to 250 units ahead.
 24. **Arena size.** The floor is about 12 percent wider and 90 units longer than in 0.6 (edge at 345 either side, was 305).
+25. **"More menacing" was built as all ten ideas from the list**, in code and voxels, with no bought assets. The rig's attacks stay readable: the fire breath is announced by a one second roar with the jaw wide open, and an arm rears up for three quarters of a second before it comes down.
+26. **The rig drives, but never at the ship.** "Tank treads crushing boulders" needs the rig to move, and "nothing flies at me" (assumption 21) forbids it from closing in. So it backs away along its own length from whichever end the ship is at, up to 46 units either way, at 8.5 units a second (16 in rage).
+27. **The command core was raised** onto a reactor column, because the new skull is as tall as the old core and would have hidden it from a ship flying straight in. Enemy fire leaves through the rig's own hull; the player's shots still stop on it.
 
 ## Not built yet
 
