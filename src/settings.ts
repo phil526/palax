@@ -8,14 +8,14 @@ export interface Settings {
 
 export const DEFAULT_KEYS: Record<string, string[]> = {
   rollL: ['KeyA'], rollR: ['KeyD'], throttleUp: ['KeyW'], throttleDown: ['KeyS'],
-  boost: ['ShiftLeft', 'ShiftRight'], fire: ['KeyJ'], missile: ['Space', 'KeyK'], lock: ['KeyL'],
+  boost: ['ShiftLeft', 'ShiftRight'], fire: ['KeyJ'], missile: ['Space', 'KeyK'], lock: ['KeyL'], bomb: ['KeyB', 'KeyF'],
   dodgeL: ['KeyQ'], dodgeR: ['KeyE'], noseUp: ['ArrowDown'], noseDown: ['ArrowUp'],
   yawL: ['ArrowLeft'], yawR: ['ArrowRight'], pause: ['Escape', 'KeyP'], restart: ['KeyR'],
 };
 
 export const ACTION_LABELS: [string, string][] = [
   ['rollL', 'ROLL LEFT'], ['rollR', 'ROLL RIGHT'], ['throttleUp', 'THROTTLE UP'], ['throttleDown', 'BRAKE'],
-  ['boost', 'BOOST'], ['fire', 'FIRE'], ['missile', 'MISSILE'], ['lock', 'HOLD LOCK'],
+  ['boost', 'BOOST'], ['fire', 'FIRE'], ['missile', 'MISSILE'], ['bomb', 'PLASMA BOMB'], ['lock', 'HOLD LOCK'],
   ['dodgeL', 'DODGE LEFT'], ['dodgeR', 'DODGE RIGHT'], ['noseUp', 'NOSE UP'], ['noseDown', 'NOSE DOWN'],
   ['yawL', 'YAW LEFT'], ['yawR', 'YAW RIGHT'],
 ];

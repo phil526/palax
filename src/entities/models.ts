@@ -334,6 +334,33 @@ export function buildSunlance(): SunlanceRig {
   };
 }
 
+// Power-ups: a glowing cube frame with a homing missile or a plasma core inside.
+function pickupFrame(m: VoxModel, r: number, col: number): void {
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    m.box(0, a * r, b * r, 2 * r + 1, 1, 1, col, true, false);
+    m.box(a * r, 0, b * r, 1, 2 * r + 1, 1, col, true, false);
+    m.box(a * r, b * r, 0, 1, 1, 2 * r + 1, col, true, false);
+  }
+}
+export function pickupMissile(): VoxModel {
+  const m = new VoxModel();
+  pickupFrame(m, 5, C.cyan);
+  m.box(0, 0, 0, 2.2, 2.2, 6, C.white, true, false);
+  m.box(0, 0, 3.7, 1.4, 1.4, 1.4, C.orange, true, false);
+  m.box(0, 0, -2.8, 4.4, 1, 1.6, C.orange, true, false);
+  m.box(0, 0, -2.8, 1, 4.4, 1.6, C.orange, true, false);
+  return m;
+}
+export function pickupBomb(): VoxModel {
+  const m = new VoxModel();
+  pickupFrame(m, 5, C.amber);
+  m.box(0, 0, 0, 5, 5, 5, C.teal, true, false);
+  m.box(0, 0, 0, 3, 6.4, 3, C.pale, true, false);
+  m.box(0, 0, 0, 6.4, 3, 3, C.pale, true, false);
+  m.box(0, 0, 0, 3, 3, 6.4, C.pale, true, false);
+  return m;
+}
+
 // Every ship model by name, for the developer model sheet (?test, __palax.sheet).
 export function modelByName(name: string): THREE.Object3D | null {
   const mat = voxMaterial();
@@ -346,6 +373,8 @@ export function modelByName(name: string): THREE.Object3D | null {
     case 'gunship': return one(gunship(), GUNSHIP_SCALE);
     case 'turret': { const g = new THREE.Group(); g.add(one(turretBase(), TURRET_SCALE)); const h = one(turretHead(), TURRET_SCALE); h.position.y = 4 * TURRET_SCALE; g.add(h); return g; }
     case 'nero': return one(nero(), 1);
+    case 'pickupMissile': return one(pickupMissile(), 1.15);
+    case 'pickupBomb': return one(pickupBomb(), 1.15);
   }
   return null;
 }

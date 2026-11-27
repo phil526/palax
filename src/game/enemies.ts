@@ -9,7 +9,7 @@ import type { World } from './world';
 export type EnemyKind = 'razorwing' | 'sandsting' | 'gunship' | 'drone' | 'turret';
 
 // Finite-state machine names used by the fighters and drones.
-export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | 'tail' | 'swarm' | 'destroyed';
+export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | 'tail' | 'swarm' | 'leave' | 'destroyed';
 
 const geoCache = new Map<string, { geo: THREE.BufferGeometry; colours: number[] }>();
 function geo(key: string, build: () => import('../render/voxel').VoxModel, scale: number) {
@@ -30,7 +30,7 @@ export class Enemy implements Target {
   breakVec = new THREE.Vector3();
   offset = new THREE.Vector2();
   radius: number; hp: number; maxHp: number; name: string;
-  alive = true; targetable = true;
+  alive = true; targetable = true; escaped = false;
   state: EState = 'idle';
   prevState: EState = 'approach';
   t = 0; fireT = rand(0.3, 1.2); burst = 0; missileT = rand(5, 11);
@@ -96,10 +96,20 @@ export class Enemy implements Target {
     this.w.onEnemyKilled(this);
   }
 
+  // Left behind on the rails or flown off: out of the fight without counting as a kill.
+  escape(): void {
+    if (!this.alive) return;
+    this.alive = false; this.targetable = false; this.escaped = true; this.state = 'destroyed';
+    if (this.kind !== 'turret') this.group.visible = false;
+    this.w.onEnemyEscaped(this);
+  }
+
   update(dt: number): void {
     this.flash = Math.max(0, this.flash - dt * 6);
     this.mat.uniforms.uFlash.value = this.flash > 0.3 ? 1 : 0;
     if (!this.alive) return;
+    // on the rails nothing stays in the fight once the player has passed it
+    if (this.w.rails && this.kind !== 'razorwing' && this.kind !== 'sandsting' && this.pos.z < this.w.flight.pos.z - 110) { this.escape(); return; }
     if (this.kind === 'razorwing' || this.kind === 'sandsting') this.updateRazor(dt);
     else if (this.kind === 'gunship') this.updateGunship(dt);
     else if (this.kind === 'drone') this.updateDrone(dt);
@@ -108,8 +118,13 @@ export class Enemy implements Target {
 
   private shoot(from: THREE.Vector3, speed: number, spread: number, lead: number, col: number, len = 5, wid = 0.9): void {
     const w = this.w, P = w.flight.pos;
+    if (w.rails && from.z < P.z + 30) return; // never from beside or behind on the rails
+    // on the rails shots are slower and truer: hold still and they land, move and they miss
+    if (w.rails) { speed *= 0.62; spread *= 0.35; lead = 1; }
     const d = from.distanceTo(P);
-    v1.copy(P).addScaledVector(w.flight.vel, (d / speed) * lead).sub(from).normalize();
+    let tt = d / speed;
+    if (w.rails) for (let i = 0; i < 3; i++) tt = v1.copy(P).addScaledVector(w.flight.vel, tt).distanceTo(from) / speed; // true intercept
+    v1.copy(P).addScaledVector(w.flight.vel, tt * lead).sub(from).normalize();
     v1.x += rand(-spread, spread); v1.y += rand(-spread, spread); v1.z += rand(-spread, spread);
     v1.normalize();
     w.spawnBolt(from.x, from.y, from.z, v1, speed, this.stats.damage, 1, col, len, wid);
@@ -123,7 +138,19 @@ export class Enemy implements Target {
     const dist = v2.length();
     let speed = S.speed;
     this.t -= dt;
-    const ahead = v2.dot(fl.fwd) < 0; // enemy is in front of the player
+    const ahead = v2.dot(fl.heading) < 0; // enemy is in front of the player
+    if (w.rails && this.state !== 'leave') {
+      const enc = w.encounters[this.enc];
+      if (enc && P.z > enc.endZ) {
+        // the fight has moved on: climb out of the canyon and go
+        this.state = 'leave'; this.t = 3; this.spin = 0;
+        this.breakVec.set(this.pos.x > P.x ? -160 : 160, 200, 300);
+      } else if (this.pos.z < P.z + 40 && (this.state === 'approach' || this.state === 'attack' || this.state === 'tail')) {
+        // never attack from beside or behind: run out ahead and come round again
+        this.state = 'reposition'; this.t = 8;
+        this.offset.set((Math.random() < 0.5 ? -1 : 1) * rand(70, 150), rand(0, 60));
+      }
+    }
     switch (this.state) {
       case 'idle': this.state = 'approach'; break;
       case 'approach':
@@ -149,21 +176,26 @@ export class Enemy implements Target {
         if (this.t <= 0) {
           this.spin = 0;
           if (this.prevState === 'reposition') {
-            if (Math.random() < (this.kind === 'sandsting' ? 0.15 : 0.4)) { this.state = 'tail'; this.t = rand(4, 6.5); }
+            if (!w.rails && Math.random() < (this.kind === 'sandsting' ? 0.15 : 0.4)) { this.state = 'tail'; this.t = rand(4, 6.5); }
             else { this.state = 'reposition'; this.t = 8; this.offset.set(rand(-150, 150), rand(-10, 70)); }
           } else this.state = this.prevState;
         }
         break;
       case 'reposition': {
         // run out ahead of the player, then turn back for a head-on pass
-        this.goal.copy(P).addScaledVector(fl.fwd, 470).addScaledVector(fl.right, this.offset.x).addScaledVector(UP, this.offset.y);
+        this.goal.copy(P).addScaledVector(fl.heading, 470).addScaledVector(fl.right, this.offset.x).addScaledVector(UP, this.offset.y);
         const g = w.ground(this.goal.x, this.goal.z) + 30; if (this.goal.y < g) this.goal.y = g;
         speed *= ahead ? 1.15 : 1.5;
         if (this.pos.distanceTo(this.goal) < 140 || this.t <= 0) this.state = 'approach';
         break;
       }
+      case 'leave':
+        this.goal.copy(this.pos).add(this.breakVec);
+        speed *= 1.3;
+        if (this.t <= 0) { this.escape(); return; }
+        break;
       case 'tail': {
-        // sit on the player's six and fire until shaken off
+        // sit on the player's six and fire until shaken off (free flight only)
         this.goal.copy(P).addScaledVector(fl.fwd, -150).addScaledVector(UP, 14);
         const dg = this.pos.distanceTo(this.goal);
         speed = dg > 220 ? S.speed * 1.5 : clamp(fl.speed + (dg - 60) * 0.5, 80, 260);
@@ -233,7 +265,7 @@ export class Enemy implements Target {
       v1.copy(this.goal);
     } else {
       // anchor ahead of the player, kept inside this drone's zone
-      v3.copy(fl.fwd); v3.y = 0; if (v3.lengthSq() < 0.01) v3.set(0, 0, 1); v3.normalize();
+      v3.copy(fl.heading); v3.y = 0; if (v3.lengthSq() < 0.01) v3.set(0, 0, 1); v3.normalize();
       const az = clamp(P.z + v3.z * 270, z.z0, z.z1);
       const r = w.route(az);
       const axx = clamp(P.x + v3.x * 270, r.cx - r.hw * 0.55, r.cx + r.hw * 0.55);
@@ -284,6 +316,8 @@ export class Enemy implements Target {
       const r = w.route(az);
       const ax = r.cx + Math.sin(w.time * 0.3 + 1) * r.hw * 0.28;
       v1.set(ax, clamp(P.y + 8, w.ground(ax, az) + 44, 215), az);
+      if (w.rails && this.state === 'attack' && P.z > z.z1 - 210) { this.state = 'leave'; if (w.playerAlive) w.say('GUNSHIP BREAKS OFF', C.amber, 2); }
+      if (this.state === 'leave') v1.set(this.pos.x + (this.pos.x > r.cx ? 60 : -60), 330, this.pos.z + 40); // lifts clear of the route
     }
     des.copy(v1).sub(this.pos);
     const dg = des.length();

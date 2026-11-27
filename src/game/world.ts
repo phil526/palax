@@ -1,19 +1,27 @@
 import * as THREE from 'three';
-import { PLAYER, TUNE, WEAPON } from '../config';
+import { ARENA, PLAYER, TUNE, WEAPON } from '../config';
 import { C } from '../palette';
 import { Audio } from '../audio';
-import { SunlanceRig, buildSunlance, nero } from '../entities/models';
-import { BOUNDS, CHECKPOINT, FLAK, Koran, START, STORM, ZONES, AABB } from '../level/koran';
+import { SunlanceRig, buildSunlance, nero, pickupBomb, pickupMissile } from '../entities/models';
+import { CHECKPOINT, Koran, START, STORM, ZONES, AABB } from '../level/koran';
 import { routeAt } from '../level/terrain';
 import { BoltRenderer, Particles } from '../render/effects';
 import { shared, voxMaterial } from '../render/materials';
 import { ScrapHauler } from './boss';
 import { Enemy } from './enemies';
-import { Flight } from './flight';
+import { Flight, RailPoint } from './flight';
 import { Controls } from './input';
 import { Bolt, D2R, Missile, Target, clamp, rand, turnToward } from './types';
 
-export interface Encounter { zone: number; trigZ: number; label: string; active: boolean; cleared: boolean; enemies: Enemy[]; spawned: boolean }
+export interface Encounter { zone: number; trigZ: number; endZ: number; label: string; active: boolean; cleared: boolean; enemies: Enemy[]; spawned: boolean }
+export interface Pickup { kind: 'missile' | 'bomb'; pos: THREE.Vector3; mesh: THREE.Mesh; active: boolean; t: number }
+// Power-ups on the rail: [kind, distance along the route, offset to the right, offset up]
+const RAIL_PICKUPS: ['missile' | 'bomb', number, number, number][] = [
+  ['missile', 700, -40, 10], ['bomb', 2150, 30, -10], ['missile', 3250, 45, 15], ['bomb', 4400, -35, 0], ['bomb', 5650, 0, 10],
+];
+// and two in the boss arena: [kind, x, y, z]
+const ARENA_PICKUPS: ['missile' | 'bomb', number, number, number][] = [['bomb', -90, 100, 6160], ['missile', 95, 100, 6610]];
+const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export interface Stats { kills: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), nrm = new THREE.Vector3();
@@ -47,7 +55,15 @@ export class World {
   bannerTitle = ''; bannerSub = ''; bannerT = 0;
   notice = ''; noticeT = 0; noticeCol = C.amber;
   warn = ''; // persistent warning this frame
-  flakT = 0; flakHitT = 0; outside = false;
+  outside = false; noBounds = false; private arenaArmed = false; private outT = 0;
+  // power-ups
+  pickups: Pickup[] = [];
+  missileLevel = 1; bombs = WEAPON.bombStart;
+  private saved = { missileLevel: 1, bombs: WEAPON.bombStart };
+  bomb = { active: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0 };
+  flashT = 0; // plasma flash
+  private pickupMat = voxMaterial({ unlit: true, fogAmt: 0.5 });
+  private pickupGeo: Record<string, THREE.BufferGeometry> = { missile: pickupMissile().geometry(1.15), bomb: pickupBomb().geometry(1.15) };
   private trailL = new THREE.Vector3(); private trailR = new THREE.Vector3(); private trailInit = false;
   private dustT = 0; private wasBoost = false; private msgZone = -1;
   onShake: (a: number) => void = () => {};
@@ -65,11 +81,25 @@ export class World {
     this.neroMesh.position.set(pad.x + 9, pad.y + 2, pad.z + 6);
     this.neroMesh.rotation.y = -0.5;
     this.scene.add(this.neroMesh);
+    this.flight.rail = (z) => this.railAt(z);
     this.reset(false);
   }
 
   ground(x: number, z: number): number { return this.level.terrain.heightAt(x, z); }
   route(z: number) { return routeAt(z); }
+  get rails(): boolean { return this.flight.mode === 'rail'; }
+  // The rail runs down the middle of the canyon, dropping in from above the rim at the start.
+  // The window is how far the ship can move off it.
+  railAt(z: number): RailPoint {
+    const a = routeAt(z - 110), b = routeAt(z), c = routeAt(z + 110);
+    const floor = Math.max(b.floor, (a.floor + 2 * b.floor + c.floor) / 4);
+    return {
+      x: (a.cx + 2 * b.cx + c.cx) / 4,
+      y: floor + 72 + 100 * (1 - sstep(0, 900, z)),
+      hw: z < 600 ? 92 : clamp(Math.min(a.hw, b.hw, c.hw) - 28, 34, 92),
+      hh: 50,
+    };
+  }
   encounterActive(i: number): boolean { return !!this.encounters[i] && this.encounters[i].active; }
   shake(a: number): void { this.onShake(a); }
   banner(title: string, sub: string, t = 3.5): void { this.bannerTitle = title; this.bannerSub = sub; this.bannerT = t; }
@@ -93,22 +123,26 @@ export class World {
     const labels = ['CLEAR THE RIM PATROL', 'SURVIVE THE CANYON CHASE', 'BREAK THE BRIDGE DEFENCE', 'DESTROY THE GUNSHIP AND ESCORTS', 'CROSS THE DUST STORM', 'DESTROY THE SCRAP-HAULER'];
     const trig = [140, 1000, 2380, 3380, 4480, 5800];
     const old = this.encounters;
-    this.encounters = labels.map((label, i) => ({ zone: i, trigZ: trig[i], label, active: false, cleared: keep && i < 5 ? !!old[i]?.cleared : false, enemies: [], spawned: false }));
+    this.encounters = labels.map((label, i) => ({ zone: i, trigZ: trig[i], endZ: (trig[i + 1] ?? 99999) - 60, label, active: false, cleared: keep && i < 5 ? !!old[i]?.cleared : false, enemies: [], spawned: false }));
     if (keep) {
       for (let i = 0; i < 5; i++) { this.encounters[i].active = true; this.encounters[i].spawned = true; }
-      this.flight.reset(CHECKPOINT.x, CHECKPOINT.y, CHECKPOINT.z, 0);
+      this.flight.resetRail(CHECKPOINT.z);
       this.stats.retries++;
+      this.missileLevel = this.saved.missileLevel; this.bombs = Math.max(1, this.saved.bombs);
     } else {
       this.checkpoint = false;
       this.stats = { kills: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0 };
-      this.flight.reset(START.x, START.y, START.z, 0);
+      this.flight.resetRail(START.z);
       this.spawnStatic();
+      this.missileLevel = 1; this.bombs = WEAPON.bombStart;
     }
     this.boss.reset();
     this.hp = PLAYER.hp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
     this.hitCd = 1; this.hurtFlash = 0; this.deadT = 0; this.fireT = 0; this.missileCd = 0;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
-    this.bannerT = 0; this.noticeT = 0; this.flakT = 0; this.msgZone = -1; this.trailInit = false;
+    this.bannerT = 0; this.noticeT = 0; this.msgZone = -1; this.trailInit = false;
+    this.bomb.active = false; this.flashT = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false;
+    this.spawnPickups(keep ? CHECKPOINT.z : -1e9);
     this.radioT = 0; if (!keep) this.radioDone.clear();
     this.rig.root.visible = true;
     this.syncShip(0);
@@ -150,15 +184,62 @@ export class World {
     } else {
       const a = routeAt(P.z + 620), b = routeAt(P.z + 760);
       add(a.cx - 20, 130, P.z + 620, 'approach'); add(b.cx + 25, 165, P.z + 760, 'approach');
-      add(P.x, P.y + 120, P.z - 330, 'tail');
+      const c = routeAt(P.z + 900); add(c.cx, 150, P.z + 900, 'approach');
     }
+  }
+
+  // Free flight anywhere, with the arena edge switched off (tests).
+  debugFree(x: number, y: number, z: number): void {
+    this.flight.reset(x, y, z, 0); this.noBounds = true; this.hitCd = 1; this.trailInit = false;
+  }
+
+  // ---- power-ups ------------------------------------------------------------------
+  private addPickup(kind: 'missile' | 'bomb', x: number, y: number, z: number): void {
+    let p = this.pickups.find((q) => !q.active && q.kind === kind);
+    if (!p) {
+      p = { kind, pos: new THREE.Vector3(), mesh: new THREE.Mesh(this.pickupGeo[kind], this.pickupMat), active: false, t: 0 };
+      this.pickups.push(p); this.scene.add(p.mesh);
+    }
+    p.active = true; p.t = Math.random() * 6; p.pos.set(x, Math.max(y, this.ground(x, z) + 14), z);
+    p.mesh.visible = true; p.mesh.position.copy(p.pos);
+  }
+  private spawnPickups(afterZ: number): void {
+    for (const p of this.pickups) { p.active = false; p.mesh.visible = false; }
+    for (const [kind, z, ox, oy] of RAIL_PICKUPS) { if (z <= afterZ) continue; const r = this.railAt(z); this.addPickup(kind, r.x - ox, r.y + oy, z); }
+    for (const [kind, x, y, z] of ARENA_PICKUPS) this.addPickup(kind, x, y, z);
+  }
+  private updatePickups(dt: number): void {
+    const fl = this.flight, P = fl.pos;
+    for (const p of this.pickups) {
+      if (!p.active) continue;
+      p.t += dt;
+      if (this.playerAlive && !this.freezePlayer) {
+        const d = p.pos.distanceTo(P);
+        // close ones drift to the ship, so a near miss still collects
+        if (d < 62 && d > 0.1) { v1.copy(P).sub(p.pos).multiplyScalar(Math.min(1, (110 * dt) / d)); p.pos.add(v1); }
+        if (d < WEAPON.pickupRadius) { this.collect(p); continue; }
+        if (this.rails && p.pos.z < P.z - 30) { p.active = false; p.mesh.visible = false; continue; }
+      }
+      p.mesh.position.set(p.pos.x, p.pos.y + Math.sin(p.t * 2.2) * 1.6, p.pos.z);
+      p.mesh.rotation.y = p.t * 2.4;
+      if (Math.random() < dt * 9) this.particles.spawn({ x: p.pos.x + rand(-6, 6), y: p.pos.y + rand(-6, 6), z: p.pos.z + rand(-6, 6), vy: 9, life: 0.5, s0: 0.9, s1: 0.3, c0: C.pale, c1: p.kind === 'bomb' ? C.teal : C.cyan });
+    }
+  }
+  private collect(p: Pickup): void {
+    p.active = false; p.mesh.visible = false;
+    let text = '';
+    if (p.kind === 'missile' && this.missileLevel < WEAPON.missileMax) { this.missileLevel++; text = 'HOMING MISSILES X' + this.missileLevel; }
+    else if (p.kind === 'bomb' && this.bombs < WEAPON.bombMax) { this.bombs++; text = 'PLASMA BOMB +1'; }
+    else { const before = this.hp; this.hp = Math.min(PLAYER.hp, this.hp + 10); text = this.hp > before ? 'ARMOUR +' + Math.round(this.hp - before) : 'FULLY ARMED'; }
+    this.say(text, p.kind === 'bomb' ? C.teal : C.cyan, 2.4);
+    this.particles.sparks(p.pos.x, p.pos.y, p.pos.z, p.kind === 'bomb' ? C.teal : C.cyan, 14, 70);
+    this.audio.pickup();
   }
 
   // Jump to the start of an encounter (debug and tests).
   warp(i: number): void {
     const z = [0, 900, 2250, 3280, 4400, 5700][i] ?? 0;
-    const r = routeAt(z);
-    this.flight.reset(r.cx, r.floor + 110, z, 0);
+    this.flight.resetRail(z);
     for (const enc of this.encounters) if (enc.trigZ < z) { enc.active = true; enc.spawned = true; }
     this.hitCd = 1; this.trailInit = false;
   }
@@ -179,6 +260,7 @@ export class World {
       this.collide();
       this.limits(dt);
       this.weapons(dt, c);
+      if (this.rails && this.flight.railZ >= ARENA.start) this.enterArena();
     } else {
       this.deadT += dt;
       if (this.deadT > 2.4) this.failed = true;
@@ -191,14 +273,17 @@ export class World {
     if (this.boss.active) { for (const t of this.boss.turrets) if (t.alive) this.targets.push(t); if (this.boss.core.targetable) this.targets.push(this.boss.core); }
     this.updateLock(dt, c);
     this.updateBolts(dt);
+    this.updateBomb(dt);
     this.updateMissiles(dt);
+    this.updatePickups(dt);
+    this.flashT = Math.max(0, this.flashT - dt * 2.4);
     this.mission(dt);
     this.effects(dt);
     this.particles.update(dt);
     this.syncShip(dt);
     this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioT = Math.max(0, this.radioT - dt);
     if (this.completeT >= 0) { this.completeT -= dt; if (this.completeT < 0) this.complete = true; }
-    this.audio.engine(this.flight.speed, this.flight.boosting, this.playerAlive);
+    this.audio.engine(this.flight.speed * (this.rails ? 1.7 : 1), this.flight.boosting, this.playerAlive);
     if (this.playerAlive && this.hp < 30 && !this.complete) this.audio.alarm(dt);
     else if (this.playerAlive && this.flight.stalled) this.audio.stallWarn(dt);
   }
@@ -234,8 +319,45 @@ export class World {
     return null;
   }
 
+  // On rails a bump costs armour and slides the ship back toward clear air; it never stops the run.
+  private collideRail(): void {
+    const fl = this.flight;
+    let bumped = false;
+    for (let iter = 0; iter < 8; iter++) {
+      let a: AABB | null = null, depth = -1;
+      for (const pr of PROBES) {
+        fl.local(pr, v1);
+        const g = this.ground(v1.x, v1.z);
+        if (v1.y < g) { depth = g - v1.y; break; }
+        a = this.solidHit(v1.x, v1.y, v1.z, 0.6);
+        if (a) break;
+      }
+      if (depth < 0 && !a) break;
+      if (!bumped) { bumped = true; v4.copy(v1); }
+      if (depth >= 0 && depth < 16 && fl.offY < 30) fl.nudge(0, depth + 2);
+      else if (a) {
+        // leave the box by its nearest side or top or bottom
+        const l = v1.x - a.x0, r = a.x1 - v1.x, d = v1.y - a.y0, u = a.y1 - v1.y, m = Math.min(l, r, d, u);
+        if (m > 20) fl.nudge(fl.offX * 0.2, -fl.offY * 0.2 + (Math.abs(fl.offX) + Math.abs(fl.offY) < 3 ? 5 : 0));
+        else if (m === l) fl.nudge(-(l + 3), 0); else if (m === r) fl.nudge(r + 3, 0); else if (m === d) fl.nudge(0, -(d + 3)); else fl.nudge(0, u + 3);
+      } else fl.nudge(fl.offX * 0.2, -fl.offY * 0.2 + (Math.abs(fl.offX) + Math.abs(fl.offY) < 3 ? 5 : 0));
+    }
+    if (bumped) {
+      fl.offVX *= 0.2; fl.offVY *= 0.2;
+      if (this.hitCd <= 0) {
+        this.hitCd = 0.9;
+        this.damagePlayer(10);
+        this.particles.sparks(v4.x, v4.y, v4.z, C.sand, 10, 45);
+        this.audio.clank();
+      }
+    }
+    const g = this.ground(fl.pos.x, fl.pos.z) + 1.5;
+    if (fl.pos.y < g) fl.nudge(0, g - fl.pos.y);
+  }
+
   private collide(): void {
     const fl = this.flight;
+    if (this.rails) { this.collideRail(); this.ram(); return; }
     for (let iter = 0; iter < 3; iter++) {
       let hit = false, depth = 0;
       for (const pr of PROBES) {
@@ -264,45 +386,53 @@ export class World {
     // never stay under the ground
     const g = this.ground(fl.pos.x, fl.pos.z) + 1.5;
     if (fl.pos.y < g) fl.pos.y = g;
-    // ramming enemies
-    if (this.hitCd <= 0) {
-      for (const e of this.enemies) {
-        if (!e.alive) continue;
-        if (e.pos.distanceToSquared(fl.pos) < (e.radius + 2.5) ** 2) {
-          this.hitCd = 0.75; e.hit(60, e.pos); this.damagePlayer(18);
-          v2.copy(fl.pos).sub(e.pos).normalize(); fl.pos.addScaledVector(v2, 6);
-          break;
-        }
+    this.ram();
+  }
+
+  // Ramming enemies. On rails only something in front can be rammed.
+  private ram(): void {
+    const fl = this.flight;
+    if (this.hitCd > 0) return;
+    for (const e of this.enemies) {
+      if (!e.alive || (this.rails && e.pos.z < fl.pos.z - 6)) continue;
+      if (e.pos.distanceToSquared(fl.pos) < (e.radius + 2.5) ** 2) {
+        this.hitCd = 0.75; e.hit(60, e.pos); this.damagePlayer(18);
+        v2.copy(fl.pos).sub(e.pos).normalize();
+        if (this.rails) fl.nudge(v2.x * 6, v2.y * 6); else fl.pos.addScaledVector(v2, 6);
+        break;
       }
     }
   }
 
-  // Mission area edges, the altitude ceiling and the flak over the canyon.
+  // The rails end at the boss arena and free flight begins.
+  private enterArena(): void {
+    this.flight.toFree();
+    this.arenaArmed = false; this.outT = 0;
+    if (this.playerAlive) this.say('FREE FLIGHT', C.cyan, 2.6);
+  }
+
+  // The arena edge: leave it and the ship barrel-rolls round to face the rig again.
   private limits(dt: number): void {
-    const p = this.flight.pos;
-    this.outside = Math.abs(p.x) > BOUNDS.x || p.z < BOUNDS.z0 || p.z > BOUNDS.z1 || p.y > BOUNDS.y;
-    if (this.outside) {
-      this.warn = 'LEAVING MISSION AREA';
-      const z = clamp(p.z, BOUNDS.z0 + 200, BOUNDS.z1 - 300);
-      v2.set(routeAt(z).cx, 220, z).sub(p).normalize();
-      this.flight.redirect(v2, Math.min(1, 1.6 * dt));
+    const fl = this.flight, p = fl.pos;
+    this.outside = false;
+    if (this.rails || this.noBounds) return;
+    const r = routeAt(p.z);
+    const out = Math.abs(p.x - r.cx) > Math.min(ARENA.x, r.hw - 42) || p.z < ARENA.z0 || p.z > ARENA.z1 || p.y > ARENA.y;
+    this.outside = out;
+    if (fl.autoT > 0) { this.warn = 'TURNING BACK'; this.outT = 0; return; }
+    if (!out) { this.arenaArmed = true; this.outT = 0; return; }
+    this.outT += dt;
+    if ((this.arenaArmed || this.outT > 1.2) && this.completeT < 0 && !this.complete) {
+      this.arenaArmed = false; this.outT = 0;
+      v2.set(0, clamp(p.y, 80, 170), ARENA.cz);
+      fl.startAuto(v2);
+      this.audio.dodge();
     }
-    if (p.z > FLAK.z0 - 420 && p.z < FLAK.z0 && p.y > FLAK.y - 6) this.warn = 'DIVE INTO THE CANYON - FLAK ABOVE THE RIM';
-    if (p.z > FLAK.z0 && p.z < FLAK.z1 && p.y > FLAK.y && this.completeT < 0) {
-      this.flakT += dt; this.warn = 'FLAK ZONE - DIVE';
-      if (this.flakT > 2.5) {
-        this.flakHitT -= dt;
-        if (this.flakHitT <= 0) {
-          this.flakHitT = 0.7;
-          this.particles.explosion(p.x + rand(-9, 9), p.y + rand(-6, 6), p.z + rand(8, 24), 6, [C.smoke, C.graphite]);
-          this.audio.explosion(false); this.damagePlayer(5);
-        }
-      }
-    } else this.flakT = Math.max(0, this.flakT - dt * 2);
   }
 
   // ---- weapons -----------------------------------------------------------------------
   spawnBolt(x: number, y: number, z: number, dir: THREE.Vector3, speed: number, dmg: number, owner: number, col: number, len: number, wid: number): void {
+    if (owner === 1 && this.rails && z < this.flight.pos.z + 12) return; // nothing fires from behind on the rails
     for (const b of this.bolts) {
       if (b.active) continue;
       b.active = true; b.x = x; b.y = y; b.z = z; b.vx = dir.x * speed; b.vy = dir.y * speed; b.vz = dir.z * speed;
@@ -319,6 +449,7 @@ export class World {
     }
   }
   spawnEnemyMissile(pos: THREE.Vector3, dir: THREE.Vector3): void {
+    if (this.rails && pos.z < this.flight.pos.z + 60) return;
     this.spawnMissile(pos, dir, 1, null, 150, 58, 10, 6.5);
     if (pos.distanceTo(this.flight.pos) < 700) { this.audio.missile(); this.say('MISSILE INBOUND', C.red, 1.6); }
   }
@@ -346,12 +477,76 @@ export class World {
     if (c.missile) {
       if (this.missileCd > 0) { /* still cooling */ }
       else if (this.locked && this.lockTarget && this.lockTarget.alive) {
-        this.missileSide = -this.missileSide; this.missileCd = WEAPON.missileCooldown;
-        v1.set(this.missileSide * 2.2, -1.2, 1); fl.local(v1, v1);
-        this.spawnMissile(v1, fl.fwd, 0, this.lockTarget, fl.speed + 40, WEAPON.missileTurn, WEAPON.missileDamage, 5);
+        this.missileCd = WEAPON.missileCooldown;
+        // one homing missile per power level, spread over what is in view
+        const tg = this.salvoTargets(this.missileLevel);
+        tg.forEach((t, i) => {
+          this.missileSide = -this.missileSide;
+          v1.set(this.missileSide * (2.2 + i * 0.9), -1.2, 1); fl.local(v1, v1);
+          v2.copy(fl.fwd).addScaledVector(fl.right, this.missileSide * 0.14 * i).addScaledVector(fl.up, 0.07 * i).normalize();
+          this.spawnMissile(v1, v2, 0, t, fl.speed + 40, WEAPON.missileTurn, WEAPON.missileDamage, 5);
+        });
         this.audio.missile(); this.shake(0.2);
       } else { this.say('NO LOCK', C.red, 0.9); this.audio.clank(); }
     }
+    if (c.bomb) {
+      if (this.bomb.active) this.detonate();
+      else if (this.bombs > 0) {
+        this.bombs--;
+        const b = this.bomb; b.active = true; b.life = WEAPON.bombFuse; b.speed = fl.speed + 190; b.dir.copy(fl.fwd);
+        v1.set(0, -1.2, 7); fl.local(v1, b.pos);
+        this.audio.missile(); this.shake(0.25);
+      } else { this.say('NO PLASMA BOMBS', C.red, 0.9); this.audio.clank(); }
+    }
+  }
+
+  // The locked target first, then others near the nose; spare missiles double up.
+  private salvoTargets(n: number): Target[] {
+    const fl = this.flight, out: Target[] = [this.lockTarget!];
+    const near: [number, Target][] = [];
+    for (const t of this.targets) {
+      if (t === this.lockTarget || !t.targetable || !t.alive) continue;
+      v3.copy(t.pos).sub(fl.pos); const d = v3.length();
+      const a = v3.dot(fl.fwd) / Math.max(d, 0.01);
+      if (d < WEAPON.lockRange * 1.2 && a > Math.cos(45 * D2R)) near.push([-a, t]);
+    }
+    near.sort((x, y) => x[0] - y[0]);
+    for (const [, t] of near) if (out.length < n) out.push(t);
+    for (let i = 0; out.length < n; i++) out.push(out[i]);
+    return out;
+  }
+
+  // ---- plasma bomb: a slow orb that bursts on contact, at the end of its fuse, or on a second press
+  private updateBomb(dt: number): void {
+    const b = this.bomb;
+    if (!b.active) return;
+    b.life -= dt;
+    b.pos.addScaledVector(b.dir, b.speed * dt);
+    let boom = b.life <= 0 || b.pos.y < this.ground(b.pos.x, b.pos.z) + 2 || !!this.solidHit(b.pos.x, b.pos.y, b.pos.z, 1.5);
+    if (!boom) for (const t of this.targets) if (t.pos.distanceTo(b.pos) < t.radius + 9) { boom = true; break; }
+    if (boom) { this.detonate(); return; }
+    const pulse = 3.2 + Math.sin(this.time * 30) * 0.7;
+    this.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, pulse, pulse, C.teal);
+    this.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, pulse * 0.55, pulse * 0.55, C.pale);
+    this.particles.spawn({ x: b.pos.x + rand(-1.5, 1.5), y: b.pos.y + rand(-1.5, 1.5), z: b.pos.z, life: 0.4, s0: 2.2, s1: 0.4, c0: C.pale, c1: C.teal, a0: 1, a1: 0.3 });
+  }
+
+  private detonate(): void {
+    const b = this.bomb, R = WEAPON.bombRadius;
+    if (!b.active) return;
+    b.active = false;
+    for (const t of [...this.targets]) if (t.alive && t.pos.distanceTo(b.pos) < R + t.radius) t.hit(WEAPON.bombDamage, t.pos);
+    for (const q of this.bolts) if (q.active && q.owner === 1 && Math.hypot(q.x - b.pos.x, q.y - b.pos.y, q.z - b.pos.z) < R * 1.15) q.active = false;
+    for (const m of this.missiles) if (m.active && m.owner === 1 && m.pos.distanceTo(b.pos) < R * 1.15) m.active = false;
+    const P = this.particles;
+    P.explosion(b.pos.x, b.pos.y, b.pos.z, 26, [C.teal, C.pale, C.white, C.cyan]);
+    for (let i = 0; i < 70; i++) {
+      // expanding shell
+      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = R / 0.45;
+      P.spawn({ x: b.pos.x, y: b.pos.y, z: b.pos.z, vx: Math.cos(a) * s * sp, vy: u * sp, vz: Math.sin(a) * s * sp, life: 0.45, s0: 5, s1: 1.2, c0: C.pale, c1: C.teal, a0: 1, a1: 0.4 });
+    }
+    this.flashT = 1; this.shake(1.3);
+    this.audio.explosion(true); this.audio.bomb();
   }
 
   private updateLock(dt: number, c: Controls): void {
@@ -444,6 +639,7 @@ export class World {
           continue;
         }
         if (m.owner === 1 && fl.deflecting && d < 170) m.tracking = false;
+        if (m.owner === 1 && this.rails && m.pos.z < fl.pos.z - 12) { m.tracking = false; m.life = Math.min(m.life, 0.5); }
       }
       const vmax = m.owner === 0 ? Math.max(WEAPON.missileSpeed + 120, fl.speed + 170) : 178;
       m.speed = Math.min(vmax, m.speed + (m.owner === 0 ? 420 : 40) * dt);
@@ -470,7 +666,15 @@ export class World {
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
     if (e.enc === 5) { if (this.boss.turrets.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }
     const enc = this.encounters[e.enc];
-    if (enc && !enc.cleared && enc.enemies.every((q) => !q.alive)) this.clearEncounter(enc);
+    if (e.kind === 'gunship' && this.playerAlive) {
+      // the gunship drops a plasma bomb where the ship can reach it
+      const z = Math.max(e.pos.z, this.flight.pos.z + 170), r = this.railAt(z);
+      this.addPickup('bomb', clamp(e.pos.x, r.x - r.hw * 0.7, r.x + r.hw * 0.7), clamp(e.pos.y, r.y - 35, r.y + 35), z);
+    }
+    if (enc && !enc.cleared && enc.enemies.every((q) => !q.alive && !q.escaped)) this.clearEncounter(enc);
+  }
+  onEnemyEscaped(e: Enemy): void {
+    if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
   }
 
   private clearEncounter(enc: Encounter): void {
@@ -492,7 +696,7 @@ export class World {
   get objectiveText(): string {
     const enc = this.encounters[this.zone];
     if (!enc) return '';
-    if (enc.cleared) return this.zone < 5 ? 'FOLLOW THE CANYON' : 'RIG DESTROYED';
+    if (enc.cleared) return this.zone < 5 ? 'AREA CLEAR' : 'RIG DESTROYED';
     if (this.zone === 5) return this.boss.state === 'core' ? 'DESTROY THE COMMAND CORE' : 'DESTROY BOTH RIG TURRETS';
     return enc.label;
   }
@@ -517,7 +721,7 @@ export class World {
         if (!enc.spawned) { enc.spawned = true; if (enc.zone <= 1 || enc.zone === 3) this.spawnRazors(enc); }
       }
     }
-    if (!this.checkpoint && p.z > CHECKPOINT.z && this.playerAlive) { this.checkpoint = true; this.say('CHECKPOINT REACHED', C.cyan, 2.5); }
+    if (!this.checkpoint && p.z > CHECKPOINT.z && this.playerAlive) { this.checkpoint = true; this.saved = { missileLevel: this.missileLevel, bombs: this.bombs }; this.say('CHECKPOINT REACHED', C.cyan, 2.5); }
     // dust storm thickens the fog
     const s = clamp((p.z - STORM.z0) / 260, 0, 1) * clamp((STORM.z1 - p.z) / 260, 0, 1);
     this.storm += (s - this.storm) * Math.min(1, dt * 2);

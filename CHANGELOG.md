@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3, 27 November 2026
+
+On rails, in the style of Star Fox 64.
+
+- The canyon is on rails up to the boss: the ship is carried along, the stick moves it and aims.
+- No enemy attacks from behind on the rails. Fighters that pass you come round in front again.
+- Free flight in the Scrap-Hauler arena. Leaving the arena makes the ship barrel-roll back toward the rig by itself.
+- Brake: S on the keyboard, LB on a controller, a new BRK button on touch.
+- Power-ups: M adds a homing missile to each salvo (up to three), B adds a plasma bomb.
+- Plasma bomb: B or F on the keyboard, Y on a controller, a new BMB button on touch. A second press sets it off early.
+- The flak above the rim is gone; the rails keep the run in the canyon.
+- 47 automated checks.
+
 ## 0.2, 27 November 2026
 
 Concept art pass, from the PALAX art and project handoff pack.

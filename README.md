@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.2, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 through one connected canyon on Koran and bring down the Dust Jackals' Scrap-Hauler command rig.
+Prototype 0.3, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 34 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 47 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -46,13 +46,14 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 
 | Action | Keyboard and mouse | Controller | Touch |
 | --- | --- | --- | --- |
-| Steer (pitch and yaw), up is up | Mouse, or arrow keys | Left stick or D-pad | Left stick |
-| Roll | A / D | Right stick | R< and R> |
-| Throttle up / brake | W / S | LB brakes | Automatic |
-| Boost | Shift | RB | BST |
+| Move and aim, up is up | Mouse, or arrow keys | Left stick or D-pad | Left stick |
+| Bank and slide (roll in free flight) | A / D | Right stick | R< and R> |
+| Brake, to line up a shot | S | LB | BRK |
+| Faster / boost | W / Shift | RB boosts | BST |
 | Fire | Left click or J | RT | FIRE |
 | Hold lock | Right click or L | LT | LCK |
-| Missile (needs a lock) | Space or K | A | MSL |
+| Homing missiles (need a lock) | Space or K | A | MSL |
+| Plasma bomb (press again to set it off early) | B or F | Y | BMB |
 | Barrel roll (deflects fire) | Q / E, or double-tap A / D | X (left) / B (right) | Double-tap R< or R> |
 | Pause | Esc or P | Start | Pause button |
 | Restart | Hold R | Pause menu | Pause menu |
@@ -62,7 +63,11 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 ## What is in the slice
 
 - One connected voxel canyon with six landmarks: canyon rim, narrow canyon, broken mining bridge, raider settlement, dust storm passage and the Scrap-Hauler arena.
-- Sunlance N-01 with a chase camera that rolls with the ship, fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery, boost, cannon, lock-on missiles, collision damage and restart.
+- On rails from the rim to the arena. The ship is carried down the canyon; the stick moves it inside a flight window and swings the nose, which is where the guns point. Brake slows the run so you can line up, boost speeds it up. Rock and structures cost armour when you clip them but never stop the run.
+- Nothing attacks from behind on the rails. Enemies only fire from in front, fighters that pass you run out ahead and come round again, and anything you leave behind drops out of the fight.
+- Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself.
+- Power-ups on the route, marked M and B: M adds a homing missile to each salvo (up to three), B adds a plasma bomb (carry up to three, start with one). The gunship drops a bomb. Two more wait in the arena.
+- Cannon, lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart.
 - Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Energy Turrets, a Jackal Heavy Gunship and a simplified Scrap-Hauler boss (two turrets at 120 HP, then the core at 660 HP).
 - Encounters: 2 Sandstings at the rim, 3 Razorwings in the narrows, 2 drones and a turret at the bridge, the gunship with 2 Sandsting escorts and a turret at the settlement, 4 drones in the storm, then the boss. This follows the "recommended enemy placements" table in the brief.
 - Radio box with pixel portraits of Nero and Rixa at five moments in the mission.
@@ -95,7 +100,7 @@ src/render/            low-resolution renderer, shaders, voxel model builder, pa
 src/level/terrain.ts   canyon route and heightmap voxel terrain
 src/level/koran.ts     landmarks, props, zones, collision boxes
 src/entities/models.ts Sunlance, Razorwing, Sandsting, Hunter Drone, Gunship, turret models
-src/game/              input, flight model, chase camera, enemies, boss, world rules
+src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/ui/                bitmap font, HUD, menus, radio portraits
 src/audio.ts           synthesised sound
 src/main.ts            game loop, menus and screens
@@ -106,15 +111,19 @@ scripts/               acceptance checks, scripted pilot, screenshot helper
 
 These were decided to keep the build moving. None is fixed.
 
-1. **Route length.** The brief gives a 2,400 m level, speeds of 110 to 280 and a 5 to 8 minute target, which do not fit together (it would last about 20 seconds). The speeds were kept and the route is about 7,200 units long, with fights in each area. A scripted pilot finishes in 2 to 3.5 minutes; a first human run is estimated at 4 to 6 minutes.
-2. **Camera.** Height 7.5, tilted down 8 degrees, vertical field of view 60 (69 when boosting). The brief suggested height 5 and about 75; the ship read poorly from directly behind at those values.
-3. **Flak above the rim.** From the narrow canyon to the storm, flying above the canyon rim for more than 2.5 seconds draws flak damage. This keeps the run in the canyon without invisible walls.
+1. **Route length and rail speed.** The route is about 5,900 units from the start to the arena. On rails the ship cruises at 70, brakes to 36 and boosts to 125, so the canyon takes about a minute and a half and the whole mission about two and a half minutes. The brief asked for 5 to 8 minutes: the canyon would need to be longer, or have more waves, to reach that.
+2. **Camera.** Height 7.5, tilted down 8 degrees, vertical field of view 60 (69 when boosting). On rails it looks along the canyon and follows most of the ship's movement, so the ship moves about the screen.
+3. **Brake is free.** Holding the brake costs nothing and has no time limit. Boost still drains its tank.
 4. **Barrel roll deflects enemy bolts**, with a 1 second cooldown.
 5. **Clearing an area repairs 20 armour**, and there is one checkpoint before the boss.
 6. **Missiles fly faster than the 220 in the brief** once launched so they can catch Razorwings, and they need a lock.
 7. **Auto-level is on by default** and there is a small aim assist (4 degrees). Both are for first-time players and auto-level can be switched off.
 8. **Story text** on the menu and results screens ("Dust Jackals hold the Koran canyons", "The Scrap-Hauler is burning") and every radio line spoken by Nero and Rixa is placeholder wording, not canon.
-9. **Gunship fire.** The gunship keeps the brief's 220 HP, speed 65 and 12 damage per hit, but fires in bursts of three with a pause and with loose aim, so it does not strip half the armour in one pass.
+9. **Arena edge.** "Out of bounds you automatically barrel roll" was read as: the ship takes over, does one full barrel roll while turning back toward the rig, deflects fire while it does, and then hands back control.
+10. **Missile power-up.** "Increase homing missiles" was read as more missiles per launch (two, then three). Spare missiles go for other targets near the nose, or double up on the locked one. Extra pick-ups at full power repair 10 armour.
+11. **Enemy fire on the rails** is slower and better aimed than in free flight: hold still and it lands, move and it misses.
+12. **Rail bumps** cost a flat 10 armour.
+13. **Gunship fire.** The gunship keeps the brief's 220 HP, speed 65 and 12 damage per hit, but fires in bursts of three with a pause and with loose aim, so it does not strip half the armour in one pass.
 
 ## Not built yet
 
@@ -122,4 +131,4 @@ These were decided to keep the build moving. None is fixed.
 - The full Scrap-Hauler fight (this one is the simplified two-turret version).
 - Velta, Draxis, Nexus and Lyria (listed as "not built" in mission select).
 - Music, voice, story scenes, saved progress and difficulty levels.
-- Tuning by a person: the flight feel has been checked by automated tests and a scripted pilot, not hand-played.
+- Tuning by a person: the rails, the arena and the power-ups have been checked by automated tests and a scripted pilot, not hand-played.

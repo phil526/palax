@@ -13,7 +13,7 @@ import { drawText } from './ui/font';
 import { COL, Hud } from './ui/hud';
 import { Menu, drawMenu, updateMenu } from './ui/menus';
 
-const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, dodge: 0 };
+const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, bomb: false, dodge: 0 };
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 
@@ -163,21 +163,21 @@ class Game {
     ], {
       w: 420, back: () => this.back(), lineH: 9, lines: () => [
         ['KEYBOARD AND MOUSE', COL.cyan],
-        ['MOUSE  STEER, PITCH AND YAW    ' + k('rollL') + ' ' + k('rollR') + '  ROLL', COL.white],
-        [k('throttleUp') + ' THROTTLE  ' + k('throttleDown') + ' BRAKE     ' + k('boost').split('/')[0] + '  BOOST', COL.white],
+        ['MOUSE  MOVE AND AIM            ' + k('rollL') + ' ' + k('rollR') + '  BANK AND SLIDE', COL.white],
+        [k('throttleDown') + ' BRAKE  ' + k('throttleUp') + ' FASTER     ' + k('boost').split('/')[0] + '  BOOST', COL.white],
         ['LEFT CLICK / ' + k('fire') + '  FIRE     RIGHT CLICK / ' + k('lock') + '  HOLD LOCK', COL.white],
-        [k('missile') + '  MISSILE, NEEDS A LOCK', COL.white],
+        [k('missile') + '  MISSILE, NEEDS A LOCK     ' + k('bomb') + '  PLASMA BOMB', COL.white],
         [k('dodgeL') + ' ' + k('dodgeR') + ' OR DOUBLE-TAP ROLL  BARREL ROLL, DEFLECTS FIRE', COL.white],
-        ['ARROWS  STEER WITHOUT MOUSE     ESC  PAUSE     HOLD R  RESTART', COL.white],
+        ['ARROWS  MOVE WITHOUT MOUSE      ESC  PAUSE     HOLD R  RESTART', COL.white],
         ['CONTROLLER', COL.cyan],
-        ['LEFT STICK / D-PAD STEER  RIGHT STICK ROLL  RT FIRE  LT HOLD LOCK', COL.white],
-        ['A MISSILE  X / B BARREL ROLL  RB BOOST  LB BRAKE  START PAUSE', COL.white],
+        ['LEFT STICK / D-PAD MOVE AND AIM  RIGHT STICK BANK  RT FIRE  LT LOCK', COL.white],
+        ['A MISSILE  Y PLASMA BOMB  X / B BARREL ROLL  LB BRAKE  RB BOOST', COL.white],
         ['TOUCH', COL.cyan],
-        ['LEFT STICK STEER   R< R> ROLL   FIRE  MSL  BST  LCK   AUTO THROTTLE', COL.white],
+        ['LEFT STICK MOVE AND AIM   R< R> BANK   FIRE  MSL  BMB  BST  BRK  LCK', COL.white],
         ['FLYING', COL.cyan],
-        ['DIVES GAIN SPEED. CLIMBS AND HARD TURNS BLEED IT.', COL.pale],
-        ['BELOW ' + TUNE.stall + ' YOU STALL: PUSH THE NOSE DOWN OR BOOST.', COL.pale],
-        ['KEEP A TARGET NEAR THE CROSSHAIR TO LOCK ON. STAY BELOW THE RIM.', COL.pale],
+        ['THE CANYON IS ON RAILS: MOVE TO DODGE AND AIM, BRAKE TO LINE UP.', COL.pale],
+        ['AT THE RIG YOU FLY FREE. LEAVE THE ARENA AND THE SHIP ROLLS BACK.', COL.pale],
+        ['PICK UP M FOR MORE HOMING MISSILES AND B FOR PLASMA BOMBS.', COL.pale],
       ],
     });
   }
@@ -331,7 +331,8 @@ class Game {
 
     // hurt tint goes through the palette pass so it stays on-palette
     const hf = this.mode === 'play' ? w.hurtFlash : 0;
-    this.px.setTint(0.9, 0.28, 0.22, hf > 0.5 ? 0.3 : 0);
+    if (this.mode === 'play' && w.flashT > 0.5) this.px.setTint(0.95, 0.96, 0.88, 0.62); // plasma bomb flash
+    else this.px.setTint(0.9, 0.28, 0.22, hf > 0.5 ? 0.3 : 0);
     if (this.sheet) { this.px.setTint(0, 0, 0, 0); this.px.render(this.sheet.scene, this.sheet.cam); this.hud.clear(); inp.endFrame(); return; }
     this.px.render(w.scene, this.cam);
     this.tris = this.px.tris;
@@ -358,7 +359,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.2', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.3', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
       } else h.dither();
@@ -369,9 +370,9 @@ class Game {
         // first seconds of a mission: remind the player of the basics
         if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu) {
           const d = this.input.device;
-          const l = d === 'pad' ? ['LEFT STICK STEER   RIGHT STICK ROLL', 'RT FIRE   A MISSILE   RB BOOST']
-            : d === 'touch' ? ['LEFT THUMB STEERS', 'FIRE AT ANYTHING WITH RED BRACKETS']
-            : ['MOUSE OR ARROWS STEER   A / D ROLL', 'CLICK OR J FIRE   SPACE MISSILE   SHIFT BOOST'];
+          const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y PLASMA BOMB']
+            : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT ANYTHING WITH RED BRACKETS   BMB PLASMA BOMB']
+            : ['MOUSE OR ARROWS MOVE AND AIM   S BRAKE   SHIFT BOOST', 'CLICK OR J FIRE   SPACE MISSILE   B PLASMA BOMB'];
           h.text(l[0], h.w / 2, h.h - 58, COL.white, 1); h.text(l[1], h.w / 2, h.h - 48, COL.pale, 1);
         }
         if (this.debug) h.debug(w, this.fps, this.tris);
@@ -396,7 +397,7 @@ function boot(): void {
         game, world: game.world, input: game.input,
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames
-        sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.dodge = 0; } },
+        sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.bomb = false; cc.dodge = 0; } },
       };
     }
   } catch (e) {

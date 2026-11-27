@@ -38,6 +38,17 @@ export const TUNE = {
   camLag: 0.05,
   barrelTime: 0.42,
   barrelCooldown: 1.0,
+  // on-rails flight through the canyon (free flight starts at the boss arena)
+  railCruise: 70,
+  railBrake: 36,
+  railBoost: 125,
+  railMoveX: 80, // sideways speed inside the flight window
+  railMoveY: 62,
+  railStrafe: 42, // extra sideways speed from the roll keys
+  railAimYaw: 20, // degrees the nose swings toward the stick
+  railAimPitch: 14,
+  railCamFollow: 0.88, // how much of the ship's offset the camera follows
+  freeBrakeMin: 58, // the brake never slows free flight into a stall
 };
 
 export const WEAPON = {
@@ -53,6 +64,13 @@ export const WEAPON = {
   lockTime: 0.8,
   lockRange: 650,
   lockLose: 0.5,
+  missileMax: 3, // homing missiles per salvo at full power
+  bombStart: 1,
+  bombMax: 3,
+  bombDamage: 130,
+  bombRadius: 165,
+  bombFuse: 1.05, // seconds; a second press sets it off early
+  pickupRadius: 15,
 };
 
 export const PLAYER = {
@@ -70,6 +88,9 @@ export const ENEMY: Record<string, EnemyStats> = {
   drone: { hp: 20, speed: 115, damage: 4, fire: 0.9, radius: 6.5, name: 'HUNTER DRONE', score: 60 },
   turret: { hp: 70, speed: 0, damage: 10, fire: 1.2, radius: 7.5, name: 'ENERGY TURRET', score: 150 },
 };
+
+// The rails end and free flight begins here; the arena edge triggers the automatic turn back.
+export const ARENA = { start: 5800, x: 262, z0: 5835, z1: 6800, y: 292, cz: 6380 };
 
 export const BOSS = {
   turretHp: 120,

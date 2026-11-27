@@ -14,42 +14,95 @@ await p.evaluate((skill) => {
   const V = w.flight.pos.constructor;
   const cl = (v, a, b) => Math.max(a, Math.min(b, v));
   let mode = 'fwd', wob = 0;
-  window.__bot = { log: [], t: 0, lastZone: -1 };
+  window.__bot = { log: [], t: 0, lastZone: -1, rear: 0, bombs: 0, turns: 0, wasAuto: false };
+  // ---- on rails: move the ship in line with a target, keep clear of rock, pick up power-ups
+  const railControls = () => {
+    const f = w.flight, pos = f.pos;
+    let tgt = null, best = 1e9;
+    for (const t of w.targets) { const dz = t.pos.z - pos.z, d = t.pos.distanceTo(pos); if (dz > 50 && d < 640 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
+    let pick = null;
+    for (const q of w.pickups) { const dz = q.pos.z - pos.z; if (q.active && dz > 0 && dz < 420 && (!pick || dz < pick.pos.z - pos.z)) pick = q; }
+    const rp = f.rail(f.railZ);
+    // where the ship wants to be, as an offset right and up
+    let wantX = 0, wantY = 0, fire = false;
+    const aimAt = (t, lead) => {
+      const a = t.pos.clone(); if (lead) a.addScaledVector(t.vel, lead).addScaledVector(f.vel, -lead);
+      const d = a.clone().sub(pos); const l = d.applyQuaternion(f.q.clone().invert()).normalize();
+      return l; // ship space: +x left, +y up, +z forward
+    };
+    let yaw = 0, pitch = 0;
+    if (pick && (!tgt || best > 330 || pick.pos.z - pos.z < 160)) {
+      wantX = rp.x - pick.pos.x; wantY = pick.pos.y - rp.y;
+      yaw = cl((wantX - f.offX) / 14, -1, 1); pitch = cl((wantY - f.offY) / 14, -1, 1);
+    } else if (tgt) {
+      const e = (1 - skill) * 0.09;
+      const l = aimAt(tgt, best / (450 + f.speed));
+      l.x += Math.sin(wob * 3.1) * e; l.y += Math.cos(wob * 2.3) * e;
+      // the stick both moves the ship and swings the nose, so push toward the target until the nose is on it
+      yaw = cl(-l.x * 9, -1, 1); pitch = cl(l.y * 9, -1, 1);
+      fire = l.z > 0.992;
+      if (best < 120) pitch = tgt.pos.y > pos.y ? -1 : 1; // do not ram
+    } else { yaw = cl(-f.offX / 20, -1, 1); pitch = cl(-f.offY / 20, -1, 1); }
+    // rock or structure ahead at this offset: slide toward the middle of the window
+    for (const look of [0.5, 1.0, 1.6]) {
+      const z = f.railZ + f.speed * look, r = f.rail(z), x = r.x - f.offX, y = r.y + f.offY;
+      if (w.ground(x, z) > y - 12 || w.level.solidAt(x, y, z, 11)) { yaw = cl(-f.offX / 8, -1, 1); pitch = cl(-f.offY / 8, -1, 1); if (Math.abs(f.offX) < 6 && Math.abs(f.offY) < 6) pitch = 1; break; }
+    }
+    const c = { pitch, yaw, roll: 0, throttle: 0, boost: false, fire, lock: false, missile: w.locked && w.missileCd <= 0, bomb: false, dodge: 0 };
+    // brake to line up on something tough
+    if (tgt && tgt.hp > 60 && best < 420) c.throttle = -1;
+    // plasma bomb on the gunship or on a group
+    if (w.bombs > 0 && !w.bomb.active && tgt && best < 300 && best > 150 && fire) {
+      const n = w.targets.filter((t) => t.pos.distanceTo(tgt.pos) < 150).length;
+      if (tgt.hp > 100 || n >= 3) { c.bomb = true; window.__bot.bombs++; }
+    }
+    if (skill > 0.5 && f.barrelCd <= 0 && w.bolts.some((q) => q.active && q.owner === 1 && Math.hypot(q.x - pos.x, q.y - pos.y, q.z - pos.z) < 60)) c.dodge = Math.random() < 0.5 ? 1 : -1;
+    return c;
+  };
+  // ---- boss arena: free flight, passes up and down the arena
+  const freeControls = () => {
+    const f = w.flight, pos = f.pos;
+    let tgt = null, best = 1e9;
+    for (const t of w.targets) { const d = t.pos.distanceTo(pos); const ah = t.pos.clone().sub(pos).dot(f.fwd) / d; if (d < 720 && d > 60 && ah > 0.25 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
+    let aim;
+    if (mode === 'fwd' && pos.z > 6700) mode = 'back'; else if (mode === 'back' && pos.z < 5990) mode = 'fwd';
+    if (tgt && !(tgt.pos.distanceTo(pos) < 150)) { aim = tgt.pos.clone().addScaledVector(tgt.vel, best / (450 + f.speed)); const e = (1 - skill) * 40; aim.x += Math.sin(wob * 3.1) * e; aim.y += Math.cos(wob * 2.3) * e; }
+    else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, 5800);
+    else aim = new V(Math.sin(wob * 0.5) * 150, 130, pos.z + 240);
+    const d = aim.clone().sub(pos).normalize();
+    for (const look of [0.4, 0.8, 1.3]) { const q = pos.clone().addScaledVector(f.fwd, f.speed * look); if (w.ground(q.x, q.z) > q.y - 16 || w.level.solidAt(q.x, q.y, q.z, 12)) { d.y += 1.4 / look * 0.5; } }
+    if (tgt && best < 170) d.y += 0.9;
+    if (pos.y > 235) d.y -= (pos.y - 235) * 0.04;
+    d.normalize();
+    const l = d.applyQuaternion(f.q.clone().invert());
+    const c = { pitch: cl(l.y * 3.2, -1, 1), yaw: cl(-l.x * 3.2, -1, 1), roll: 0, throttle: 0, boost: false, fire: !!tgt && l.z > 0.99, lock: false, missile: w.locked && w.missileCd <= 0, bomb: false, dodge: 0 };
+    if (l.z < 0) c.yaw = l.x > 0 ? -1 : 1;
+    if (w.bombs > 0 && !w.bomb.active && tgt && best < 330 && best > 160 && l.z > 0.985) { c.bomb = true; window.__bot.bombs++; }
+    if (skill > 0.5 && f.barrelCd <= 0 && w.bolts.some((q) => q.active && q.owner === 1 && Math.hypot(q.x - pos.x, q.y - pos.y, q.z - pos.z) < 60)) c.dodge = Math.random() < 0.5 ? 1 : -1;
+    return c;
+  };
   window.__botStep = (n) => {
     const B = window.__bot;
     for (let i = 0; i < n; i++) {
       if (w.complete || w.failed) break;
-      const f = w.flight, pos = f.pos;
-      let tgt = null, best = 1e9;
-      for (const t of w.targets) { const d = t.pos.distanceTo(pos); const ah = t.pos.clone().sub(pos).dot(f.fwd) / d; const flak = pos.z > 900 && pos.z < 5700; if (d < 720 && d > 60 && ah > 0.25 && d < best && !(flak && t.pos.y > 255) && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
-      let aim;
-      if (pos.z > 5950) { if (mode === 'fwd' && pos.z > 6780) mode = 'back'; else if (mode === 'back' && pos.z < 5980) mode = 'fwd'; } else mode = 'fwd';
+      const f = w.flight;
       wob += 1 / 60;
-      if (tgt && !(tgt.pos.distanceTo(pos) < 150)) { aim = tgt.pos.clone().addScaledVector(tgt.vel, best / (450 + f.speed)); const e = (1 - skill) * 40; aim.x += Math.sin(wob * 3.1) * e; aim.y += Math.cos(wob * 2.3) * e; }
-      else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, 5800);
-      else { const z2 = pos.z + 240; const r = w.route(Math.min(z2, 6850)); aim = new V(r.cx + (pos.z > 5950 ? Math.sin(wob * 0.5) * 150 : 0), Math.max(r.floor + 80, pos.z > 5950 ? 130 : 0), z2); }
-      const d = aim.clone().sub(pos).normalize();
-      // pull up over terrain and big structures
-      for (const look of [0.4, 0.8, 1.3]) { const q = pos.clone().addScaledVector(f.fwd, f.speed * look); if (w.ground(q.x, q.z) > q.y - 16 || w.level.solidAt(q.x, q.y, q.z, 12)) { d.y += 1.4 / look * 0.5; } }
-      if (tgt && best < 170) d.y += 0.9;
-      if (pos.z > 800 && pos.z < 5700 && pos.y > 235) d.y -= (pos.y - 235) * 0.04;
-      d.normalize();
-      const l = d.applyQuaternion(f.q.clone().invert());
-      const c = { pitch: cl(l.y * 3.2, -1, 1), yaw: cl(-l.x * 3.2, -1, 1), roll: 0, throttle: 0, boost: false, fire: !!tgt && l.z > 0.99, lock: false, missile: w.locked && w.missileCd <= 0, dodge: 0 };
-      if (l.z < 0) c.yaw = l.x > 0 ? -1 : 1;
-      // dodge incoming fire now and then
-      if (skill > 0.5 && f.barrelCd <= 0 && w.bolts.some((q) => q.active && q.owner === 1 && Math.hypot(q.x - pos.x, q.y - pos.y, q.z - pos.z) < 60)) c.dodge = Math.random() < 0.5 ? 1 : -1;
+      const c = w.rails ? railControls() : freeControls();
       w.step(1 / 60, c); B.t += 1 / 60;
       P.game.chase.update(1 / 60, f, (x, z) => w.ground(x, z));
-      if (w.zone !== B.lastZone) { B.lastZone = w.zone; B.log.push(`t=${B.t.toFixed(0)}s zone ${w.zone + 1} hp ${Math.round(w.hp)} kills ${w.stats.kills}`); }
+      // anything chasing the ship from behind on the rails is a fault
+      if (w.rails) { for (const q of w.bolts) if (q.active && q.owner === 1 && q.z < f.pos.z - 8 && q.vz > f.vel.z) B.rear++; for (const m of w.missiles) if (m.active && m.owner === 1 && m.tracking && m.pos.z < f.pos.z - 25) B.rear++; }
+      if (f.autoT > 0 && !B.wasAuto) B.turns++;
+      B.wasAuto = f.autoT > 0;
+      if (w.zone !== B.lastZone) { B.lastZone = w.zone; B.log.push(`t=${B.t.toFixed(0)}s zone ${w.zone + 1} hp ${Math.round(w.hp)} kills ${w.stats.kills} missiles x${w.missileLevel} bombs ${w.bombs}`); }
     }
-    return { t: B.t, z: w.flight.pos.z, hp: w.hp, done: w.complete, failed: w.failed, boss: w.boss.state, bossHp: w.boss.totalHp, kills: w.stats.kills, obj: w.stats.objectives, y: w.flight.pos.y };
+    return { t: B.t, z: w.flight.pos.z, hp: w.hp, done: w.complete, failed: w.failed, boss: w.boss.state, bossHp: w.boss.totalHp, kills: w.stats.kills, obj: w.stats.objectives, y: w.flight.pos.y, rearShots: B.rear, bombsUsed: B.bombs, edgeTurns: B.turns, missiles: w.missileLevel };
   };
 }, skill);
 let r, n = 0;
 for (let i = 0; i < 200; i++) {
   r = await p.evaluate(() => window.__botStep(300));
-  if (shots && i % 4 === 1) { await p.waitForTimeout(120); await p.screenshot({ path: `${shots}/bot${String(n++).padStart(2, '0')}.png` }); }
+  if (shots && i % 3 === 1) { await p.evaluate(() => { window.__palax.game.frozen = false; }); await p.waitForTimeout(150); await p.screenshot({ path: `${shots}/bot${String(n++).padStart(2, '0')}.png` }); await p.evaluate(() => { window.__palax.game.frozen = true; }); }
   if (r.done || r.failed) break;
 }
 console.log((await p.evaluate(() => window.__bot.log)).join('\n'));

@@ -9,7 +9,7 @@ import { PORTRAIT_SIZE, portrait } from './portraits';
 
 export const COL = {
   cyan: css(C.cyan), white: css(C.white), pale: css(C.pale), amber: css(C.amber), red: css(C.red), navy: css(C.navy),
-  shadow: css(C.shadow), graphite: css(C.graphite), orange: css(C.orange), steel: css(C.steel), blue: css(C.blue), green: css(C.green), yellow: css(C.yellow), darkred: css(C.darkred),
+  shadow: css(C.shadow), graphite: css(C.graphite), orange: css(C.orange), steel: css(C.steel), blue: css(C.blue), green: css(C.green), yellow: css(C.yellow), darkred: css(C.darkred), teal: css(C.teal),
 };
 
 const v = new THREE.Vector3();
@@ -100,6 +100,18 @@ export class Hud {
       this.rect(px + Math.round(ax * 3), py - Math.round(ay * 3), 1, 1, COL.red);
     }
 
+    // --- power-ups: a small box with M or B
+    for (const pk of w.pickups) {
+      if (!pk.active) continue;
+      const d = pk.pos.distanceTo(fl.pos);
+      if (d > 620) continue;
+      const p = this.project(pk.pos, cam);
+      if (!p.front || p.x < 6 || p.x > W - 6 || p.y < 6 || p.y > H - 6) continue;
+      const col = pk.kind === 'bomb' ? COL.teal : COL.cyan, s = Math.max(6, Math.min(16, (9 / d) * focal));
+      this.brackets(p.x, p.y, s, blink ? COL.white : col, 2);
+      this.text(pk.kind === 'bomb' ? 'B' : 'M', p.x - 2, p.y - s - 9, col);
+    }
+
     // --- crosshair where the cannons converge
     v.copy(fl.pos).addScaledVector(fl.fwd, 380);
     const ch = this.project(v, cam);
@@ -137,17 +149,21 @@ export class Hud {
     // --- bottom left: speed and boost (moved up on touch so thumbs do not cover them)
     const by = touch ? 29 : H - 30, bxl = 6;
     const stalled = fl.stalled;
-    this.text('SPEED ' + String(Math.round(fl.speed)).padStart(3, ' '), bxl, by, stalled && blink ? COL.red : COL.cyan);
-    this.bar(bxl + 58, by, 68, 7, fl.speed / TUNE.boostSpeed, stalled ? COL.red : fl.boosting ? COL.white : COL.cyan);
-    this.rect(bxl + 58 + Math.round((TUNE.stall / TUNE.boostSpeed) * 68), by - 2, 1, 2, COL.red);
+    const rails = w.rails, top = rails ? TUNE.railBoost : TUNE.boostSpeed;
+    this.text((fl.braking ? 'BRAKE ' : 'SPEED ') + String(Math.round(fl.speed)).padStart(3, ' '), bxl, by, stalled && blink ? COL.red : fl.braking ? COL.amber : COL.cyan);
+    this.bar(bxl + 58, by, 68, 7, fl.speed / top, stalled ? COL.red : fl.boosting ? COL.white : fl.braking ? COL.amber : COL.cyan);
+    if (!rails) this.rect(bxl + 58 + Math.round((TUNE.stall / TUNE.boostSpeed) * 68), by - 2, 1, 2, COL.red);
     this.text('BOOST', bxl, by + 12, fl.boostLock ? COL.red : COL.white);
     this.bar(bxl + 58, by + 12, 68, 7, fl.boost / TUNE.boostMax, fl.boosting ? COL.white : COL.blue);
     // --- bottom right: weapons
     const wy = touch ? 49 : H - 30, wx = W - 6;
     this.text('GUN', wx - 78, wy, COL.amber);
     this.text('PULSE', wx, wy, COL.amber, 2);
-    this.text('MSL', wx - 78, wy + 12, COL.amber);
-    if (w.missileCd > 0) this.bar(wx - 48, wy + 12, 48, 7, 1 - w.missileCd / WEAPON.missileCooldown, COL.amber);
+    this.text('MSL' + (w.missileLevel > 1 ? ' X' + w.missileLevel : ''), wx - 78, wy + 12, COL.amber);
+    const bby = touch ? wy + 24 : wy - 12;
+    this.text('BOMB', wx - 78, bby, COL.teal);
+    for (let i = 0; i < WEAPON.bombMax; i++) { const bx2 = wx - 8 - (WEAPON.bombMax - 1 - i) * 10; this.frame(bx2, bby, 7, 7, COL.teal); if (i < w.bombs) this.rect(bx2 + 2, bby + 2, 3, 3, w.bomb.active && blink ? COL.white : COL.teal); }
+    if (w.missileCd > 0) this.bar(wx - 36, wy + 12, 36, 7, 1 - w.missileCd / WEAPON.missileCooldown, COL.amber);
     else this.text(w.locked ? 'LOCKED' : 'READY', wx, wy + 12, w.locked ? (blink ? COL.white : COL.amber) : COL.amber, 2);
 
     // --- messages
@@ -191,7 +207,7 @@ export class Hud {
     const kx = Math.round(s.cx + s.x * 24), ky = Math.round(s.cy + s.y * 24);
     this.rect(kx - 8, ky - 8, 16, 16, COL.navy); this.frame(kx - 8, ky - 8, 16, 16, COL.cyan); this.rect(kx - 2, ky - 2, 4, 4, COL.cyan);
     for (const b of inp.buttons) {
-      const col = b.id === 'fire' ? COL.amber : b.id === 'boost' ? COL.blue : b.id === 'missile' ? COL.orange : COL.white;
+      const col = b.id === 'fire' ? COL.amber : b.id === 'boost' ? COL.blue : b.id === 'missile' ? COL.orange : b.id === 'bomb' ? COL.teal : b.id === 'brake' ? COL.yellow : COL.white;
       const r = b.r;
       this.frame(b.x - r, b.y - r, r * 2, r * 2, COL.navy);
       this.frame(b.x - r + 1, b.y - r + 1, r * 2 - 2, r * 2 - 2, col);
@@ -207,6 +223,7 @@ export class Hud {
       'SPD ' + fl.speed.toFixed(0) + '  POS ' + fl.pos.x.toFixed(0) + ' ' + fl.pos.y.toFixed(0) + ' ' + fl.pos.z.toFixed(0),
       'PITCH ' + (Math.asin(fl.fwd.y) * R).toFixed(0) + ' YAW ' + (Math.atan2(-fl.fwd.x, fl.fwd.z) * R).toFixed(0) + ' ROLL ' + (fl.rollAngle * R).toFixed(0),
       'ZONE ' + (w.zone + 1) + '  ENEMIES ' + w.targets.length + '  PARTICLES ' + w.particles.count,
+      (w.rails ? 'RAILS ' + fl.railZ.toFixed(0) + ' OFF ' + fl.offX.toFixed(0) + ' ' + fl.offY.toFixed(0) : 'FREE FLIGHT') + '  MSL ' + w.missileLevel + ' BOMB ' + w.bombs,
       'F4 GOD ' + (w.god ? 'ON' : 'OFF') + '  F6 RESTART ZONE  1-6 WARP',
     ];
     this.rect(4, 96, 220, lines.length * 9 + 4, COL.navy);

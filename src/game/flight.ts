@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TUNE } from '../config';
 import { Controls } from './input';
+import { faceAlong, turnToward } from './types';
 
 const D2R = Math.PI / 180;
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
@@ -8,7 +9,12 @@ const tq = new THREE.Quaternion(), tv = new THREE.Vector3(), tv2 = new THREE.Vec
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const ease = (dt: number, tau: number) => 1 - Math.exp(-dt / tau);
 
-// Arcade flight with momentum. Model space: +Z forward, +Y up, +X left.
+// A point on the rail: centre of the flight window and its half width and half height.
+export interface RailPoint { x: number; y: number; hw: number; hh: number }
+
+// The Sunlance flies in two ways. In the canyon it is on rails: it is carried along the route
+// and the stick moves it inside a window and swings the nose. In the boss arena it is free:
+// arcade flight with momentum. Model space: +Z forward, +Y up, +X left.
 export class Flight {
   pos = new THREE.Vector3();
   q = new THREE.Quaternion();
@@ -21,26 +27,68 @@ export class Flight {
   pitchRate = 0; yawRate = 0; rollRate = 0; // deg/s
   boost = TUNE.boostMax;
   boosting = false;
+  braking = false;
   boostLock = false; // tank ran dry; release to re-arm
   stalled = false;
   stallK = 1; // control authority 0.3..1
   barrel = 0; barrelDir = 0; barrelCd = 0;
-  bank = 0; // visual bank from yaw, radians
+  bank = 0; // visual bank, radians
   noRollT = 0;
   throttleIn = 0;
   autoLevel = true;
   time = 0;
+  // rails
+  mode: 'rail' | 'free' = 'free';
+  rail: (z: number) => RailPoint = () => ({ x: 0, y: 200, hw: 80, hh: 50 });
+  railZ = 0; offX = 0; offY = 0; offVX = 0; offVY = 0; // offX is to the pilot's right
+  aimYaw = 0; aimPitch = 0; // radians
+  heading = new THREE.Vector3(0, 0, 1); // direction of travel: the rail on rails, the nose in free flight
+  // what the camera follows
+  viewPos = new THREE.Vector3();
+  viewQ = new THREE.Quaternion();
+  private viewOff = new THREE.Vector3();
+  // automatic barrel-roll turn back at the arena edge
+  autoT = 0; autoSpun = 0; autoDir = 1; autoTarget = new THREE.Vector3();
 
   reset(x: number, y: number, z: number, yawDeg = 0): void {
+    this.mode = 'free';
     this.pos.set(x, y, z);
     this.q.setFromAxisAngle(AY, yawDeg * D2R);
     this.speed = TUNE.speed0;
-    this.pitchRate = this.yawRate = this.rollRate = 0;
-    this.boost = TUNE.boostMax; this.boosting = false; this.boostLock = false;
-    this.barrel = 0; this.barrelCd = 0; this.bank = 0; this.stalled = false; this.stallK = 1;
+    this.common();
     this.basis();
+    this.heading.copy(this.fwd);
     this.velDir.copy(this.fwd);
     this.vel.copy(this.fwd).multiplyScalar(this.speed);
+    this.viewOff.set(0, 0, 0); this.viewPos.copy(this.pos); this.viewQ.copy(this.q);
+  }
+
+  // Start on the rail at a distance along the route.
+  resetRail(z: number): void {
+    this.mode = 'rail';
+    this.railZ = z; this.offX = this.offY = this.offVX = this.offVY = 0; this.aimYaw = this.aimPitch = 0;
+    this.speed = TUNE.railCruise;
+    this.common();
+    this.viewOff.set(0, 0, 0);
+    this.updateRail(0, null);
+  }
+
+  private common(): void {
+    this.pitchRate = this.yawRate = this.rollRate = 0;
+    this.boost = TUNE.boostMax; this.boosting = false; this.braking = false; this.boostLock = false;
+    this.barrel = 0; this.barrelCd = 0; this.bank = 0; this.stalled = false; this.stallK = 1;
+    this.autoT = 0; this.autoSpun = 0;
+  }
+
+  // Leave the rail: the ship keeps its position and nose, the camera eases across.
+  toFree(): void {
+    if (this.mode === 'free') return;
+    this.viewOff.copy(this.viewPos).sub(this.pos);
+    this.mode = 'free';
+    this.speed = Math.max(this.speed, 96);
+    this.pitchRate = this.yawRate = this.rollRate = 0;
+    this.velDir.copy(this.fwd);
+    this.noRollT = 1;
   }
 
   private basis(): void {
@@ -49,13 +97,22 @@ export class Flight {
     this.right.crossVectors(this.fwd, this.up);
   }
 
-  get deflecting(): boolean { return this.barrel > 0; }
+  get deflecting(): boolean { return this.barrel > 0 || this.autoT > 0; }
   get rollAngle(): number { return Math.atan2(-this.right.y, this.up.y); }
 
   dodge(dir: number): boolean {
-    if (this.barrelCd > 0 || dir === 0) return false;
+    if (this.barrelCd > 0 || dir === 0 || this.autoT > 0) return false;
     this.barrel = TUNE.barrelTime; this.barrelDir = dir; this.barrelCd = TUNE.barrelCooldown + TUNE.barrelTime;
     return true;
+  }
+
+  // Take the controls for a barrel-roll turn toward a point (arena edge).
+  startAuto(target: THREE.Vector3): void {
+    this.autoTarget.copy(target);
+    this.autoT = 2.8; this.autoSpun = 0;
+    tv.copy(target).sub(this.pos);
+    this.autoDir = tv.dot(this.right) >= 0 ? 1 : -1;
+    this.barrel = 0; this.barrelCd = TUNE.barrelCooldown;
   }
 
   // Turn the nose to a new heading (used when bouncing off terrain).
@@ -69,6 +126,112 @@ export class Flight {
 
   update(dt: number, c: Controls): void {
     this.time += dt;
+    if (this.mode === 'rail') this.updateRail(dt, c);
+    else {
+      if (this.autoT > 0) this.updateAuto(dt); else this.updateFree(dt, c);
+      this.heading.copy(this.fwd);
+      this.viewOff.multiplyScalar(Math.exp(-dt / 0.35));
+      this.viewPos.copy(this.pos).add(this.viewOff);
+      this.viewQ.copy(this.q);
+    }
+  }
+
+  // ---- on rails ---------------------------------------------------------------------
+  private updateRail(dt: number, c: Controls | null): void {
+    const T = TUNE;
+    this.stalled = false; this.stallK = 1;
+    const yaw = c ? c.yaw : 0, pitch = c ? c.pitch : 0, roll = c ? c.roll : 0, thr = c ? c.throttle : 0;
+    // speed: cruise, brake or boost
+    const wantBoost = !!c && c.boost && !this.boostLock && this.boost > 0;
+    if (!c || !c.boost) this.boostLock = false;
+    this.boosting = wantBoost;
+    if (this.boosting) { this.boost -= T.boostUse * dt; if (this.boost <= 0) { this.boost = 0; this.boostLock = true; } }
+    else this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * dt);
+    this.braking = !this.boosting && thr < -0.3;
+    this.throttleIn = thr;
+    const want = this.boosting ? T.railBoost : this.braking ? T.railBrake : T.railCruise * (thr > 0.3 ? 1.2 : 1);
+    this.speed += (want - this.speed) * ease(dt, this.braking ? 0.3 : 0.45);
+
+    // carried along the route by distance, so bends do not change the speed
+    const a = this.rail(this.railZ), b = this.rail(this.railZ + 10);
+    const sx = (b.x - a.x) / 10, sy = (b.y - a.y) / 10;
+    const len = Math.sqrt(1 + sx * sx + sy * sy);
+    this.railZ += (this.speed * dt) / len;
+    const p = this.rail(this.railZ);
+    this.heading.set(sx, sy, 1).divideScalar(len);
+
+    // the stick moves the ship inside the window
+    this.offVX += (yaw * T.railMoveX + roll * T.railStrafe - this.offVX) * ease(dt, 0.09);
+    this.offVY += (pitch * T.railMoveY - this.offVY) * ease(dt, 0.09);
+    this.offX += this.offVX * dt; this.offY += this.offVY * dt;
+    if (this.barrel > 0) { this.barrel -= dt; this.offX += this.barrelDir * 62 * dt; }
+    this.barrelCd = Math.max(0, this.barrelCd - dt);
+    if (this.offX > p.hw) { this.offX = p.hw; this.offVX = Math.min(0, this.offVX); }
+    if (this.offX < -p.hw) { this.offX = -p.hw; this.offVX = Math.max(0, this.offVX); }
+    if (this.offY > p.hh) { this.offY = p.hh; this.offVY = Math.min(0, this.offVY); }
+    if (this.offY < -p.hh) { this.offY = -p.hh; this.offVY = Math.max(0, this.offVY); }
+
+    // and swings the nose, which is where the guns point
+    this.aimYaw += (yaw * T.railAimYaw * D2R - this.aimYaw) * ease(dt, 0.11);
+    this.aimPitch += (pitch * T.railAimPitch * D2R - this.aimPitch) * ease(dt, 0.11);
+    const bankT = clamp(yaw * 0.55 + roll * 1.25, -1.45, 1.45);
+    this.bank += (bankT - this.bank) * ease(dt, 0.12);
+    this.pitchRate = pitch * T.pitch; this.yawRate = yaw * T.yaw; this.rollRate = roll * T.roll;
+
+    faceAlong(this.q, this.heading);
+    this.q.multiply(tq.setFromAxisAngle(AY, -this.aimYaw));
+    this.q.multiply(tq.setFromAxisAngle(AX, -this.aimPitch));
+    if (this.barrel > 0) this.q.multiply(tq.setFromAxisAngle(AZ, this.barrelDir * Math.PI * 2 * (1 - this.barrel / T.barrelTime)));
+    this.basis();
+
+    this.pos.set(p.x - this.offX, p.y + this.offY, this.railZ);
+    this.vel.copy(this.heading).multiplyScalar(this.speed);
+    this.vel.x -= this.offVX; this.vel.y += this.offVY;
+    this.velDir.copy(this.vel).normalize();
+
+    this.viewPos.set(p.x - this.offX * T.railCamFollow, p.y + this.offY * T.railCamFollow, this.railZ);
+    faceAlong(this.viewQ, this.heading);
+    this.viewQ.multiply(tq.setFromAxisAngle(AY, -this.aimYaw * 0.3));
+    this.viewQ.multiply(tq.setFromAxisAngle(AX, -this.aimPitch * 0.3));
+    this.viewQ.multiply(tq.setFromAxisAngle(AZ, this.bank * 0.1));
+  }
+
+  // Push the ship sideways and up or down inside the window (rail collisions).
+  nudge(dx: number, dy: number): void {
+    this.offX -= dx; this.offY += dy;
+    this.pos.x += dx; this.pos.y += dy;
+  }
+
+  // ---- automatic barrel-roll turn ------------------------------------------------
+  private updateAuto(dt: number): void {
+    const T = TUNE;
+    this.autoT -= dt;
+    this.stalled = false; this.stallK = 1; this.boosting = false; this.braking = false;
+    this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * dt);
+    tv.copy(this.autoTarget).sub(this.pos).normalize();
+    tv2.copy(this.fwd);
+    const left = turnToward(tv2, tv, 150 * D2R * dt);
+    tq.setFromUnitVectors(this.fwd, tv2);
+    this.q.premultiply(tq);
+    if (this.autoSpun < 360) {
+      const step = Math.min(360 - this.autoSpun, (360 / 0.85) * dt);
+      this.autoSpun += step;
+      this.q.multiply(tq.setFromAxisAngle(AZ, this.autoDir * step * D2R));
+      this.rollRate = this.autoDir * 360 / 0.85;
+    } else this.rollRate = 0;
+    this.q.normalize();
+    this.basis();
+    this.pitchRate = 0; this.yawRate = this.autoDir * T.yaw;
+    this.bank += (0 - this.bank) * ease(dt, 0.12);
+    this.speed += (130 - this.speed) * ease(dt, 0.5);
+    this.velDir.lerp(this.fwd, ease(dt, 0.1)).normalize();
+    this.vel.copy(this.velDir).multiplyScalar(this.speed);
+    this.pos.addScaledVector(this.vel, dt);
+    if ((left < 12 * D2R && this.autoSpun >= 360) || this.autoT <= 0) { this.autoT = 0; this.noRollT = 1; this.yawRate = 0; }
+  }
+
+  // ---- free flight -------------------------------------------------------------------
+  private updateFree(dt: number, c: Controls): void {
     const T = TUNE;
     // --- stall: authority fades below the threshold
     this.stalled = this.speed < T.stall;
@@ -119,6 +282,7 @@ export class Flight {
     const wantBoost = c.boost && !this.boostLock && this.boost > 0;
     if (!c.boost) this.boostLock = false;
     this.boosting = wantBoost;
+    this.braking = !this.boosting && c.throttle < -0.3;
     let acc = 0;
     const limit = this.boosting ? T.boostSpeed : T.maxSpeed + 45 * Math.max(0, -this.fwd.y);
     if (this.boosting) {
@@ -128,7 +292,7 @@ export class Flight {
     } else {
       this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * dt);
       if (c.throttle > 0.05) acc = T.accel * c.throttle;
-      else if (c.throttle < -0.05) acc = this.speed > T.minSpeed + 4 ? T.brake * c.throttle : 0;
+      else if (c.throttle < -0.05) acc = this.speed > T.freeBrakeMin ? T.brake * c.throttle : clamp((T.freeBrakeMin - this.speed) * 0.6, 0, T.cruiseAccel);
       else acc = clamp((T.cruise - this.speed) * 0.6, -10, T.cruiseAccel);
     }
     if (this.speed > limit) acc = Math.min(acc, 0) - (this.speed - limit) * 1.5;
@@ -149,5 +313,3 @@ export class Flight {
     return out.copy(v).applyQuaternion(this.q).add(this.pos);
   }
 }
-
-export const _scratch = tv2;

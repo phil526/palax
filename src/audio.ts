@@ -80,6 +80,8 @@ export class Audio {
   explosion(big = false): void { this.burst(big ? 1.4 : 0.6, big ? 0.6 : 0.35, big ? 900 : 1400, 50); this.tone('sine', big ? 110 : 150, 30, big ? 0.9 : 0.4, 0.3); }
   boostStart(): void { this.burst(0.35, 0.18, 400, 3000, 'bandpass'); }
   dodge(): void { this.burst(0.3, 0.12, 2500, 500, 'bandpass'); }
+  pickup(): void { [784, 1047, 1319, 1568].forEach((f, i) => this.tone('square', f, f, 0.09, 0.06, i * 0.06)); }
+  bomb(): void { this.tone('sawtooth', 900, 60, 0.9, 0.12); this.burst(0.9, 0.3, 900, 80, 'lowpass'); }
   radio(): void { this.burst(0.12, 0.08, 3000, 1800, 'bandpass'); this.tone('square', 1180, 1180, 0.05, 0.04, 0.05); this.tone('square', 1560, 1560, 0.07, 0.04, 0.12); }
   menu(): void { this.tone('square', 660, 660, 0.04, 0.05); }
   select(): void { this.tone('square', 660, 660, 0.05, 0.06); this.tone('square', 990, 990, 0.08, 0.06, 0.05); }

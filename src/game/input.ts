@@ -2,7 +2,7 @@ import { Settings } from '../settings';
 
 export interface Controls {
   pitch: number; yaw: number; roll: number; throttle: number;
-  boost: boolean; fire: boolean; lock: boolean; missile: boolean; dodge: number;
+  boost: boolean; fire: boolean; lock: boolean; missile: boolean; bomb: boolean; dodge: number;
 }
 
 export interface TouchBtn { id: string; x: number; y: number; r: number; label: string; down: boolean }
@@ -70,6 +70,8 @@ export class Input {
       b('missile', w - 96, h - 28, 16, 'MSL'),
       b('boost', w - 92, h - 76, 17, 'BST'),
       b('lock', w - 38, h - 106, 14, 'LCK'),
+      b('brake', w - 134, h - 62, 15, 'BRK'),
+      b('bomb', w - 80, h - 114, 14, 'BMB'),
       b('rollL', 136, h - 24, 17, 'R<'),
       b('rollR', w - 142, h - 24, 17, 'R>'),
       b('pause', Math.round(w / 2), h - 13, 10, 'II'),
@@ -222,6 +224,7 @@ export class Input {
     if (lx !== 0 || ly !== 0) this.centreCursor();
     yaw += lx; pitch += this.s.stickFlight ? ly : -ly; roll += rx;
     if (this.padNow[4]) throttle -= 1;
+    if (this.tb('brake')) throttle -= 1;
     // touch
     if (this.stick.active) { yaw += this.stick.x; pitch += this.s.stickFlight ? this.stick.y : -this.stick.y; }
     roll += (this.tb('rollR') ? 1 : 0) - (this.tb('rollL') ? 1 : 0);
@@ -239,6 +242,7 @@ export class Input {
       fire: this.held('fire') || this.mouseL || !!this.padNow[7] || this.tb('fire'),
       lock: this.held('lock') || this.mouseR || !!this.padNow[6] || this.tb('lock'),
       missile: this.hit('missile') || this.padHit(0) || this.pressed.has('touch:missile'),
+      bomb: this.hit('bomb') || this.padHit(3) || this.pressed.has('touch:bomb'),
       dodge,
     };
   }
