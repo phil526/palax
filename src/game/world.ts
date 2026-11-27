@@ -24,24 +24,30 @@ export interface Encounter { zone: number; trigZ: number; endZ: number; label: s
 interface Wave { z: number; k: EnemyKind[]; shield?: number }
 const SS: EnemyKind = 'sandsting', RZ: EnemyKind = 'razorwing', DR: EnemyKind = 'drone', SK: EnemyKind = 'skiff', GS: EnemyKind = 'gunship';
 export const WAVES: Wave[][] = [
-  [{ z: 110, k: [SS, SS, SS, SS] }, { z: 320, k: [SS, SS, SS] }, { z: 520, k: [SS, SS, SS, SS] }],
-  [{ z: 1000, k: [RZ, RZ, RZ, RZ] }, { z: 1350, k: [SK, SK, RZ, RZ, RZ] }, { z: 1700, k: [RZ, RZ, RZ, RZ] }],
-  [{ z: 2380, k: [DR, DR, DR, DR, DR], shield: 0 }, { z: 2780, k: [DR, DR, DR, DR] }],
-  [{ z: 3380, k: [GS, SS, SS, SS, SS], shield: 0 }, { z: 3780, k: [SS, SS, SS, SS] }],
-  [{ z: 4480, k: [DR, DR, DR, DR] }, { z: 4800, k: [SK, SK, DR, DR, DR] }, { z: 5120, k: [DR, DR, DR, DR] }],
+  [{ z: 110, k: [SS, SS, SS, SS] }, { z: 400, k: [SS, SS, SS] }, { z: 690, k: [SS, SS, SS, SS] }],
+  [{ z: 1000, k: [RZ, RZ, RZ, RZ] }, { z: 1400, k: [SK, SK, RZ, RZ, RZ] }, { z: 1800, k: [RZ, RZ, RZ, RZ] }],
+  [{ z: 2400, k: [DR, DR, DR, DR, DR], shield: 0 }, { z: 2850, k: [DR, DR, DR, DR] }],
+  [{ z: 3400, k: [GS, SS, SS, SS, SS], shield: 0 }, { z: 3900, k: [SS, SS, SS, SS] }],
+  [{ z: 4450, k: [DR, DR, DR, DR] }, { z: 4720, k: [SK, SK, DR, DR, DR] }, { z: 4990, k: [DR, DR, DR, DR] }],
 ];
+// Nothing that flies in ever leaves: it holds in front of the ship until it is shot down. So a
+// wave waits its turn while the sky is full, and none arrives once the checkpoint is passed.
+export const FORMATION_MAX = 8, LAST_WAVE_Z = 5250;
+const ENEMY_BOLT_LIFE = 4.2; // long enough for a slow shot to cross the gap on the rails
 const SLOTS: [number, number, number][] = [[-0.34, 12, 0], [0.34, 18, 12], [0, 34, 26], [-0.68, 28, 18], [0.68, 6, 22], [-0.16, -10, 34], [0.5, 38, 40], [-0.52, -6, 44], [0.2, -16, 30], [0.84, 30, 50], [-0.86, 8, 52]];
 export interface Pickup { kind: PickupKind; pos: THREE.Vector3; mesh: THREE.Mesh; active: boolean; t: number; hidden: boolean }
-// Power-ups on the rail: [kind, distance along the route, offset to the right, offset up]
-const RAIL_PICKUPS: [PickupKind, number, number, number][] = [
-  ['cannon', 430, 30, 0], ['missile', 700, -40, 10], ['rapid', 1250, 35, 5], ['bomb', 2150, 30, -10], ['repair', 2560, -40, 10],
-  ['wing', 2690, 40, 20], ['missile', 3250, 45, 15], ['cannon', 3480, -30, 5], ['repairL', 4340, 35, 5], ['bomb', 4400, -35, 0],
-  ['overdrive', 4640, 0, 15], ['shield', 5180, 30, 12], ['cannon', 5480, 40, 0], ['bomb', 5650, 0, 10],
+// Power-ups on the rail: [kind, distance along the route, offset to the right, offset up].
+// Koran is the first level, so it carries only the plain ones, well apart and clear of the ring
+// chains. Rapid fire, wing drones, the shield bubble and boost overdrive are built and waiting
+// for later levels (LATER_LEVELS).
+export const RAIL_PICKUPS: [PickupKind, number, number, number][] = [
+  ['cannon', 650, 30, 0], ['repair', 2400, -36, 8], ['missile', 3650, 38, 10], ['bomb', 4300, -32, 4], ['repairL', 5000, 34, 6], ['cannon', 5540, -30, 4],
 ];
 // in the boss arena: [kind, x, y, z]
 const ARENA_PICKUPS: [PickupKind, number, number, number][] = [
-  ['bomb', -110, 100, 6160], ['cannon', 115, 105, 6150], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780], ['rapid', -235, 125, 6430], ['wing', 235, 125, 6430],
+  ['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780],
 ];
+export const LATER_LEVELS: PickupKind[] = ['rapid', 'wing', 'shield', 'overdrive'];
 // The extra life is off the main line: under the broken bridge, tucked behind the left-hand pylon.
 export const HIDDEN_LIFE = { x: 98, y: 70, z: 2813 };
 const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -78,7 +84,7 @@ export class World {
   // weapons
   missileCd = 0; missileSide = 1;
   // enemy fire on the rails is shared out: the gap between volleys, and between drone missiles
-  volleyT = 0; volleyGap = 0.55; missileGapT = 0;
+  volleyT = 0; volleyGap = 0.85; missileGapT = 0;
   lockTarget: Target | null = null; lockProgress = 0; locked = false; lockLost = 0; lockTick = 0;
   // messages
   bannerTitle = ''; bannerSub = ''; bannerT = 0;
@@ -223,7 +229,7 @@ export class World {
       made.push(e);
       return e;
     };
-    let skiffs = 0;
+    let skiffs = this.enemies.filter((e) => e.alive && e.kind === 'skiff').length; // any still out there keep their places
     wave.k.forEach((kind, i) => {
       if (kind === 'skiff') { const sd = skiffs++ % 2 ? 1 : -1; add(kind, i, -1, sd * 0.42, 0, skiffs * 16, 'ground', sd); return; }
       if (kind === 'gunship') { add(kind, i, -1, 0, 16, 0, 'top', 1); return; }
@@ -247,16 +253,20 @@ export class World {
   private waves(enc: Encounter, dt: number): void {
     const list = WAVES[enc.zone], z = this.flight.pos.z;
     if (enc.wave >= list.length || !this.playerAlive) return;
-    if (z > enc.endZ - 200) { // too late for this area: the fight has moved on
+    if (z > LAST_WAVE_Z) { // the rig is next: no more waves
       enc.wave = list.length;
       if (!enc.cleared && enc.enemies.length > 0 && enc.enemies.every((q) => !q.alive && !q.escaped)) this.clearEncounter(enc);
       return;
     }
-    // the next wave comes at its place on the route, or sooner if the sky is empty
-    const empty = enc.wave > 0 && enc.enemies.every((e) => !e.alive || e.kind === 'turret');
-    enc.gapT = empty ? enc.gapT + dt : 0;
-    if (z > list[enc.wave].z || enc.gapT > 0.9) { enc.gapT = 0; this.spawnWave(enc, list[enc.wave++]); }
+    // the next wave comes at its place on the route, or a moment after the sky is emptied, and
+    // only when there is room for it in front of the ship
+    const wave = list[enc.wave], flying = this.flying;
+    enc.gapT = flying === 0 && enc.wave > 0 ? enc.gapT + dt : 0;
+    if (flying + wave.k.length + (wave.shield !== undefined ? 1 : 0) > FORMATION_MAX) return;
+    if (z > wave.z || enc.gapT > 1.4) { enc.gapT = 0; enc.wave++; this.spawnWave(enc, wave); }
   }
+  // how many are holding in front of the ship
+  get flying(): number { let n = 0; for (const e of this.enemies) if (e.alive && e.kind !== 'turret' && e.enc < 5) n++; return n; }
 
   // A few Hunter Drones guard the rig. They lift off its deck and hold in front of the player.
   spawnArenaDrones(n: number): void {
@@ -597,7 +607,8 @@ export class World {
     if (ci.t >= ci.dur) { this.cine = null; this.introSeen = true; this.radioT = Math.min(this.radioT, 1.5); this.enterArena(); }
   }
   private clearCanyon(): void {
-    // whatever was still holding formation in the canyon peels away here
+    // the one time anything goes without being shot down: the picture cuts to the rig, and
+    // whatever was still holding in front of the ship is gone when it cuts back
     for (const e of this.enemies) if (e.alive && e.kind !== 'turret' && e.enc < 5) e.escape();
   }
 
@@ -634,7 +645,7 @@ export class World {
     for (const b of this.bolts) {
       if (b.active) continue;
       b.active = true; b.x = x; b.y = y; b.z = z; b.vx = dir.x * speed; b.vy = dir.y * speed; b.vz = dir.z * speed;
-      b.life = owner === 0 ? WEAPON.boltLife : 3.2; b.dmg = dmg; b.owner = owner; b.col = col; b.len = len; b.wid = wid;
+      b.life = owner === 0 ? WEAPON.boltLife : ENEMY_BOLT_LIFE; b.dmg = dmg; b.owner = owner; b.col = col; b.len = len; b.wid = wid;
       return;
     }
   }
@@ -806,12 +817,16 @@ export class World {
         else { this.particles.sparks(v4.x, v4.y, v4.z, C.red, 6, 40); this.damagePlayer(b.dmg, v3.set(px - b.vx, py - b.vy, pz - b.vz)); }
         continue;
       }
-      v1.set(b.vx / sp, b.vy / sp, b.vz / sp);
+      // an enemy shot on the rails drifts slowly through the world while the ship flies into it:
+      // draw it along the line it is seen to travel
+      let seen = sp;
+      if (b.owner === 1 && this.rails) { v1.set(b.vx - fl.vel.x, b.vy - fl.vel.y, b.vz - fl.vel.z); seen = v1.length() || 1; v1.multiplyScalar(1 / seen); }
+      else v1.set(b.vx / sp, b.vy / sp, b.vz / sp);
       R.add(b.x, b.y, b.z, v1, b.len, b.wid, b.col);
       if (b.wid > 2) R.add(b.x, b.y, b.z, v1, b.len * 0.6, b.wid * 0.5, C.pale);
       else R.add(b.x + v1.x * b.len * 0.2, b.y + v1.y * b.len * 0.2, b.z + v1.z * b.len * 0.2, v1, b.len * 0.5, b.wid * 0.45, C.pale); // hot core
       // a dimmer tail behind it, as long as the distance it has flown allows
-      const tl = Math.min(b.len * 2.4, ((b.owner === 0 ? WEAPON.boltLife : 3.2) - b.life) * sp - b.len);
+      const tl = Math.min(b.len * 2.4, ((b.owner === 0 ? WEAPON.boltLife : ENEMY_BOLT_LIFE) - b.life) * seen - b.len);
       if (tl > 1.5) { const o = b.len * 0.5 + tl * 0.5; R.add(b.x - v1.x * o, b.y - v1.y * o, b.z - v1.z * o, v1, tl, b.wid * 0.5, b.owner === 0 ? C.blue : C.darkred); }
       if (b.owner === 0) { if (!lNew || b.life > lNew.life) lNew = b; if (!lFar || b.life < lFar.life) lFar = b; }
       else { const d2 = (b.x - fl.pos.x) ** 2 + (b.y - fl.pos.y) ** 2 + (b.z - fl.pos.z) ** 2; if (d2 < enD) { enD = d2; lEn = b; } }
@@ -876,7 +891,7 @@ export class World {
   // ---- mission flow ---------------------------------------------------------------------
   onEnemyKilled(e: Enemy): void {
     this.stats.kills++; this.stats.score += e.stats.score;
-    if (e.kind === 'shielder' && this.playerAlive) this.drop(e.enc === 2 ? 'shield' : 'repair', e.pos);
+    if (e.kind === 'shielder' && this.playerAlive) this.drop('repair', e.pos);
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
     if (e.enc === 5) { if (e.kind === 'turret' && this.boss.turrets.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }
     const enc = this.encounters[e.enc];
@@ -928,9 +943,11 @@ export class World {
       if (z === 0) this.radio('start', 'nero', ['SUNLANCE N-01 OVER', 'KORAN. DROPPING INTO', 'THE CANYON.']);
       if (z === 4) this.radio('storm', 'nero', ['DUST STORM AHEAD.', 'EYES ON THE SCOPE.']);
     }
+    let queued = false;
     for (const enc of this.encounters) {
       if (!enc.active && p.z > enc.trigZ) { enc.active = true; enc.spawned = true; }
-      if (enc.active && enc.zone < 5 && this.rails) this.waves(enc, dt);
+      // one area's waves at a time, in order
+      if (enc.active && enc.zone < 5 && this.rails && !queued) { this.waves(enc, dt); queued = enc.wave < WAVES[enc.zone].length; }
     }
     if (!this.checkpoint && p.z > CHECKPOINT.z && this.playerAlive) { this.checkpoint = true; this.saved = { missileLevel: this.missileLevel, bombs: this.bombs }; this.pw.save(); this.say('CHECKPOINT REACHED', C.cyan, 2.5); }
     // dust storm thickens the fog

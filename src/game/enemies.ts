@@ -40,6 +40,7 @@ export function damaged(m: VoxModel, stage: number): VoxModel {
 }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), des = new THREE.Vector3();
+const muzzle = new THREE.Vector3(), carry = new THREE.Vector3(); // shoot() keeps its own, as callers pass the shared ones in
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class Enemy implements Target {
@@ -268,18 +269,28 @@ export class Enemy implements Target {
 
   private shoot(from: THREE.Vector3, speed: number, spread: number, lead: number, col: number, len = 5, wid = 0.9): void {
     const w = this.w, P = w.flight.pos;
+    from = muzzle.copy(from);
     if (w.rails && from.z < P.z + 30) return; // never from beside or behind on the rails
-    // on the rails shots are slower and truer: hold still and they land, move and they miss
-    if (w.rails) { speed *= 0.56; spread *= 0.35; lead = 1; }
-    const d = from.distanceTo(P);
-    let tt = d / speed;
-    if (w.rails) for (let i = 0; i < 3; i++) tt = v1.copy(P).addScaledVector(w.flight.vel, tt).distanceTo(from) / speed; // true intercept
-    v1.copy(P).addScaledVector(w.flight.vel, tt * lead);
-    // on the rails about half the shots are near misses, so sitting still to aim is risky but not fatal
-    if (w.rails && Math.random() < 0.5) { const a = rand(0, Math.PI * 2), m = rand(9, 17); v1.x += Math.cos(a) * m; v1.y += Math.sin(a) * m; }
-    v1.sub(from).normalize();
-    v1.x += rand(-spread, spread); v1.y += rand(-spread, spread); v1.z += rand(-spread, spread);
-    v1.normalize();
+    if (w.rails) {
+      // On the rails a shot is slow and fat. It is aimed in the pilot's own frame, at where the
+      // ship sits now, and closes at a steady easy pace (about two seconds from muzzle to ship):
+      // it can be seen coming and flown round; hold still and it lands. About half are near misses.
+      // A turret stands still while the ship flies at it, so its shots need that speed on top.
+      const close = this.kind === 'turret' ? w.flight.speed + 90 : clamp(speed * 0.36, 90, 120);
+      wid *= 1.7; len *= 0.7;
+      v1.copy(P);
+      if (Math.random() < 0.5) { const a = rand(0, Math.PI * 2), m = rand(9, 17); v1.x += Math.cos(a) * m; v1.y += Math.sin(a) * m; }
+      v1.sub(from).normalize();
+      carry.copy(w.flight.heading).multiplyScalar(w.flight.speed);
+      v1.multiplyScalar(close).add(carry);
+      speed = v1.length(); v1.multiplyScalar(1 / speed);
+    } else {
+      const d = from.distanceTo(P);
+      v1.copy(P).addScaledVector(w.flight.vel, (d / speed) * lead);
+      v1.sub(from).normalize();
+      v1.x += rand(-spread, spread); v1.y += rand(-spread, spread); v1.z += rand(-spread, spread);
+      v1.normalize();
+    }
     w.spawnBolt(from.x, from.y, from.z, v1, speed, this.stats.damage, 1, col, len, wid);
     w.audio.enemyLaser(this.pos);
   }
@@ -296,13 +307,12 @@ export class Enemy implements Target {
   // ---- On the rails: every enemy holds a place ahead of the player, inside the canyon and in
   // view. It arrives there already in front, flying away; turns round to face the player; takes
   // an attack posture; and only then shoots. Its distance ahead is set directly and is never
-  // allowed to shrink faster than a crawl, so nothing ever flies at the player. When the fight
-  // moves on it pulls away ahead and climbs out.
+  // allowed to shrink faster than a crawl, so nothing ever flies at the player. It stays there,
+  // from one part of the canyon into the next, until it is destroyed.
   private updateRail(dt: number): void {
     const w = this.w, fl = w.flight, P = fl.pos, k = this.kind;
     const skiff = k === 'skiff', big = k === 'gunship';
     const enc = w.encounters[this.enc];
-    if (this.state !== 'leave' && enc && P.z > enc.endZ) { this.state = 'leave'; this.t = 0; if (big && w.playerAlive) w.say('GUNSHIP BREAKS OFF', C.amber, 2); }
     const leaving = this.state === 'leave';
     if (leaving) { this.t += dt; if (this.t > 2.8) { this.escape(); return; } }
     // phases: fly in, turn round, take the attack posture

@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.11, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.12, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 118 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 121 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -64,12 +64,12 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 
 - One connected voxel canyon with six landmarks: canyon rim, narrow canyon, broken mining bridge, raider settlement, dust storm passage and the Scrap-Hauler arena.
 - On rails from the rim to the arena. The ship is carried down the canyon; the stick moves it inside a flight window and swings the nose, which is where the guns point. Brake slows the run so you can line up, boost speeds it up. Rock and structures cost armour when you clip them but never stop the run.
-- Enemies arrive in waves and hold formation in front of you on the rails. Each one sweeps into the picture close ahead of the ship (fighters from the sides, drones up from the canyon floor, the gunship down from above, skiffs along the ground), flies away from you to its place, turns round to face you, flares into an attack posture with a red glint at the nose, and only then opens fire. Nothing waits at a post for you to fly up to, the distance to an enemy never closes by more than a crawl (10 units a second, against a cruise of 70), none flies at the player or past them, and nothing attacks from behind. The formation shares its fire, so more enemies on screen means more to shoot, not a wall of bolts. When the fight moves on they pull away ahead and climb out.
+- Enemies arrive in waves and hold formation in front of you on the rails. Each one sweeps into the picture close ahead of the ship (fighters from the sides, drones up from the canyon floor, the gunship down from above, skiffs along the ground), flies away from you to its place, turns round to face you, flares into an attack posture with a red glint at the nose, and only then opens fire. Nothing waits at a post for you to fly up to, the distance to an enemy never closes by more than a crawl (10 units a second, against a cruise of 70), none flies at the player or past them, and nothing attacks from behind. Once there it stays: an enemy does not leave until it is shot down, and it follows you from one part of the canyon into the next. No more than eight fly in front of the ship at once; the next wave waits its turn and comes in when there is room, or a moment after the sky is emptied. Their shots are slow and fat: one takes about two seconds to cross from the enemy to the ship, it is aimed at where the ship is now, and about half are near misses, so a shot can be seen coming and flown round. The formation shares its fire (one volley every 0.85 seconds however many are on screen). The two ground turrets are buildings, so those are still flown past. Anything still flying when the canyon ends is left behind at the cut to the Scrap-Hauler.
 - Barrel roll: one press spins the ship right round, slides it sideways and knocks away any bolt that reaches it. It is ready again in under half a second. A ROLL gauge sits under the boost bar, and a pilot who is hit before ever rolling is shown how.
 - Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself. Three Hunter Drones guard the rig; they use guns only and only shoot from in front of you.
 - Charged blast. Holding fire keeps the cannons firing and charges a blast in one second; a bar under the crosshair fills and a diamond marks what it will chase. Letting go launches it: a homing shot that does 45 damage to what it strikes and 24 to everything within 50 units. The next charge starts 0.9 seconds later.
 - Cannon upgrades, picked up as GUN: twin bolts, then a wide spread (the usual bolt plus two angled outward), then heavy bolts from both guns at once. A hit of 10 damage or more knocks the cannons down one level.
-- Power-ups, each a glowing cube with a label on the HUD:
+- Power-ups, each a glowing cube with a label on the HUD. Koran, the first level, carries only the plain ones (GUN, M, B, the two repairs and the hidden 1UP), six on the rails at least 500 units apart and three in the arena. SHLD, BOOST, RAPID and WING are built and kept for later levels (`LATER_LEVELS` in `src/game/world.ts`).
   - M: one more homing missile per salvo, up to three. B: a plasma bomb, carry up to three.
   - `+` and `++`: armour repair, 25 and 60.
   - SHLD: a shield bubble that absorbs three hits, then pops. A hoop round the ship loses a side with each hit.
@@ -80,7 +80,7 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
   - A spare pick-up of something already full gives 10 armour and 200 points.
 - Score rings. Two chains of five gold rings on the rails, before the bridge and after it. Each ring is 50 points; all five in a row is 500 more and extends the armour bar by 20 (100, then 120, then 140).
 - Score: enemies, rings and the rig add to a score shown at the top of the screen and on the results.
-- Drops: the gunship drops a plasma bomb, the bridge's Shield Drone drops a shield bubble and the gunship's drops a small repair.
+- Drops: the gunship drops a plasma bomb and each Shield Drone drops a small repair.
 - Lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart. The checkpoint keeps missiles, bombs, cannon level, extended armour and the extra life.
 - Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Shield Drones, Sand Skiffs, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white. Since 0.8 it is a skull-faced crawler 35 percent bigger than before: its eyes follow the ship, two grinder arms smash the floor, the furnace roars and breathes fire, the treads crush boulders, plates blow off and fires start as it is shot up, it rages below 35 percent core armour, and it dies in a six second sequence that ends with the jaw dropping off and one last blast.
 - Shield Drones (24 HP) throw a teal shield over one other enemy. Nothing hurts that enemy, and it cannot be locked for missiles or caught by a plasma bomb, until the drone is destroyed. The drone itself does not shoot.
@@ -184,7 +184,7 @@ These were decided to keep the build moving. None is fixed.
 19. **Timed power-ups**: rapid fire 8 seconds, wing drones 30, overdrive 6. Wing drones cannot be shot down.
 20. **Balance.** With every power-up in, the scripted pilots finish on full armour. Fewer pick-ups or harder enemies would bring the pressure back.
 21. **"Enemies were flying towards me"** was read as a hard rule: on the rails no enemy's distance ahead may visibly shrink, and nothing sits at a post while the ship flies up to it. In the arena the Hunter Drones hold a guard ring round the rig on your side of it and no longer chase round to your nose.
-22. **More enemies, same pressure.** There are 55 enemies in the canyon (21 before), up to a dozen on screen. Only one of them starts a volley every 0.55 seconds and one drone missile every 5 seconds, however many there are. A pilot who never moves or shoots is shot down at the settlement; one who keeps moving takes little.
+22. **More enemies, same pressure.** There are 57 fliers in the canyon (21 at first), up to eight on screen. Only one of them starts a volley every 0.85 seconds and one drone missile every 5 seconds, however many there are. A pilot who never moves or shoots is shot down at the settlement; one who weaves without firing a shot reaches the rig having lost about 40 armour.
 23. **Formation enemies are drawn and hit 15 to 35 percent bigger** than their models, because they sit 180 to 250 units ahead.
 24. **Arena size.** The floor is about 12 percent wider and 90 units longer than in 0.6 (edge at 345 either side, was 305).
 25. **"More menacing" was built as all ten ideas from the list**, in code and voxels, with no bought assets. The rig's attacks stay readable: the fire breath is announced by a one second roar with the jaw wide open, and an arm rears up for three quarters of a second before it comes down.
@@ -202,13 +202,19 @@ These were decided to keep the build moving. None is fixed.
 37. **"More realistic sounds" was built without recordings and without spending anything.** Each sound is still computed, but from the layers a recorded one has, rather than from a single beep. Recorded samples (free ones, or bought ones) could replace any of them later: `play()` in `src/audio.ts` only needs a buffer.
 38. **Sound travels a little.** A far-off blast is heard up to a fifth of a second late and loses its top end. Real sound would be slower still; this keeps the picture and the bang together.
 39. **Only three enemy motors play at once**, the nearest three, so a dozen fighters do not turn into a wall of noise.
+40. **"They don't leave until they're destroyed" has one exception**: the cut to the Scrap-Hauler. Whatever is still flying when the canyon ends is left behind there, so the boss fight starts clean. Waves that have not had their turn by then (the last 450 units of the canyon) do not come.
+41. **A pilot who never shoots meets the same seven or eight enemies all the way down.** Later waves wait for room rather than piling in, so the sky never holds more than eight.
+42. **"Slow shots" is a closing speed of 90 to 120 units a second** as seen from the cockpit (it was about 400). The shot drifts through the world while the ship flies into it, and is drawn along the line it is seen to travel.
+43. **"More space" was read as fewer things at once**: fewer power-ups, further apart, no more than eight enemies, and fewer, slower shots in the air. The canyon itself, its scenery and the score rings are unchanged.
+44. **Which power-ups are "the more powerful ones"** was a guess: shield bubble, overdrive, rapid fire and wing drones are held back; cannon upgrades, missiles, bombs and repairs stay.
+45. **Gunship and turret shots had never appeared.** A fault sent them nowhere (only the gunship's missiles reached the player). They fire properly now, with the same slow shots as everything else, so the gunship is a little more dangerous than it was.
 
 ## Not built yet
 
 - The Phase Hunter and Scythe enemies, the Hunter Drone's ECM burst.
 - Piercing rail shot, chain lightning and flak burst (offered, not picked).
 - The full Scrap-Hauler fight (this one is the simplified two-turret version).
-- Velta, Draxis, Nexus and Lyria (listed as "not built" in mission select).
+- Velta, Draxis, Nexus and Lyria (listed as "not built" in mission select), which is where the shield bubble, overdrive, rapid fire and wing drones are meant to appear.
 - Music, voice, story scenes, saved progress and difficulty levels.
 - Listening by a person: the sounds have been measured (level, length, spectrum) but nobody has listened to them yet.
 - Tuning by a person: the rails, the arena and the power-ups have been checked by automated tests and a scripted pilot, not hand-played.

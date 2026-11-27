@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12, 27 November 2026
+
+More room, and enemies that stay.
+
+- Enemies no longer fly off. Each one flies onto the screen, turns, faces the ship and attacks, and stays in front until it is shot down, from one part of the canyon into the next. The only time anything goes without being destroyed is the cut to the Scrap-Hauler.
+- No more than eight in front of the ship at once. The next wave waits for room, or comes a moment after the sky is emptied.
+- Slow shots: about two seconds from the enemy to the ship (it was under half a second), fatter, aimed at where the ship is now. The formation fires less often.
+- Fewer power-ups in Koran and further apart: six on the rails (cannon, repair, missile, bomb, big repair, cannon), at least 500 units between them, and three in the arena. The hidden extra life is still under the bridge.
+- Shield bubble, overdrive, rapid fire and wing drones are held back for later levels. A Shield Drone now drops a small repair.
+- Fixed: the gunship's cannon shots and the ground turrets' shots never appeared. They do now.
+- The last waves of the dust storm come a little earlier, so there is time to finish them before the rig.
+- 121 automated checks.
+
 ## 0.11, 27 November 2026
 
 Sound design.
