@@ -35,6 +35,7 @@ export const C = {
   skin: 0x7a4a2e,
   skin2: 0x5c3520,
   smoke: 0x4a3f3c,
+  teal: 0x2ec4a6, // Dust Jackal tech glow (concept art: sand / rust / charcoal / teal)
 };
 
 // Colours the Koran level is allowed to show after the palette pass.
@@ -42,7 +43,7 @@ export const KORAN_PALETTE: number[] = [
   C.navy, C.shadow, C.graphite, C.gunmetal, C.steel, C.white, C.pale,
   C.orange, C.amber, C.yellow, C.cyan, C.blue, C.red, C.darkred, C.magma,
   C.rustDeep, C.rust, C.rust2, C.desert, C.desert2, C.sand, C.sandHi,
-  C.dusk, C.dusk2, C.sky1, C.sky2, C.sky3, C.smoke, C.skin,
+  C.dusk, C.dusk2, C.sky1, C.sky2, C.sky3, C.smoke, C.skin, C.teal,
 ];
 
 export function hexToRgb(h: number): [number, number, number] {

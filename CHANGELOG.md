@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2, 27 November 2026
+
+Concept art pass, from the PALAX art and project handoff pack.
+
+- Sunlance, Razorwing and Hunter Drone rebuilt from their concept sheets.
+- New enemy: Sandsting interceptor. Two meet you at the canyon rim and two escort the gunship.
+- New enemy: Jackal Heavy Gunship, holding the raider settlement (replaces the three drones there).
+- Dust Jackal banners with the Jackal mark, two mining bucket-wheels, tarp awnings and teal work lamps in the canyon; banners, tarps and lamps on the Scrap-Hauler.
+- Radio box with pixel portraits of Nero and Rixa, made from the character art.
+- Teal added to the palette (30 colours).
+- Developer model sheet for comparing ships with the art.
+
 ## 0.1.2, 27 November 2026
 
 - Up is up, down is down is now the default for the stick, D-pad, touch stick and arrow keys. Saved settings are switched over once.

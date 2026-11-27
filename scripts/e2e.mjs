@@ -63,8 +63,8 @@ check('boost raises speed, drains the tank and lengthens the exhaust', c.sp > a.
 
 // 8 enemies move and attack; their fire hurts
 await fresh();
-const foe = await ev(() => { const P = window.__palax, w = P.world; P.sim(2.6, {}); const r = w.enemies.filter((e) => e.kind === 'razorwing'); const p0 = r.map((e) => e.pos.clone()); let shots = 0, t = 0; const states = new Set(); while (t < 25 && w.playerAlive) { P.sim(0.1, {}); t += 0.1; shots = Math.max(shots, w.bolts.filter((b) => b.active && b.owner === 1).length); r.forEach((e) => states.add(e.state)); if (w.hp < 100 && states.size >= 3) break; } return { n: r.length, moved: r.map((e, i) => e.pos.distanceTo(p0[i])), shots, hp: w.hp, states: [...states], t }; });
-check('Razorwings spawn, move through several states and fire', foe.n === 2 && foe.moved.every((m) => m > 100) && foe.shots > 0 && foe.states.length >= 3, JSON.stringify(foe));
+const foe = await ev(() => { const P = window.__palax, w = P.world; P.sim(2.6, {}); const r = w.enemies.filter((e) => e.kind === 'sandsting'); const p0 = r.map((e) => e.pos.clone()); let shots = 0, t = 0; const states = new Set(); while (t < 25 && w.playerAlive) { P.sim(0.1, {}); t += 0.1; shots = Math.max(shots, w.bolts.filter((b) => b.active && b.owner === 1).length); r.forEach((e) => states.add(e.state)); if (w.hp < 100 && states.size >= 3) break; } return { n: r.length, moved: r.map((e, i) => e.pos.distanceTo(p0[i])), shots, hp: w.hp, states: [...states], t }; });
+check('Sandstings spawn, move through several states and fire', foe.n === 2 && foe.moved.every((m) => m > 100) && foe.shots > 0 && foe.states.length >= 3, JSON.stringify(foe));
 check('enemy fire damages the player', foe.hp < 100, `armour ${foe.hp}`);
 
 // 9 cannons hit

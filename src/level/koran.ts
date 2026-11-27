@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { C } from '../palette';
+import { JACKAL_MARK } from '../entities/models';
 import { VoxModel } from '../render/voxel';
 import { terrainMaterial, voxMaterial } from '../render/materials';
 import { PAD, Terrain, routeAt } from './terrain';
@@ -106,13 +107,50 @@ export class Koran {
     m.box(x - w / 4, y + h * 0.6, z + d / 2 + 0.3, w / 4, h / 4, 0.8, C.amber, true, false);
     m.box(x + w / 4, y + h * 0.3, z - d / 2 - 0.3, w / 5, h * 0.6, 0.8, C.shadow, false, false);
     m.box(x + w / 2 + 0.3, y + h * 0.6, z, 0.8, h / 4, d / 3, C.amber, true, false);
+    if (w >= 20) {
+      // orange tarp awning on the side the player arrives from, and a teal work lamp
+      m.box(x, y + h * 0.78, z - d / 2 - 4, w * 0.8, 0.8, 7, C.orange, false, false);
+      m.box(x, y + h * 0.7, z - d / 2 - 7.6, w * 0.8, 0.8, 1.6, C.rust2, false, false);
+      m.box(x - w * 0.36, y + h * 0.36, z - d / 2 - 7, 0.9, h * 0.72, 0.9, C.graphite, false, false);
+      m.box(x + w * 0.36, y + h * 0.36, z - d / 2 - 7, 0.9, h * 0.72, 0.9, C.graphite, false, false);
+      m.box(x + w / 2 - 2, y + h + 3.4, z - d / 2 + 2, 1.4, 2.8, 1.4, C.teal, true, false);
+    }
   }
 
+  // Dust Jackal banner: red swallow-tailed cloth on a pole with the pale Jackal mark,
+  // hung across the route so it faces the approaching player.
   private banner(m: VoxModel, x: number, z: number, h: number, y0 = this.g(x, z)): void {
+    const top = y0 + h;
     m.box(x, y0 + h / 2, z, 1.5, h, 1.5, C.graphite, false, false);
-    m.box(x + 4, y0 + h - 5, z, 7, 9, 1, C.red, false, false);
-    m.box(x + 4, y0 + h - 5, z, 3, 3, 1.4, C.orange, false, false);
-    m.box(x + 4, y0 + h - 11, z, 3, 3, 1, C.red, false, false);
+    m.box(x + 5, top - 1, z, 12, 1.2, 1.2, C.graphite, false, false);
+    m.box(x + 5.5, top - 9, z, 10, 15, 0.8, C.red, false, false);
+    m.box(x + 5.5, top - 2.6, z - 0.05, 10, 1.6, 1, C.darkred, false, false);
+    m.box(x + 2.5, top - 18.5, z, 4, 4, 0.8, C.red, false, false); m.box(x + 8.5, top - 18.5, z, 4, 4, 0.8, C.red, false, false);
+    for (let r = 0; r < JACKAL_MARK.length; r++) for (let c = 0; c < 7; c++) {
+      if (JACKAL_MARK[r][c] === '1') m.box(x + 5.5 + (c - 3) * 1.15, top - 5.4 - r * 1.5, z, 1.15, 1.5, 1.3, C.pale, false, false);
+    }
+  }
+
+  // Old mining bucket-wheel on a frame, standing across the canyon like the concept art.
+  private wheel(m: VoxModel, x: number, z: number, r: number, y0 = this.g(x, z)): void {
+    const cy = y0 + r + 14;
+    // A-frame and axle
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) m.box(x + s * (r * 0.75 - i * r * 0.125), y0 + 4 + i * (cy - y0) / 6, z + 4, 4, (cy - y0) / 6 + 2, 4, C.rustDeep);
+    m.box(x, cy, z + 2, 8, 8, 10, C.graphite);
+    m.box(x, y0 + 3, z + 4, r * 1.9, 6, 8, C.gunmetal);
+    // rim as a stepped circle, buckets every few steps
+    const n = 40;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, px = Math.round(Math.cos(a) * r / 3) * 3, py = Math.round(Math.sin(a) * r / 3) * 3;
+      m.box(x + px, cy + py, z, 4, 4, 5, i % 2 ? C.gunmetal : C.graphite, false, i % 2 === 0);
+      if (i % 5 === 0) m.box(x + Math.cos(a) * (r + 3.5), cy + Math.sin(a) * (r + 3.5), z, 5, 5, 7, C.rust2, false, false);
+    }
+    // eight stepped spokes
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + 0.2;
+      for (let d = 5; d < r - 2; d += 3) m.box(x + Math.cos(a) * d, cy + Math.sin(a) * d, z, 2.4, 2.4, 2.4, C.steel, false, false);
+    }
+    m.box(x, cy, z - 3.4, 3, 3, 1, C.teal, true, false);
   }
 
   private tank(m: VoxModel, x: number, z: number, r: number, h: number, col = C.steel): void {
@@ -221,6 +259,11 @@ export class Koran {
     m.box(wx - 54, 96, z - 160, 1, 18, 1, C.steel, false, false); m.box(wx - 54, 86, z - 160, 6, 4, 6, C.orange, false, false);
     this.banner(m, xl - 30, z - 4, 30, deckY + 2);
     this.banner(m, xr + 40, z + 4, 30, deckY + 2);
+    {
+      // trainyard bucket-wheel on the far wall, short of the bridge
+      const wz = z - 210, wx = this.wallX(wz, -1, 60) + 46;
+      this.wheel(m, wx, wz, 26);
+    }
     this.derrick(m, 120, z + 330, 80);
     this.tank(m, -110, z - 260, 10, 20, C.rust2);
     this.commit(m);
@@ -252,6 +295,11 @@ export class Koran {
     const mx = cx + 40, mz = cz - 190, my = this.g(mx, mz);
     m.box(mx, my + 45, mz, 3, 90, 3, C.steel); m.box(mx, my + 92, mz, 4, 4, 4, C.red, true, false);
     m.box(mx, my + 70, mz, 16, 2, 2, C.steel, false, false); m.box(mx, my + 56, mz, 10, 2, 2, C.steel, false, false);
+    {
+      // mining wheel against the canyon wall at the settlement entrance
+      const wz = cz - 250, wx = this.wallX(wz, 1, 60) - 44;
+      this.wheel(m, wx, wz, 30);
+    }
     for (const [bx, bz, bh] of [[cx - 30, cz - 60, 40], [cx + 80, cz + 80, 44], [cx - 100, cz - 30, 36], [cx + 30, cz + 60, 40], [cx - 170, cz - 150, 46], [cx + 190, cz - 60, 42]] as [number, number, number][]) this.banner(m, bx, bz, bh);
     // shanties on the wall ledges
     for (const [z, side] of [[3620, 1], [3780, -1], [4100, 1], [4220, -1]] as [number, number][]) {

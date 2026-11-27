@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { ENEMY, EnemyStats } from '../config';
 import { C } from '../palette';
-import { DRONE_SCALE, RAZOR_SCALE, TURRET_SCALE, hunterDrone, razorwing, turretBase, turretHead } from '../entities/models';
+import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, TURRET_SCALE, gunship, hunterDrone, razorwing, sandsting, turretBase, turretHead } from '../entities/models';
 import { voxMaterial } from '../render/materials';
 import { D2R, Target, clamp, ease, faceAlong, rand, turnToward } from './types';
 import type { World } from './world';
 
-export type EnemyKind = 'razorwing' | 'drone' | 'turret';
+export type EnemyKind = 'razorwing' | 'sandsting' | 'gunship' | 'drone' | 'turret';
 
 // Finite-state machine names used by the fighters and drones.
 export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | 'tail' | 'swarm' | 'destroyed';
@@ -56,7 +56,8 @@ export class Enemy implements Target {
       this.group.add(this.head);
       this.colours = h.colours;
     } else {
-      const g = kind === 'razorwing' ? geo('rz', razorwing, RAZOR_SCALE) : geo('dr', hunterDrone, DRONE_SCALE);
+      const g = kind === 'razorwing' ? geo('rz', razorwing, RAZOR_SCALE) : kind === 'sandsting' ? geo('ss', sandsting, SANDSTING_SCALE)
+        : kind === 'gunship' ? geo('gs', gunship, GUNSHIP_SCALE) : geo('dr', hunterDrone, DRONE_SCALE);
       this.group.add(new THREE.Mesh(g.geo, this.mat));
       this.colours = g.colours;
     }
@@ -84,9 +85,13 @@ export class Enemy implements Target {
 
   die(): void {
     this.alive = false; this.targetable = false; this.state = 'destroyed';
-    const big = this.kind === 'turret';
-    this.w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, big ? 9 : this.kind === 'drone' ? 6 : 7, this.colours, this.vel.x, this.vel.y, this.vel.z);
-    this.w.audio.explosion(false);
+    const big = this.kind === 'turret', huge = this.kind === 'gunship';
+    this.w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, huge ? 14 : big ? 9 : this.kind === 'drone' ? 6 : 7, this.colours, this.vel.x, this.vel.y, this.vel.z);
+    if (huge) {
+      for (const s of [-1, 1]) this.w.particles.explosion(this.pos.x + this.fwd.z * s * 12, this.pos.y + 2, this.pos.z - this.fwd.x * s * 12, 8, this.colours, this.vel.x, 20, this.vel.z);
+      this.w.onShake(0.9);
+    }
+    this.w.audio.explosion(huge);
     if (this.kind === 'turret' && this.head) this.head.visible = false; else this.group.visible = false;
     this.w.onEnemyKilled(this);
   }
@@ -95,7 +100,8 @@ export class Enemy implements Target {
     this.flash = Math.max(0, this.flash - dt * 6);
     this.mat.uniforms.uFlash.value = this.flash > 0.3 ? 1 : 0;
     if (!this.alive) return;
-    if (this.kind === 'razorwing') this.updateRazor(dt);
+    if (this.kind === 'razorwing' || this.kind === 'sandsting') this.updateRazor(dt);
+    else if (this.kind === 'gunship') this.updateGunship(dt);
     else if (this.kind === 'drone') this.updateDrone(dt);
     else this.updateTurret(dt);
   }
@@ -143,7 +149,7 @@ export class Enemy implements Target {
         if (this.t <= 0) {
           this.spin = 0;
           if (this.prevState === 'reposition') {
-            if (Math.random() < 0.4) { this.state = 'tail'; this.t = rand(4, 6.5); }
+            if (Math.random() < (this.kind === 'sandsting' ? 0.15 : 0.4)) { this.state = 'tail'; this.t = rand(4, 6.5); }
             else { this.state = 'reposition'; this.t = 8; this.offset.set(rand(-150, 150), rand(-10, 70)); }
           } else this.state = this.prevState;
         }
@@ -168,7 +174,7 @@ export class Enemy implements Target {
         break;
       }
     }
-    this.steer(dt, speed, 115);
+    this.steer(dt, speed, this.kind === 'sandsting' ? 95 : 115);
   }
 
   private tryFire(dt: number, dist: number): void {
@@ -177,6 +183,13 @@ export class Enemy implements Target {
     if (!this.w.playerAlive || !this.w.level.terrain.lineClear(this.pos, this.w.flight.pos)) { this.fireT = 0.2; return; }
     // short bursts
     this.burst++;
+    if (this.kind === 'sandsting') {
+      // two heavier shots, then a longer gap
+      this.fireT = this.burst % 2 === 0 ? this.stats.fire * 2.2 : 0.2;
+      v3.copy(this.pos).addScaledVector(this.fwd, 8);
+      this.shoot(v3, 300, 0.045 + dist * 0.00003, 0.75, C.orange, 6, 1.1);
+      return;
+    }
     this.fireT = this.burst % 3 === 0 ? this.stats.fire * 2.4 : 0.14;
     v3.copy(this.pos).addScaledVector(this.fwd, 8);
     this.shoot(v3, 330, 0.04 + dist * 0.00003, 0.8, C.red, 6, 0.9);
@@ -253,6 +266,54 @@ export class Enemy implements Target {
     if (this.missileT <= 0) {
       this.missileT = rand(9, 15);
       if (dist > 140 && dist < 520 && w.level.terrain.lineClear(this.pos, P)) w.spawnEnemyMissile(this.pos, this.fwd);
+    }
+  }
+
+  // ---- Jackal heavy gunship: slow, tough, blocks the route and hammers away ----
+  private updateGunship(dt: number): void {
+    const w = this.w, fl = w.flight, P = fl.pos, S = this.stats;
+    v2.copy(P).sub(this.pos);
+    const dist = v2.length();
+    const z = this.zone!;
+    if (this.state === 'idle') {
+      v1.copy(this.goal); v1.y += Math.sin(w.time * 0.9) * 5;
+      if (dist < 760 || w.encounterActive(this.enc)) { this.state = 'attack'; if (w.playerAlive) { w.say('HEAVY GUNSHIP AHEAD', C.red, 2.4); w.radio('gunship', 'nero', ['JACKAL GUNSHIP.', 'THAT IS WHAT HOLDS', 'THE SETTLEMENT.']); } }
+    } else {
+      // hold the middle of the route ahead of the player, sliding slowly from side to side
+      const az = clamp(P.z + 340, z.z0, z.z1);
+      const r = w.route(az);
+      const ax = r.cx + Math.sin(w.time * 0.3 + 1) * r.hw * 0.28;
+      v1.set(ax, clamp(P.y + 8, w.ground(ax, az) + 44, 215), az);
+    }
+    des.copy(v1).sub(this.pos);
+    const dg = des.length();
+    des.multiplyScalar(Math.min(1.2, S.speed / Math.max(dg, 0.001)));
+    this.vel.lerp(des, ease(dt, 0.9));
+    this.pos.addScaledVector(this.vel, dt);
+    const g = w.ground(this.pos.x, this.pos.z) + 16; if (this.pos.y < g) this.pos.y = g;
+    v3.copy(v2).normalize();
+    turnToward(this.fwd, v3, 42 * D2R * dt);
+    this.group.position.copy(this.pos);
+    faceAlong(this.group.quaternion, this.fwd, clamp(-this.vel.x * 0.004, -0.2, 0.2));
+    if (this.state !== 'attack' || !w.playerAlive) return;
+    this.fireT -= dt; this.missileT -= dt;
+    const aligned = this.fwd.dot(v3) > Math.cos(16 * D2R);
+    if (this.fireT <= 0 && dist < 640 && aligned) {
+      if (w.level.terrain.lineClear(this.pos, P)) {
+        // twin plasma cannons, three shots then a breather
+        this.barrel = -this.barrel; this.burst++;
+        v1.crossVectors(UP, this.fwd).normalize();
+        v1.multiplyScalar(this.barrel * 6.2).addScaledVector(this.fwd, 28).add(this.pos); v1.y -= 3;
+        this.shoot(v1, 250, 0.05, 0.55, C.magma, 9, 2);
+        this.fireT = this.burst % 3 === 0 ? 2.4 : S.fire;
+      } else this.fireT = 0.3;
+    }
+    if (this.missileT <= 0) {
+      this.missileT = rand(9, 13);
+      if (dist > 200 && dist < 620 && aligned && w.level.terrain.lineClear(this.pos, P)) {
+        v1.crossVectors(UP, this.fwd).normalize();
+        for (const s of [-1, 1]) { v3.copy(this.pos).addScaledVector(v1, s * 9); v3.y -= 4; w.spawnEnemyMissile(v3, this.fwd); }
+      }
     }
   }
 

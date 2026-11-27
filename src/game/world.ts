@@ -74,6 +74,13 @@ export class World {
   shake(a: number): void { this.onShake(a); }
   banner(title: string, sub: string, t = 3.5): void { this.bannerTitle = title; this.bannerSub = sub; this.bannerT = t; }
   say(text: string, col: number = C.amber, t = 2.2): void { this.notice = text; this.noticeT = t; this.noticeCol = col; }
+  // Radio message with a portrait. Lines are placeholder wording, not canon.
+  radioWho = ''; radioLines: string[] = []; radioT = 0; private radioDone = new Set<string>();
+  radio(id: string, who: 'nero' | 'rixa', lines: string[], t = 4.6): void {
+    if (this.radioDone.has(id) || !this.playerAlive) return;
+    this.radioDone.add(id); this.radioWho = who; this.radioLines = lines; this.radioT = t;
+    this.audio.radio();
+  }
 
   // ---- set-up ---------------------------------------------------------------
   reset(fromCheckpoint: boolean): void {
@@ -83,7 +90,7 @@ export class World {
     for (const m of this.missiles) m.active = false;
     this.particles.clear();
     const keep = fromCheckpoint && this.checkpoint;
-    const labels = ['CLEAR THE RIM PATROL', 'SURVIVE THE CANYON CHASE', 'BREAK THE BRIDGE DEFENCE', 'CLEAR THE RAIDER OUTPOST', 'CROSS THE DUST STORM', 'DESTROY THE SCRAP-HAULER'];
+    const labels = ['CLEAR THE RIM PATROL', 'SURVIVE THE CANYON CHASE', 'BREAK THE BRIDGE DEFENCE', 'DESTROY THE GUNSHIP AND ESCORTS', 'CROSS THE DUST STORM', 'DESTROY THE SCRAP-HAULER'];
     const trig = [140, 1000, 2380, 3380, 4480, 5800];
     const old = this.encounters;
     this.encounters = labels.map((label, i) => ({ zone: i, trigZ: trig[i], label, active: false, cleared: keep && i < 5 ? !!old[i]?.cleared : false, enemies: [], spawned: false }));
@@ -102,6 +109,7 @@ export class World {
     this.hitCd = 1; this.hurtFlash = 0; this.deadT = 0; this.fireT = 0; this.missileCd = 0;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
     this.bannerT = 0; this.noticeT = 0; this.flakT = 0; this.msgZone = -1; this.trailInit = false;
+    this.radioT = 0; if (!keep) this.radioDone.clear();
     this.rig.root.visible = true;
     this.syncShip(0);
   }
@@ -117,7 +125,10 @@ export class World {
     add(new Enemy('turret', 2, this)).place(L.turretBridge.x, L.turretBridge.y, L.turretBridge.z);
     drone(2, 24, 128, 2790, 0, 2, 2480, 3260); drone(2, -6, 96, 2830, 1, 2, 2480, 3260);
     add(new Enemy('turret', 3, this)).place(L.turretOutpost.x, L.turretOutpost.y, L.turretOutpost.z);
-    drone(3, -80, 90, 3820, 0, 3, 3460, 4360); drone(3, 10, 110, 3900, 1, 3, 3460, 4360); drone(3, -40, 70, 3990, 2, 3, 3460, 4360);
+    // the settlement is held by a heavy gunship; two Sandstings join it when the fight starts
+    const go = routeAt(3900);
+    const gs = add(new Enemy('gunship', 3, this)); gs.place(go.cx, go.floor + 96, 3900); gs.goal.copy(gs.pos); gs.zone = { z0: 3560, z1: 4330 };
+    gs.fwd.set(0, 0, -1); gs.missileT = 6; gs.group.position.copy(gs.pos); gs.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
     const s1 = routeAt(4840), s2 = routeAt(5260);
     drone(4, s1.cx + 60, 90, 4840, 0, 2, 4580, 5060); drone(4, s1.cx - 60, 70, 4880, 1, 2, 4580, 5060);
     drone(4, s2.cx - 55, 100, 5260, 0, 2, 5060, 5660); drone(4, s2.cx + 55, 75, 5300, 1, 2, 5060, 5660);
@@ -125,14 +136,18 @@ export class World {
 
   private spawnRazors(enc: Encounter): void {
     const P = this.flight.pos;
-    const add = (x: number, y: number, z: number, st: 'approach' | 'tail') => {
-      const e = new Enemy('razorwing', enc.zone, this);
+    const add = (x: number, y: number, z: number, st: 'approach' | 'tail', kind: 'razorwing' | 'sandsting' = 'razorwing') => {
+      const e = new Enemy(kind, enc.zone, this);
       e.place(x, Math.max(y, this.ground(x, z) + 30), z);
       e.fwd.copy(P).sub(e.pos).normalize(); e.state = st; e.t = 6;
       this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group);
     };
-    if (enc.zone === 0) { add(-70, 250, P.z + 640, 'approach'); add(80, 285, P.z + 740, 'approach'); }
-    else {
+    if (enc.zone === 0) { add(-70, 250, P.z + 640, 'approach', 'sandsting'); add(80, 285, P.z + 740, 'approach', 'sandsting'); }
+    else if (enc.zone === 3) {
+      // gunship escorts come in from the canyon sides
+      const a = routeAt(P.z + 520);
+      add(a.cx - a.hw * 0.6, a.floor + 110, P.z + 520, 'approach', 'sandsting'); add(a.cx + a.hw * 0.6, a.floor + 130, P.z + 600, 'approach', 'sandsting');
+    } else {
       const a = routeAt(P.z + 620), b = routeAt(P.z + 760);
       add(a.cx - 20, 130, P.z + 620, 'approach'); add(b.cx + 25, 165, P.z + 760, 'approach');
       add(P.x, P.y + 120, P.z - 330, 'tail');
@@ -181,7 +196,7 @@ export class World {
     this.effects(dt);
     this.particles.update(dt);
     this.syncShip(dt);
-    this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt);
+    this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioT = Math.max(0, this.radioT - dt);
     if (this.completeT >= 0) { this.completeT -= dt; if (this.completeT < 0) this.complete = true; }
     this.audio.engine(this.flight.speed, this.flight.boosting, this.playerAlive);
     if (this.playerAlive && this.hp < 30 && !this.complete) this.audio.alarm(dt);
@@ -469,6 +484,7 @@ export class World {
 
   onBossDying(): void { this.lockTarget = null; this.locked = false; this.banner('COMMAND CORE CRITICAL', '', 3); for (const b of this.bolts) if (b.owner === 1) b.active = false; for (const m of this.missiles) if (m.owner === 1) m.active = false; }
   onBossDestroyed(): void {
+    this.radio('win', 'nero', ['COMMAND RIG IS DOWN.', 'KORAN CAN BREATHE.'], 6);
     const enc = this.encounters[5]; if (!enc.cleared) { enc.cleared = true; this.stats.objectives++; }
     this.completeT = 3.2; this.audio.win();
   }
@@ -491,11 +507,14 @@ export class World {
       this.msgZone = z;
       this.banner('KORAN / ' + ZONES[z].name, this.encounters[z].cleared ? '' : this.encounters[z].label, 3.6);
       if (z === 5 && !this.encounters[5].cleared) this.audio.bossWarning();
+      if (z === 0) this.radio('start', 'nero', ['SUNLANCE N-01 OVER', 'KORAN. DROPPING INTO', 'THE CANYON.']);
+      if (z === 4) this.radio('storm', 'nero', ['DUST STORM AHEAD.', 'EYES ON THE SCOPE.']);
+      if (z === 5 && !this.encounters[5].cleared) this.radio('rixa', 'rixa', ['ONE SHIP? THE', 'RESISTANCE MUST BE', 'DESPERATE. BURN IT.'], 5);
     }
     for (const enc of this.encounters) {
       if (!enc.active && p.z > enc.trigZ) {
         enc.active = true;
-        if (!enc.spawned) { enc.spawned = true; if (enc.zone <= 1) this.spawnRazors(enc); }
+        if (!enc.spawned) { enc.spawned = true; if (enc.zone <= 1 || enc.zone === 3) this.spawnRazors(enc); }
       }
     }
     if (!this.checkpoint && p.z > CHECKPOINT.z && this.playerAlive) { this.checkpoint = true; this.say('CHECKPOINT REACHED', C.cyan, 2.5); }

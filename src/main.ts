@@ -4,6 +4,7 @@ import { RES_PRESETS, TUNE } from './config';
 import { ChaseCamera } from './game/camera';
 import { Controls, Input } from './game/input';
 import { World } from './game/world';
+import { modelByName } from './entities/models';
 import { BOSS_POS } from './level/koran';
 import { C, KORAN_PALETTE, css } from './palette';
 import { PixelRenderer } from './render/pixel';
@@ -30,6 +31,7 @@ class Game {
   stack: Menu[] = [];
   debug = false;
   frozen = false; // tests step the simulation themselves
+  sheet: { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null = null; // developer model sheet
   private last = performance.now();
   private t = 0;
   private fps = 60;
@@ -64,6 +66,29 @@ class Game {
   }
 
   get running(): boolean { return this.mode === 'play' && !this.menu; }
+
+  // Developer view: each named model from three sides (three-quarter, top, rear chase), far above the level.
+  showSheet(names: string[], size = 30): void {
+    const scene = new THREE.Scene();
+    const Y = 4000, n = names.length;
+    names.forEach((name, i) => {
+      const y = Y + ((n - 1) / 2 - i) * size * 1.15;
+      const views: [number, (o: THREE.Object3D) => void][] = [
+        [-1.25, (o) => { o.rotation.set(0.5, -2.5, 0, 'YXZ'); }],
+        [0, (o) => { o.rotation.set(Math.PI / 2, 0, Math.PI, 'ZXY'); }],
+        [1.25, (o) => { o.rotation.set(0.42, Math.PI, 0, 'XYZ'); }],
+      ];
+      for (const [col, orient] of views) {
+        const o = modelByName(name); if (!o) continue;
+        const holder = new THREE.Group(); orient(o); holder.add(o); holder.position.set(col * size, y, 0); scene.add(holder);
+      }
+    });
+    const cam = new THREE.PerspectiveCamera(12, this.px.w / this.px.h, 10, 5000);
+    const dist = (n * size * 1.15) / 2 / Math.tan((6 * Math.PI) / 180) * 1.05;
+    cam.position.set(0, Y, Math.max(dist, size * 3.6 / (this.px.w / this.px.h) / Math.tan((6 * Math.PI) / 180) / 2 * 1.05));
+    cam.lookAt(0, Y, 0);
+    this.sheet = { scene, cam };
+  }
 
   private applySettings(): void {
     const s = this.settings;
@@ -307,6 +332,7 @@ class Game {
     // hurt tint goes through the palette pass so it stays on-palette
     const hf = this.mode === 'play' ? w.hurtFlash : 0;
     this.px.setTint(0.9, 0.28, 0.22, hf > 0.5 ? 0.3 : 0);
+    if (this.sheet) { this.px.setTint(0, 0, 0, 0); this.px.render(this.sheet.scene, this.sheet.cam); this.hud.clear(); inp.endFrame(); return; }
     this.px.render(w.scene, this.cam);
     this.tris = this.px.tris;
     this.drawHud();
@@ -332,7 +358,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.1', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.2', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
       } else h.dither();
@@ -368,6 +394,7 @@ function boot(): void {
     if (TEST) {
       (window as any).__palax = {
         game, world: game.world, input: game.input,
+        sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames
         sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.dodge = 0; } },
       };

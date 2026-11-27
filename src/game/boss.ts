@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BOSS } from '../config';
 import { C } from '../palette';
+import { JACKAL_MARK } from '../entities/models';
 import { VoxModel } from '../render/voxel';
 import { voxMaterial } from '../render/materials';
 import { AABB, BOSS_POS } from '../level/koran';
@@ -57,9 +58,23 @@ function hullModel(): VoxModel {
   m.box(0, 33, 6, 32, 5, 32, C.graphite);
   m.box(0, 39, 6, 6, 8, 6, C.steel);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 15, 48, 6 + sz * 15, 2.4, 26, 2.4, C.rustDeep, false, false);
-  // Jackal banners
+  // Jackal banners with the pale mark, on the tower front and at the stern
   m.sym(40, 44, -44, 1.4, 20, 1.4, C.graphite, false, false);
   m.sym(44, 49, -44, 7, 9, 1, C.red, false, false);
+  m.sym(19.2, 52, -22.2, 7, 22, 1, C.red, false, false);
+  m.sym(19.2, 62.2, -22.1, 7.6, 1.8, 1.2, C.darkred, false, false);
+  for (const sx of [-1, 1]) for (let r = 0; r < JACKAL_MARK.length; r++) for (let c = 0; c < 7; c++) {
+    if (JACKAL_MARK[r][c] === '1') m.box(sx * 19.2 + (c - 3) * 0.9, 58 - r * 1.7, -21.8, 0.9, 1.7, 1.2, C.pale, false, false);
+  }
+  // orange tarps over the cargo deck, work lamps in Jackal teal
+  m.box(30, 44.5, 28, 22, 1, 26, C.orange, false, false);
+  m.box(30, 43.6, 14.4, 22, 1, 1.6, C.rust2, false, false);
+  for (const sx of [20, 40]) for (const sz of [16, 40]) m.box(sx, 39, sz, 1.2, 10, 1.2, C.graphite, false, false);
+  m.box(-30, 31.5, -30, 20, 1, 16, C.amber, false, false);
+  m.sym(47, 31, 44, 2, 3, 2, C.teal, true, false);
+  m.sym(47, 31, -44, 2, 3, 2, C.teal, true, false);
+  m.box(-34, 53, 20, 3, 3, 3, C.teal, true, false);
+  m.sym(14, 60, -22.6, 3, 3, 1.6, C.teal, true, false);
   for (const b of m.boxes) b.z = -b.z; // the ram faces the canyon the player arrives from
   return m;
 }
@@ -186,7 +201,7 @@ export class ScrapHauler {
         this.t -= dt;
         this.shield.position.y = -27 * (1 - Math.max(0, this.t) / 1.8);
         if (Math.random() < dt * 14) w.particles.sparks(o.x + rand(-14, 14), o.y + 40, o.z - 6 + rand(-14, 14), C.orange, 3, 30);
-        if (this.t <= 0) { this.state = 'core'; this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
+        if (this.t <= 0) { w.radio('core', 'rixa', ['THE CORE IS OPEN!', 'ALL GUNS ON THAT', 'FIGHTER!'], 4); this.state = 'core'; this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
         break;
       case 'core': {
         const low = this.core.hp < this.core.maxHp * 0.5;

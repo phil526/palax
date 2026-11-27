@@ -5,6 +5,7 @@ import { Input } from '../game/input';
 import { World } from '../game/world';
 import { Target } from '../game/types';
 import { drawText } from './font';
+import { PORTRAIT_SIZE, portrait } from './portraits';
 
 export const COL = {
   cyan: css(C.cyan), white: css(C.white), pale: css(C.pale), amber: css(C.amber), red: css(C.red), navy: css(C.navy),
@@ -155,6 +156,20 @@ export class Hud {
       this.rect(W / 2 - tw / 2, 46, tw, 11, COL.navy); this.rect(W / 2 - tw / 2, 57, tw, 1, COL.cyan);
       this.text(w.bannerTitle, W / 2, 48, COL.white, 1);
       if (w.bannerSub) this.text(w.bannerSub, W / 2, 61, COL.amber, 1);
+    }
+    if (w.radioT > 0 && w.radioWho) {
+      // radio box, left edge: portrait, speaker and up to three short lines
+      const rx = 6, ry = 84, enemy = w.radioWho === 'rixa', edge = enemy ? COL.red : COL.cyan;
+      const open = Math.min(1, (w.radioT > 0.3 ? 1 : w.radioT / 0.3));
+      const pw = PORTRAIT_SIZE;
+      this.rect(rx - 1, ry - 1, pw + 2 + 126, pw + 8, COL.navy);
+      this.frame(rx - 1, ry - 1, pw + 2, pw + 2, edge);
+      const img = portrait(w.radioWho);
+      if (img && open === 1) this.g.drawImage(img, rx, ry);
+      if (img && Math.floor(t * 12) % 9 === 0) this.rect(rx, ry + ((Math.floor(t * 31) * 7) % pw), pw, 1, COL.navy); // scan line flicker
+      this.text(enemy ? 'RIXA / DUST JACKALS' : 'NERO / SUNLANCE N-01', rx + pw + 5, ry + 1, edge);
+      w.radioLines.forEach((l, i) => this.text(l, rx + pw + 5, ry + 11 + i * 8, COL.white));
+      this.rect(rx + pw + 3, ry + pw + 6, 126, 1, edge);
     }
     if (w.warn && blink) this.text(w.warn, W / 2, 74, COL.red, 1);
     if (w.noticeT > 0) this.text(w.notice, W / 2, 122, css(w.noticeCol), 1);

@@ -65,6 +65,8 @@ export interface EnemyStats { hp: number; speed: number; damage: number; fire: n
 
 export const ENEMY: Record<string, EnemyStats> = {
   razorwing: { hp: 35, speed: 175, damage: 5, fire: 0.45, radius: 7.5, name: 'RAZORWING', score: 100 },
+  sandsting: { hp: 40, speed: 145, damage: 6, fire: 0.7, radius: 7.5, name: 'SANDSTING', score: 90 },
+  gunship: { hp: 220, speed: 65, damage: 12, fire: 0.6, radius: 15, name: 'JACKAL GUNSHIP', score: 400 },
   drone: { hp: 20, speed: 115, damage: 4, fire: 0.9, radius: 6.5, name: 'HUNTER DRONE', score: 60 },
   turret: { hp: 70, speed: 0, damage: 10, fire: 1.2, radius: 7.5, name: 'ENERGY TURRET', score: 150 },
 };
