@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { PLAYER, TUNE, WEAPON } from '../config';
+import { POWER, TUNE, WEAPON } from '../config';
+import { PICKUP_INFO } from '../entities/pickups';
+import { CANNON_NAMES } from '../game/powers';
 import { C, css } from '../palette';
 import { Input } from '../game/input';
 import { World } from '../game/world';
@@ -104,12 +106,12 @@ export class Hud {
     for (const pk of w.pickups) {
       if (!pk.active) continue;
       const d = pk.pos.distanceTo(fl.pos);
-      if (d > 620) continue;
+      if (d > 620 || (pk.hidden && d > 110)) continue;
       const p = this.project(pk.pos, cam);
       if (!p.front || p.x < 6 || p.x > W - 6 || p.y < 6 || p.y > H - 6) continue;
-      const col = pk.kind === 'bomb' ? COL.teal : COL.cyan, s = Math.max(6, Math.min(16, (9 / d) * focal));
+      const info = PICKUP_INFO[pk.kind], col = css(info.col), s = Math.max(6, Math.min(16, (9 / d) * focal));
       this.brackets(p.x, p.y, s, blink ? COL.white : col, 2);
-      this.text(pk.kind === 'bomb' ? 'B' : 'M', p.x - 2, p.y - s - 9, col);
+      this.text(info.label, p.x + 1, p.y - s - 9, col, 1);
     }
 
     // --- crosshair where the cannons converge
@@ -119,6 +121,21 @@ export class Hud {
     const cc = w.locked ? COL.amber : COL.cyan;
     for (const [dx, dy, ww, hh] of [[-7, 0, 4, 1], [4, 0, 4, 1], [0, -7, 1, 4], [0, 4, 1, 4]] as number[][]) { this.rect(cx + dx + 1, cy + dy + 1, ww, hh, COL.navy); this.rect(cx + dx, cy + dy, ww, hh, cc); }
     this.rect(cx, cy, 1, 1, COL.white);
+    // charged blast: a bar under the crosshair while it charges, then a marker on what it will chase
+    const pw = w.pw;
+    if (w.playerAlive && pw.charge > 0.2) {
+      const full = pw.charge >= 1;
+      this.rect(cx - 8, cy + 10, 17, 3, COL.navy);
+      this.rect(cx - 7, cy + 11, Math.round(15 * pw.charge), 1, full ? (blink ? COL.white : COL.cyan) : COL.cyan);
+      if (full) {
+        this.brackets(cx, cy, 10, blink ? COL.white : COL.cyan, 3);
+        const bt = pw.blastTarget;
+        if (bt) {
+          const p = this.project(bt.pos, cam);
+          if (p.front) { const x = Math.round(p.x), y = Math.round(p.y); for (let i = 0; i < 5; i++) { this.rect(x - 6 + i, y - i - 1, 1, 1, COL.cyan); this.rect(x + 6 - i, y - i - 1, 1, 1, COL.cyan); this.rect(x - 6 + i, y + i + 1, 1, 1, COL.cyan); this.rect(x + 6 - i, y + i + 1, 1, 1, COL.cyan); } }
+        }
+      }
+    }
     // mouse steering cursor
     if (inp.mouseActive && inp.device === 'kbm') {
       const mx = Math.round(W / 2 + inp.cursor.x * H * 0.36), my = Math.round(H / 2 - inp.cursor.y * H * 0.36);
@@ -127,9 +144,21 @@ export class Hud {
 
     // --- top left: title and armour
     this.text('PALAX / KORAN', 6, 5, COL.cyan);
-    const hpF = w.hp / PLAYER.hp, lowHp = hpF < 0.3;
+    const hpF = w.hp / w.maxHp, lowHp = w.hp < 30;
     this.text('ARMOUR', 6, 17, lowHp && blink ? COL.red : COL.white);
-    this.bar(46, 17, 80, 7, hpF, lowHp ? COL.red : hpF < 0.6 ? COL.amber : COL.cyan);
+    this.bar(46, 17, Math.round(80 * w.maxHp / 100), 7, hpF, lowHp ? COL.red : w.hp < 60 ? COL.amber : COL.cyan); // a longer bar once ring chains have extended it
+    this.text('SCORE ' + String(w.stats.score).padStart(6, '0'), W / 2, 5, COL.pale, 1);
+    // what the ship is carrying, one line each
+    let sy = touch ? 55 : 28;
+    const line = (label: string, col: string, frac: number, low: boolean) => {
+      this.text(label, 6, sy, low && blink ? COL.white : col);
+      if (frac >= 0) this.bar(46, sy + 1, 40, 5, frac, low && blink ? COL.white : col);
+      sy += 9;
+    };
+    if (pw.shield > 0) { this.text('SHIELD', 6, sy, COL.cyan); for (let i = 0; i < POWER.shieldHits; i++) { this.frame(46 + i * 8, sy, 6, 6, COL.cyan); if (i < pw.shield) this.rect(47 + i * 8, sy + 1, 4, 4, pw.shield === 1 && blink ? COL.white : COL.cyan); } sy += 9; }
+    if (pw.lives > 0) line('LIVES  +' + pw.lives, COL.yellow, -1, false);
+    if (pw.rapidT > 0) line('RAPID', COL.orange, pw.rapidT / POWER.rapidTime, pw.rapidT < 2);
+    if (pw.wingT > 0) line('WINGS', COL.pale, pw.wingT / POWER.wingTime, pw.wingT < 3);
     // --- top right: objective and target
     this.text('OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 6, 5, COL.white, 2);
     const left = w.objectiveLeft;
@@ -153,12 +182,13 @@ export class Hud {
     this.text((fl.braking ? 'BRAKE ' : 'SPEED ') + String(Math.round(fl.speed)).padStart(3, ' '), bxl, by, stalled && blink ? COL.red : fl.braking ? COL.amber : COL.cyan);
     this.bar(bxl + 58, by, 68, 7, fl.speed / top, stalled ? COL.red : fl.boosting ? COL.white : fl.braking ? COL.amber : COL.cyan);
     if (!rails) this.rect(bxl + 58 + Math.round((TUNE.stall / TUNE.boostSpeed) * 68), by - 2, 1, 2, COL.red);
-    this.text('BOOST', bxl, by + 12, fl.boostLock ? COL.red : COL.white);
-    this.bar(bxl + 58, by + 12, 68, 7, fl.boost / TUNE.boostMax, fl.boosting ? COL.white : COL.blue);
+    const od = pw.overT > 0;
+    this.text(od ? 'OVERDRIVE' : 'BOOST', bxl, by + 12, od ? (blink ? COL.white : COL.amber) : fl.boostLock ? COL.red : COL.white);
+    this.bar(bxl + 58, by + 12, 68, 7, od ? pw.overT / POWER.overdriveTime : fl.boost / TUNE.boostMax, od ? COL.amber : fl.boosting ? COL.white : COL.blue);
     // --- bottom right: weapons
     const wy = touch ? 49 : H - 30, wx = W - 6;
     this.text('GUN', wx - 78, wy, COL.amber);
-    this.text('PULSE', wx, wy, COL.amber, 2);
+    this.text(CANNON_NAMES[pw.cannon] + (pw.rapidT > 0 ? ' X2' : ''), wx, wy, pw.cannon > 1 ? COL.white : COL.amber, 2);
     this.text('MSL' + (w.missileLevel > 1 ? ' X' + w.missileLevel : ''), wx - 78, wy + 12, COL.amber);
     const bby = touch ? wy + 24 : wy - 12;
     this.text('BOMB', wx - 78, bby, COL.teal);
@@ -180,6 +210,7 @@ export class Hud {
     if (w.completeT >= 0) this.text('RIG DESTROYED', W / 2, 74, COL.amber, 1, 2);
 
     // --- damage and low armour: hard red frame
+    if (pw.shieldFlash > 0.5) { this.frame(0, 0, W, H, COL.cyan); this.frame(1, 1, W - 2, H - 2, COL.cyan); }
     if (w.hurtFlash > 0.4 || (lowHp && blink && w.playerAlive)) { this.frame(0, 0, W, H, COL.red); this.frame(1, 1, W - 2, H - 2, COL.red); if (w.hurtFlash > 0.7) this.frame(2, 2, W - 4, H - 4, COL.darkred); }
 
     if (touch) this.touch(inp);
@@ -251,7 +282,7 @@ export class Hud {
       'SPD ' + fl.speed.toFixed(0) + '  POS ' + fl.pos.x.toFixed(0) + ' ' + fl.pos.y.toFixed(0) + ' ' + fl.pos.z.toFixed(0),
       'PITCH ' + (Math.asin(fl.fwd.y) * R).toFixed(0) + ' YAW ' + (Math.atan2(-fl.fwd.x, fl.fwd.z) * R).toFixed(0) + ' ROLL ' + (fl.rollAngle * R).toFixed(0),
       'ZONE ' + (w.zone + 1) + '  ENEMIES ' + w.targets.length + '  PARTICLES ' + w.particles.count,
-      (w.rails ? 'RAILS ' + fl.railZ.toFixed(0) + ' OFF ' + fl.offX.toFixed(0) + ' ' + fl.offY.toFixed(0) : 'FREE FLIGHT') + '  MSL ' + w.missileLevel + ' BOMB ' + w.bombs,
+      (w.rails ? 'RAILS ' + fl.railZ.toFixed(0) + ' OFF ' + fl.offX.toFixed(0) + ' ' + fl.offY.toFixed(0) : 'FREE FLIGHT') + '  MSL ' + w.missileLevel + ' BOMB ' + w.bombs + ' GUN ' + w.pw.cannon,
       'F4 GOD ' + (w.god ? 'ON' : 'OFF') + '  F6 RESTART ZONE  1-6 WARP',
     ];
     this.rect(4, 96, 220, lines.length * 9 + 4, COL.navy);

@@ -29,6 +29,7 @@ export class Flight {
   boosting = false;
   braking = false;
   boostLock = false; // tank ran dry; release to re-arm
+  freeBoost = false; // overdrive: boosting costs nothing
   stalled = false;
   stallK = 1; // control authority 0.3..1
   barrel = 0; barrelDir = 0; barrelCd = 0;
@@ -145,7 +146,7 @@ export class Flight {
     const wantBoost = !!c && c.boost && !this.boostLock && this.boost > 0;
     if (!c || !c.boost) this.boostLock = false;
     this.boosting = wantBoost;
-    if (this.boosting) { this.boost -= T.boostUse * dt; if (this.boost <= 0) { this.boost = 0; this.boostLock = true; } }
+    if (this.boosting) { if (!this.freeBoost) this.boost -= T.boostUse * dt; if (this.boost <= 0) { this.boost = 0; this.boostLock = true; } }
     else this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * dt);
     this.braking = !this.boosting && thr < -0.3;
     this.throttleIn = thr;
@@ -287,7 +288,7 @@ export class Flight {
     const limit = this.boosting ? T.boostSpeed : T.maxSpeed + 45 * Math.max(0, -this.fwd.y);
     if (this.boosting) {
       acc = T.boostAccel;
-      this.boost -= T.boostUse * dt;
+      if (!this.freeBoost) this.boost -= T.boostUse * dt;
       if (this.boost <= 0) { this.boost = 0; this.boostLock = true; }
     } else {
       this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * dt);

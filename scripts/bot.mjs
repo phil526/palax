@@ -22,7 +22,7 @@ await p.evaluate((skill) => {
     let tgt = null, best = 1e9;
     for (const t of w.targets) { if (t.shielded) continue; const dz = t.pos.z - pos.z, d = t.pos.distanceTo(pos); if (dz > 50 && d < 640 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
     let pick = null;
-    for (const q of w.pickups) { const dz = q.pos.z - pos.z; if (q.active && dz > 0 && dz < 420 && (!pick || dz < pick.pos.z - pos.z)) pick = q; }
+    for (const q of w.pickups) { const dz = q.pos.z - pos.z; if (q.active && !q.hidden && dz > 0 && dz < 420 && (!pick || dz < pick.pos.z - pos.z)) pick = q; }
     const rp = f.rail(f.railZ);
     // where the ship wants to be, as an offset right and up
     let wantX = 0, wantY = 0, fire = false;
@@ -108,4 +108,5 @@ for (let i = 0; i < 200; i++) {
 }
 console.log((await p.evaluate(() => window.__bot.log)).join('\n'));
 console.log('RESULT', JSON.stringify(r), JSON.stringify(await p.evaluate(() => window.__palax.world.stats)));
+console.log('LEFT', JSON.stringify(await p.evaluate(() => window.__palax.world.encounters.filter((e) => !e.cleared).map((e) => e.label + ': ' + e.enemies.filter((q) => q.escaped).map((q) => q.kind).join(' ')))), 'POWER', JSON.stringify(await p.evaluate(() => { const pw = window.__palax.world.pw; return { cannon: pw.cannon, maxHp: pw.maxHp, lives: pw.lives, rings: pw.chainHits }; })));
 await b.close();

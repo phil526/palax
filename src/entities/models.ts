@@ -392,7 +392,7 @@ export function buildSunlance(): SunlanceRig {
 }
 
 // Power-ups: a glowing cube frame with a homing missile or a plasma core inside.
-function pickupFrame(m: VoxModel, r: number, col: number): void {
+export function pickupFrame(m: VoxModel, r: number, col: number): void {
   for (const a of [-1, 1]) for (const b of [-1, 1]) {
     m.box(0, a * r, b * r, 2 * r + 1, 1, 1, col, true, false);
     m.box(a * r, 0, b * r, 1, 2 * r + 1, 1, col, true, false);

@@ -73,6 +73,39 @@ export const WEAPON = {
   pickupRadius: 15,
 };
 
+// Charged blast, cannon upgrades and power-ups
+export const POWER = {
+  chargeTime: 1.0, // seconds of held fire to charge the blast
+  chargeCooldown: 0.9, // after a blast, before the next charge can start
+  blastDamage: 45,
+  blastSplash: 24,
+  blastRadius: 50,
+  blastSpeed: 340,
+  blastTurn: 170, // deg/s
+  blastCone: 13, // degrees, half angle the charged shot locks inside
+  blastRange: 650,
+  cannonMax: 3, // 1 twin, 2 wide spread, 3 heavy bolts
+  spreadAngle: 4.5, // degrees each outer bolt of the wide spread is angled
+  spreadDamage: 4,
+  heavyDamage: 12,
+  heavyRate: 6, // volleys per second, both guns together
+  bigHit: 10, // a hit this hard knocks the cannons down one level
+  repairS: 25,
+  repairL: 60,
+  shieldHits: 3,
+  overdriveTime: 6,
+  rapidTime: 8,
+  wingTime: 30,
+  wingDamage: 5,
+  ringScore: 50,
+  chainScore: 500,
+  chainArmour: 20, // each completed ring chain raises maximum armour by this much
+  maxHp: 140,
+  lifeMax: 2,
+  reviveTime: 2.5, // seconds of safety after an extra life is used
+  surplusScore: 200,
+};
+
 export const PLAYER = {
   hp: 100,
   radius: 3.2,

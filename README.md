@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.5, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.6, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 56 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 72 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -50,7 +50,7 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 | Bank and slide (roll in free flight) | A / D | Right stick | R< and R> |
 | Brake, to line up a shot | S | LB | BRK |
 | Faster / boost | W / Shift | RB boosts | BST |
-| Fire | Left click or J | RT | FIRE |
+| Fire; hold to charge a blast, let go to launch it | Left click or J | RT | FIRE |
 | Hold lock | Right click or L | LT | LCK |
 | Homing missiles (need a lock) | Space or K | A | MSL |
 | Plasma bomb (press again to set it off early) | B or F | Y | BMB |
@@ -66,8 +66,21 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 - On rails from the rim to the arena. The ship is carried down the canyon; the stick moves it inside a flight window and swings the nose, which is where the guns point. Brake slows the run so you can line up, boost speeds it up. Rock and structures cost armour when you clip them but never stop the run.
 - Enemies hold formation in front of you on the rails. Fighters drop in over the rim ahead, drones and the gunship wait at their posts, and all of them then keep a place ahead of the ship, on screen, weaving and shooting until destroyed. None flies at the player or past them, and nothing attacks from behind. When the fight moves on they pull away ahead and climb out.
 - Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself. Three Hunter Drones guard the rig; they use guns only and only shoot from in front of you.
-- Power-ups on the route, marked M and B: M adds a homing missile to each salvo (up to three), B adds a plasma bomb (carry up to three, start with one). The gunship drops a bomb. Two more wait in the arena.
-- Cannon, lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart.
+- Charged blast. Holding fire keeps the cannons firing and charges a blast in one second; a bar under the crosshair fills and a diamond marks what it will chase. Letting go launches it: a homing shot that does 45 damage to what it strikes and 24 to everything within 50 units. The next charge starts 0.9 seconds later.
+- Cannon upgrades, picked up as GUN: twin bolts, then a wide spread (the usual bolt plus two angled outward), then heavy bolts from both guns at once. A hit of 10 damage or more knocks the cannons down one level.
+- Power-ups, each a glowing cube with a label on the HUD:
+  - M: one more homing missile per salvo, up to three. B: a plasma bomb, carry up to three.
+  - `+` and `++`: armour repair, 25 and 60.
+  - SHLD: a shield bubble that absorbs three hits, then pops. A hoop round the ship loses a side with each hit.
+  - BOOST: overdrive. Fills the tank and makes boosting free for six seconds.
+  - RAPID: double fire rate for eight seconds.
+  - WING: two wing drones beside the ship that copy every shot for thirty seconds.
+  - 1UP: an extra life. At zero armour the ship carries on with full armour and two and a half seconds of safety. There is one in the mission, off the main line: under the broken bridge, behind the left-hand pylon. It has no HUD marker until you are close and does not drift to the ship.
+  - A spare pick-up of something already full gives 10 armour and 200 points.
+- Score rings. Two chains of five gold rings on the rails, before the bridge and after it. Each ring is 50 points; all five in a row is 500 more and extends the armour bar by 20 (100, then 120, then 140).
+- Score: enemies, rings and the rig add to a score shown at the top of the screen and on the results.
+- Drops: the gunship drops a plasma bomb, the bridge's Shield Drone drops a shield bubble and the gunship's drops a small repair.
+- Lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart. The checkpoint keeps missiles, bombs, cannon level, extended armour and the extra life.
 - Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Shield Drones, Sand Skiffs, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white.
 - Shield Drones (24 HP) throw a teal shield over one other enemy. Nothing hurts that enemy, and it cannot be locked for missiles or caught by a plasma bomb, until the drone is destroyed. The drone itself does not shoot.
 - Sand Skiffs (34 HP) race along the canyon floor ahead of the ship, kicking up dust and firing upward. Get low to hit them. They exist only on the rails.
@@ -102,6 +115,8 @@ src/render/            low-resolution renderer, shaders, voxel model builder, pa
 src/level/terrain.ts   canyon route and heightmap voxel terrain
 src/level/koran.ts     landmarks, props, zones, collision boxes
 src/entities/models.ts Sunlance, Razorwing, Sandsting, Hunter Drone, Shield Drone, Sand Skiff, Gunship, turret models
+src/entities/pickups.ts power-up cubes, wing drone and score ring models
+src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, rapid fire, wing drones, rings, extra life
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/ui/                bitmap font, HUD, menus, radio portraits
 src/audio.ts           synthesised sound
@@ -122,15 +137,22 @@ These were decided to keep the build moving. None is fixed.
 7. **Auto-level is on by default** and there is a small aim assist (4 degrees). Both are for first-time players and auto-level can be switched off.
 8. **Story text** on the menu and results screens ("Dust Jackals hold the Koran canyons", "The Scrap-Hauler is burning") and every radio line spoken by Nero and Rixa is placeholder wording, not canon.
 9. **Arena edge.** "Out of bounds you automatically barrel roll" was read as: the ship takes over, does one full barrel roll while turning back toward the rig, deflects fire while it does, and then hands back control.
-10. **Missile power-up.** "Increase homing missiles" was read as more missiles per launch (two, then three). Spare missiles go for other targets near the nose, or double up on the locked one. Extra pick-ups at full power repair 10 armour.
+10. **Missile power-up.** "Increase homing missiles" was read as more missiles per launch (two, then three). Spare missiles go for other targets near the nose, or double up on the locked one. Extra pick-ups at full power repair 10 armour and score 200.
 11. **Enemy fire on the rails** is slower than in free flight and led properly, and about half the shots are deliberate near misses: hold still and you are hit often, keep moving and most of it misses. Formations hold 190 to 270 units ahead and close up round bends to stay on screen.
 12. **Rail bumps** cost a flat 10 armour.
 13. **Gunship fire.** The gunship keeps the brief's 220 HP, speed 65 and 12 damage per hit, but fires in bursts of three with a pause and with loose aim, so it does not strip half the armour in one pass.
 14. **The Scrap-Hauler model** is an original design from the brief; the art pack has no sheet for it. `src/entities/scraphauler.ts`.
+15. **Charging does not stop the cannons.** In Star Fox 64 the guns go quiet while a shot charges and rapid fire needs tapping. Here holding fire does both, which suits touch and mouse; the 0.9 second gap between blasts keeps it from replacing the cannons.
+16. **Boost refill and overdrive are one pick-up**, which fills the tank and then makes boost free for six seconds.
+17. **Ring chains give score and more armour.** The brief's third option, a hidden route, is not built: the rails have one path.
+18. **Extra life** means a revive on the spot, once, not a lives counter with restarts. Mission failed still offers the checkpoint.
+19. **Timed power-ups**: rapid fire 8 seconds, wing drones 30, overdrive 6. Wing drones cannot be shot down.
+20. **Balance.** With every power-up in, the scripted pilots finish on full armour. Fewer pick-ups or harder enemies would bring the pressure back.
 
 ## Not built yet
 
-- Charged blast, the Phase Hunter and Scythe enemies, the Hunter Drone's ECM burst.
+- The Phase Hunter and Scythe enemies, the Hunter Drone's ECM burst.
+- Piercing rail shot, chain lightning and flak burst (offered, not picked).
 - The full Scrap-Hauler fight (this one is the simplified two-turret version).
 - Velta, Draxis, Nexus and Lyria (listed as "not built" in mission select).
 - Music, voice, story scenes, saved progress and difficulty levels.

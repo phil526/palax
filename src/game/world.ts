@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { ARENA, PLAYER, TUNE, WEAPON } from '../config';
+import { ARENA, PLAYER, POWER, TUNE, WEAPON } from '../config';
 import { C } from '../palette';
 import { Audio } from '../audio';
-import { SunlanceRig, buildSunlance, nero, pickupBomb, pickupMissile } from '../entities/models';
+import { SunlanceRig, buildSunlance, nero } from '../entities/models';
+import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
 import { CHECKPOINT, Koran, START, STORM, ZONES, AABB } from '../level/koran';
 import { routeAt } from '../level/terrain';
 import { BoltRenderer, Particles } from '../render/effects';
@@ -11,18 +12,25 @@ import { ScrapHauler } from './boss';
 import { Enemy } from './enemies';
 import { Flight, RailPoint } from './flight';
 import { Controls } from './input';
+import { Powers } from './powers';
 import { Bolt, D2R, Missile, Target, clamp, rand, turnToward } from './types';
 
 export interface Encounter { zone: number; trigZ: number; endZ: number; label: string; active: boolean; cleared: boolean; enemies: Enemy[]; spawned: boolean }
-export interface Pickup { kind: 'missile' | 'bomb'; pos: THREE.Vector3; mesh: THREE.Mesh; active: boolean; t: number }
+export interface Pickup { kind: PickupKind; pos: THREE.Vector3; mesh: THREE.Mesh; active: boolean; t: number; hidden: boolean }
 // Power-ups on the rail: [kind, distance along the route, offset to the right, offset up]
-const RAIL_PICKUPS: ['missile' | 'bomb', number, number, number][] = [
-  ['missile', 700, -40, 10], ['bomb', 2150, 30, -10], ['missile', 3250, 45, 15], ['bomb', 4400, -35, 0], ['bomb', 5650, 0, 10],
+const RAIL_PICKUPS: [PickupKind, number, number, number][] = [
+  ['cannon', 430, 30, 0], ['missile', 700, -40, 10], ['rapid', 1250, 35, 5], ['bomb', 2150, 30, -10], ['repair', 2560, -40, 10],
+  ['wing', 2690, 40, 20], ['missile', 3250, 45, 15], ['cannon', 3480, -30, 5], ['repairL', 4340, 35, 5], ['bomb', 4400, -35, 0],
+  ['overdrive', 4640, 0, 15], ['shield', 5180, 30, 12], ['cannon', 5480, 40, 0], ['bomb', 5650, 0, 10],
 ];
-// and two in the boss arena: [kind, x, y, z]
-const ARENA_PICKUPS: ['missile' | 'bomb', number, number, number][] = [['bomb', -110, 100, 6160], ['missile', 115, 100, 6720]];
+// in the boss arena: [kind, x, y, z]
+const ARENA_PICKUPS: [PickupKind, number, number, number][] = [
+  ['bomb', -110, 100, 6160], ['cannon', 115, 105, 6150], ['missile', 115, 100, 6720], ['repairL', -115, 105, 6730], ['rapid', -205, 125, 6430], ['wing', 205, 125, 6430],
+];
+// The extra life is off the main line: under the broken bridge, tucked behind the left-hand pylon.
+export const HIDDEN_LIFE = { x: 98, y: 70, z: 2813 };
 const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-export interface Stats { kills: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number }
+export interface Stats { kills: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number; score: number }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), nrm = new THREE.Vector3();
 const UPV = new THREE.Vector3(0, 1, 0);
@@ -37,6 +45,7 @@ export class World {
   particles = new Particles(1500);
   boltR = new BoltRenderer(280);
   boss: ScrapHauler;
+  pw!: Powers;
   enemies: Enemy[] = [];
   targets: Target[] = [];
   bolts: Bolt[] = [];
@@ -46,11 +55,11 @@ export class World {
 
   hp = PLAYER.hp; playerAlive = true; god = false; freezePlayer = false;
   hitCd = 0; hurtFlash = 0; deadT = 0;
-  time = 0; stats: Stats = { kills: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0 };
+  time = 0; stats: Stats = { kills: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0, score: 0 };
   zone = 0; checkpoint = false; complete = false; completeT = -1; failed = false;
   storm = 0;
   // weapons
-  fireT = 0; gunSide = 1; missileCd = 0; missileSide = 1;
+  missileCd = 0; missileSide = 1;
   lockTarget: Target | null = null; lockProgress = 0; locked = false; lockLost = 0; lockTick = 0;
   // messages
   bannerTitle = ''; bannerSub = ''; bannerT = 0;
@@ -64,7 +73,7 @@ export class World {
   bomb = { active: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0 };
   flashT = 0; // plasma flash
   private pickupMat = voxMaterial({ unlit: true, fogAmt: 0.5 });
-  private pickupGeo: Record<string, THREE.BufferGeometry> = { missile: pickupMissile().geometry(1.15), bomb: pickupBomb().geometry(1.15) };
+  private pickupGeo: Record<string, THREE.BufferGeometry> = {};
   private trailL = new THREE.Vector3(); private trailR = new THREE.Vector3(); private trailInit = false;
   private dustT = 0; private wasBoost = false; private msgZone = -1;
   onShake: (a: number) => void = () => {};
@@ -83,12 +92,14 @@ export class World {
     this.neroMesh.rotation.y = -0.5;
     this.scene.add(this.neroMesh);
     this.flight.rail = (z) => this.railAt(z);
+    this.pw = new Powers(this);
     this.reset(false);
   }
 
   ground(x: number, z: number): number { return this.level.terrain.heightAt(x, z); }
   route(z: number) { return routeAt(z); }
   get rails(): boolean { return this.flight.mode === 'rail'; }
+  get maxHp(): number { return this.pw.maxHp; }
   // The rail runs down the middle of the canyon, dropping in from above the rim at the start.
   // The window is how far the ship can move off it.
   railAt(z: number): RailPoint {
@@ -132,7 +143,7 @@ export class World {
       this.missileLevel = this.saved.missileLevel; this.bombs = Math.max(1, this.saved.bombs);
     } else {
       this.checkpoint = false;
-      this.stats = { kills: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0 };
+      this.stats = { kills: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0, score: 0 };
       this.flight.resetRail(START.z);
       this.spawnStatic();
       this.missileLevel = 1; this.bombs = WEAPON.bombStart;
@@ -140,8 +151,9 @@ export class World {
     if (!keep) this.introSeen = false;
     this.cine = null;
     this.boss.reset(keep && this.introSeen);
-    this.hp = PLAYER.hp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
-    this.hitCd = 1; this.hurtFlash = 0; this.deadT = 0; this.fireT = 0; this.missileCd = 0;
+    this.pw.reset(keep, keep ? CHECKPOINT.z : -1e9);
+    this.hp = this.pw.maxHp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
+    this.hitCd = 1; this.hurtFlash = 0; this.deadT = 0; this.missileCd = 0;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
     this.bannerT = 0; this.noticeT = 0; this.msgZone = -1; this.trailInit = false;
     this.bomb.active = false; this.flashT = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false;
@@ -220,12 +232,14 @@ export class World {
   }
 
   // ---- power-ups ------------------------------------------------------------------
-  private addPickup(kind: 'missile' | 'bomb', x: number, y: number, z: number): void {
+  addPickup(kind: PickupKind, x: number, y: number, z: number, hidden = false): void {
     let p = this.pickups.find((q) => !q.active && q.kind === kind);
     if (!p) {
-      p = { kind, pos: new THREE.Vector3(), mesh: new THREE.Mesh(this.pickupGeo[kind], this.pickupMat), active: false, t: 0 };
+      const geo = (this.pickupGeo[kind] ??= pickupModel(kind).geometry(1.15));
+      p = { kind, pos: new THREE.Vector3(), mesh: new THREE.Mesh(geo, this.pickupMat), active: false, t: 0, hidden: false };
       this.pickups.push(p); this.scene.add(p.mesh);
     }
+    p.hidden = hidden;
     p.active = true; p.t = Math.random() * 6; p.pos.set(x, Math.max(y, this.ground(x, z) + 14), z);
     p.mesh.visible = true; p.mesh.position.copy(p.pos);
   }
@@ -233,6 +247,13 @@ export class World {
     for (const p of this.pickups) { p.active = false; p.mesh.visible = false; }
     for (const [kind, z, ox, oy] of RAIL_PICKUPS) { if (z <= afterZ) continue; const r = this.railAt(z); this.addPickup(kind, r.x - ox, r.y + oy, z); }
     for (const [kind, x, y, z] of ARENA_PICKUPS) this.addPickup(kind, x, y, z);
+    if (HIDDEN_LIFE.z > afterZ) this.addPickup('life', HIDDEN_LIFE.x, HIDDEN_LIFE.y, HIDDEN_LIFE.z, true);
+  }
+  // A drop from a destroyed enemy, put where the ship can reach it.
+  private drop(kind: PickupKind, at: THREE.Vector3): void {
+    if (!this.rails) { this.addPickup(kind, at.x, at.y, at.z); return; }
+    const z = Math.max(at.z, this.flight.pos.z + 170), r = this.railAt(z);
+    this.addPickup(kind, clamp(at.x, r.x - r.hw * 0.7, r.x + r.hw * 0.7), clamp(at.y, r.y - 35, r.y + 35), z);
   }
   private updatePickups(dt: number): void {
     const fl = this.flight, P = fl.pos;
@@ -242,23 +263,29 @@ export class World {
       if (this.playerAlive && !this.freezePlayer) {
         const d = p.pos.distanceTo(P);
         // close ones drift to the ship, so a near miss still collects
-        if (d < 62 && d > 0.1) { v1.copy(P).sub(p.pos).multiplyScalar(Math.min(1, (110 * dt) / d)); p.pos.add(v1); }
+        if (!p.hidden && d < 62 && d > 0.1) { v1.copy(P).sub(p.pos).multiplyScalar(Math.min(1, (110 * dt) / d)); p.pos.add(v1); }
         if (d < WEAPON.pickupRadius) { this.collect(p); continue; }
         if (this.rails && p.pos.z < P.z - 30) { p.active = false; p.mesh.visible = false; continue; }
       }
       p.mesh.position.set(p.pos.x, p.pos.y + Math.sin(p.t * 2.2) * 1.6, p.pos.z);
       p.mesh.rotation.y = p.t * 2.4;
-      if (Math.random() < dt * 9) this.particles.spawn({ x: p.pos.x + rand(-6, 6), y: p.pos.y + rand(-6, 6), z: p.pos.z + rand(-6, 6), vy: 9, life: 0.5, s0: 0.9, s1: 0.3, c0: C.pale, c1: p.kind === 'bomb' ? C.teal : C.cyan });
+      if (Math.random() < dt * 9) this.particles.spawn({ x: p.pos.x + rand(-6, 6), y: p.pos.y + rand(-6, 6), z: p.pos.z + rand(-6, 6), vy: 9, life: 0.5, s0: 0.9, s1: 0.3, c0: C.pale, c1: PICKUP_INFO[p.kind].col });
     }
   }
-  private collect(p: Pickup): void {
+  collect(p: Pickup): void {
     p.active = false; p.mesh.visible = false;
     let text = '';
-    if (p.kind === 'missile' && this.missileLevel < WEAPON.missileMax) { this.missileLevel++; text = 'HOMING MISSILES X' + this.missileLevel; }
-    else if (p.kind === 'bomb' && this.bombs < WEAPON.bombMax) { this.bombs++; text = 'PLASMA BOMB +1'; }
-    else { const before = this.hp; this.hp = Math.min(PLAYER.hp, this.hp + 10); text = this.hp > before ? 'ARMOUR +' + Math.round(this.hp - before) : 'FULLY ARMED'; }
-    this.say(text, p.kind === 'bomb' ? C.teal : C.cyan, 2.4);
-    this.particles.sparks(p.pos.x, p.pos.y, p.pos.z, p.kind === 'bomb' ? C.teal : C.cyan, 14, 70);
+    if (p.kind === 'missile') { if (this.missileLevel < WEAPON.missileMax) { this.missileLevel++; text = 'HOMING MISSILES X' + this.missileLevel; } }
+    else if (p.kind === 'bomb') { if (this.bombs < WEAPON.bombMax) { this.bombs++; text = 'PLASMA BOMB +1'; } }
+    else text = this.pw.collect(p.kind);
+    if (!text) {
+      // nothing more of this kind to carry: a little armour and a score bonus instead
+      const before = this.hp; this.hp = Math.min(this.maxHp, this.hp + 10); this.stats.score += POWER.surplusScore;
+      text = (this.hp > before ? 'ARMOUR +' + Math.round(this.hp - before) + '  ' : '') + 'BONUS +' + POWER.surplusScore;
+    }
+    const col = PICKUP_INFO[p.kind].col;
+    this.say(text, col, 2.4);
+    this.particles.sparks(p.pos.x, p.pos.y, p.pos.z, col, 14, 70);
     this.audio.pickup();
   }
 
@@ -302,6 +329,7 @@ export class World {
     this.updateBolts(dt);
     this.updateBomb(dt);
     this.specials();
+    this.pw.update(dt);
     this.updateMissiles(dt);
     this.updatePickups(dt);
     this.flashT = Math.max(0, this.flashT - dt * 2.4);
@@ -354,8 +382,11 @@ export class World {
   // ---- player damage and collisions -----------------------------------------------
   damagePlayer(dmg: number): void {
     if (!this.playerAlive || this.god || this.completeT >= 0 || this.complete) return;
+    if (this.pw.invuln > 0 || this.pw.absorb()) return;
     this.hp -= dmg; this.stats.damage += dmg; this.hurtFlash = 1;
     this.shake(0.5 + dmg * 0.02); this.audio.hurt();
+    if (this.hp > 0) this.pw.bigHit(dmg);
+    else if (this.pw.revive()) return;
     if (this.hp <= 0) {
       this.hp = 0; this.playerAlive = false; this.deadT = 0;
       const p = this.flight.pos;
@@ -375,7 +406,7 @@ export class World {
     return out.set(0, 0, Math.sign(dz));
   }
 
-  private solidHit(x: number, y: number, z: number, r: number): AABB | null {
+  solidHit(x: number, y: number, z: number, r: number): AABB | null {
     const a = this.level.solidAt(x, y, z, r);
     if (a) return a;
     if (this.boss.shieldUp) { const s = this.boss.shieldBox; if (x > s.x0 - r && x < s.x1 + r && y > s.y0 - r && y < s.y1 + r && z > s.z0 - r && z < s.z1 + r) return s; }
@@ -479,6 +510,7 @@ export class World {
     for (const b of this.bolts) b.active = false;
     for (const m of this.missiles) m.active = false;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
+    this.pw.charge = 0; this.pw.blast.active = false;
     this.bannerT = 0; this.noticeT = 0;
     this.radioDone.delete('rixa');
     this.radio('rixa', 'rixa', ['ONE SHIP? THE', 'RESISTANCE MUST BE', 'DESPERATE. BURN IT.'], 5.2);
@@ -553,24 +585,8 @@ export class World {
 
   private weapons(dt: number, c: Controls): void {
     const fl = this.flight;
-    this.fireT -= dt; this.missileCd = Math.max(0, this.missileCd - dt);
-    if (c.fire && this.fireT <= 0) {
-      this.fireT = 1 / WEAPON.boltRate; this.gunSide = -this.gunSide;
-      fl.local(this.gunSide > 0 ? this.rig.gunL : this.rig.gunR, v1);
-      const sp = WEAPON.boltSpeed + fl.speed;
-      v2.copy(fl.pos).addScaledVector(fl.fwd, 380);
-      // gentle aim assist with lead on anything close to the crosshair
-      let best: Target | null = null, bestA = Math.cos(4 * D2R);
-      for (const t of this.targets) {
-        v3.copy(t.pos).sub(fl.pos); const d = v3.length(); if (d > 760) continue;
-        const a = v3.dot(fl.fwd) / d; if (a > bestA) { bestA = a; best = t; }
-      }
-      if (best) { const d = best.pos.distanceTo(v1); v2.copy(best.pos).addScaledVector(best.vel, d / sp); }
-      v2.sub(v1).normalize();
-      this.spawnBolt(v1.x, v1.y, v1.z, v2, sp, WEAPON.boltDamage, 0, C.cyan, 7, 0.85);
-      this.particles.spawn({ x: v1.x + fl.vel.x * dt, y: v1.y + fl.vel.y * dt, z: v1.z + fl.vel.z * dt, vx: fl.vel.x, vy: fl.vel.y, vz: fl.vel.z, life: 0.05, s0: 1.6, c0: C.pale });
-      this.audio.laser(); this.stats.shots++; this.shake(0.05);
-    }
+    this.missileCd = Math.max(0, this.missileCd - dt);
+    this.pw.guns(dt, c);
     if (c.missile) {
       if (this.missileCd > 0) { /* still cooling */ }
       else if (this.locked && this.lockTarget && this.lockTarget.alive) {
@@ -696,7 +712,7 @@ export class World {
       if (b.owner === 0) {
         let done = false;
         for (const t of this.targets) {
-          if (near(t.pos, t.radius * 1.15 + 0.8)) { t.hit(b.dmg, v4); this.stats.hits++; done = true; break; }
+          if (near(t.pos, t.radius * 1.15 + 0.8 + (b.wid > 2 ? 1.5 : 0))) { t.hit(b.dmg, v4); this.stats.hits++; done = true; break; }
         }
         if (!done) for (const m of this.missiles) {
           if (m.active && m.owner === 1 && near(m.pos, 4)) { m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.red]); this.audio.explosion(false); done = true; break; }
@@ -759,14 +775,14 @@ export class World {
 
   // ---- mission flow ---------------------------------------------------------------------
   onEnemyKilled(e: Enemy): void {
-    this.stats.kills++;
+    this.stats.kills++; this.stats.score += e.stats.score;
+    if (e.kind === 'shielder' && this.playerAlive) this.drop(e.enc === 2 ? 'shield' : 'repair', e.pos);
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
     if (e.enc === 5) { if (e.kind === 'turret' && this.boss.turrets.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }
     const enc = this.encounters[e.enc];
     if (e.kind === 'gunship' && this.playerAlive) {
       // the gunship drops a plasma bomb where the ship can reach it
-      const z = Math.max(e.pos.z, this.flight.pos.z + 170), r = this.railAt(z);
-      this.addPickup('bomb', clamp(e.pos.x, r.x - r.hw * 0.7, r.x + r.hw * 0.7), clamp(e.pos.y, r.y - 35, r.y + 35), z);
+      this.drop('bomb', e.pos);
     }
     if (enc && !enc.cleared && enc.enemies.every((q) => !q.alive && !q.escaped)) this.clearEncounter(enc);
   }
@@ -777,7 +793,7 @@ export class World {
   private clearEncounter(enc: Encounter): void {
     enc.cleared = true; this.stats.objectives++;
     if (enc.zone < 5 && this.playerAlive) {
-      const before = this.hp; this.hp = Math.min(PLAYER.hp, this.hp + PLAYER.clearRepair);
+      const before = this.hp; this.hp = Math.min(this.maxHp, this.hp + PLAYER.clearRepair);
       this.say(this.hp > before ? 'AREA CLEAR  ARMOUR +' + Math.round(this.hp - before) : 'AREA CLEAR', C.cyan, 2.6);
       this.audio.clear();
     }
@@ -787,6 +803,7 @@ export class World {
   onBossDestroyed(): void {
     this.radio('win', 'nero', ['COMMAND RIG IS DOWN.', 'KORAN CAN BREATHE.'], 6);
     const enc = this.encounters[5]; if (!enc.cleared) { enc.cleared = true; this.stats.objectives++; }
+    this.stats.score += 2000;
     this.completeT = 3.2; this.audio.win();
   }
 
@@ -817,7 +834,7 @@ export class World {
         if (!enc.spawned) { enc.spawned = true; if (enc.zone <= 1 || enc.zone === 3) this.spawnRazors(enc); }
       }
     }
-    if (!this.checkpoint && p.z > CHECKPOINT.z && this.playerAlive) { this.checkpoint = true; this.saved = { missileLevel: this.missileLevel, bombs: this.bombs }; this.say('CHECKPOINT REACHED', C.cyan, 2.5); }
+    if (!this.checkpoint && p.z > CHECKPOINT.z && this.playerAlive) { this.checkpoint = true; this.saved = { missileLevel: this.missileLevel, bombs: this.bombs }; this.pw.save(); this.say('CHECKPOINT REACHED', C.cyan, 2.5); }
     // dust storm thickens the fog
     const s = clamp((p.z - STORM.z0) / 260, 0, 1) * clamp((STORM.z1 - p.z) / 260, 0, 1);
     this.storm += (s - this.storm) * Math.min(1, dt * 2);

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6, 27 November 2026
+
+Weapons and power-ups.
+
+- Charged blast: hold fire and a blast charges in a second while the cannons keep firing; let go to launch a homing shot with splash damage.
+- Cannon upgrades: GUN pick-ups step the cannons from twin to a wide spread to heavy bolts. A big hit knocks them down a level.
+- Eight more power-ups: armour repair small and large, shield bubble (three hits), boost overdrive, rapid fire, wing drones, and one hidden extra life under the broken bridge.
+- Score rings: two chains of five gold rings. All five in a row extends the armour bar.
+- A score, shown in flight and on the results screen.
+- Shield Drones drop a shield bubble or a repair when destroyed.
+- The HUD shows the cannon level, shield hits left, lives, and timers for rapid fire, wing drones and overdrive.
+- Cannon fire rate is now exact at any frame rate (it ran slightly under eight shots a second before).
+- 72 automated checks.
+
 ## 0.5, 27 November 2026
 
 Two new enemies.

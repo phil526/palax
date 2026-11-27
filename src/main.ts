@@ -163,7 +163,7 @@ class Game {
       { label: () => 'REMAP KEYBOARD', act: () => this.open(this.remapMenu()) },
       { label: () => 'BACK', act: () => this.back() },
     ], {
-      w: 420, back: () => this.back(), lineH: 9, lines: () => [
+      w: 440, back: () => this.back(), lineH: 9, lines: () => [
         ['KEYBOARD AND MOUSE', COL.cyan],
         ['MOUSE  MOVE AND AIM            ' + k('rollL') + ' ' + k('rollR') + '  BANK AND SLIDE', COL.white],
         [k('throttleDown') + ' BRAKE  ' + k('throttleUp') + ' FASTER     ' + k('boost').split('/')[0] + '  BOOST', COL.white],
@@ -179,7 +179,9 @@ class Game {
         ['FLYING', COL.cyan],
         ['THE CANYON IS ON RAILS: MOVE TO DODGE AND AIM, BRAKE TO LINE UP.', COL.pale],
         ['AT THE RIG YOU FLY FREE. LEAVE THE ARENA AND THE SHIP ROLLS BACK.', COL.pale],
-        ['PICK UP M FOR MORE HOMING MISSILES AND B FOR PLASMA BOMBS.', COL.pale],
+        ['HOLD FIRE: CANNONS KEEP FIRING, A BLAST CHARGES. LET GO TO LAUNCH.', COL.pale],
+        ['PICK-UPS: GUN CANNONS, M MISSILES, B BOMBS, + ARMOUR, SHLD BUBBLE,', COL.pale],
+        ['BOOST, RAPID FIRE, WING DRONES, 1UP. GOLD RINGS IN A ROW: MORE ARMOUR.', COL.pale],
       ],
     });
   }
@@ -249,6 +251,7 @@ class Game {
     const st = this.world.stats;
     const acc = st.shots > 0 ? Math.round((st.hits / st.shots) * 100) : 0;
     return [
+      ['SCORE               ' + st.score, COL.amber],
       ['ENEMIES DESTROYED   ' + st.kills, COL.white],
       ['TIME TAKEN          ' + this.fmtTime(st.time), COL.white],
       ['DAMAGE RECEIVED     ' + Math.round(st.damage), COL.white],
@@ -390,7 +393,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.5', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.6', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
       } else h.dither();
@@ -400,6 +403,7 @@ class Game {
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
         if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine) {
+          h.text('HOLD FIRE TO CHARGE A BLAST, LET GO TO FIRE IT', h.w / 2, h.h - 38, COL.cyan, 1);
           const d = this.input.device;
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y PLASMA BOMB']
             : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT ANYTHING WITH RED BRACKETS   BMB PLASMA BOMB']

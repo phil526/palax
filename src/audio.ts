@@ -74,6 +74,10 @@ export class Audio {
   missile(): void { this.burst(0.5, 0.2, 2400, 300, 'bandpass'); this.tone('sawtooth', 180, 60, 0.4, 0.06); }
   lockTick(): void { this.tone('square', 1400, 1400, 0.04, 0.04); }
   lockOn(): void { this.tone('square', 1500, 1500, 0.07, 0.07); this.tone('square', 2100, 2100, 0.12, 0.07, 0.08); }
+  charged(): void { this.tone('square', 880, 1760, 0.12, 0.05); this.tone('square', 1760, 1760, 0.1, 0.05, 0.1); }
+  blast(): void { this.tone('sawtooth', 1500, 180, 0.35, 0.09); this.burst(0.3, 0.16, 2600, 400, 'bandpass'); }
+  heavy(): void { this.tone('square', 900, 200, 0.11, 0.06); this.tone('sawtooth', 450, 120, 0.09, 0.04); }
+  ring(n: number): void { const f = 660 * Math.pow(1.122, n); this.tone('square', f, f, 0.08, 0.06); this.tone('square', f * 1.5, f * 1.5, 0.12, 0.06, 0.07); }
   shield(): void { this.tone('square', 1400, 1900, 0.06, 0.05); }
   hit(): void { this.tone('triangle', 900, 500, 0.05, 0.07); }
   clank(): void { this.tone('square', 260, 180, 0.06, 0.05); }
