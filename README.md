@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.3.1, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.4, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 50 acceptance checks
+node scripts/e2e.mjs http://localhost:5173/   # 54 acceptance checks
 node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -68,7 +68,7 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 - Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself. Three Hunter Drones guard the rig; they use guns only and only shoot from in front of you.
 - Power-ups on the route, marked M and B: M adds a homing missile to each salvo (up to three), B adds a plasma bomb (carry up to three, start with one). The gunship drops a bomb. Two more wait in the arena.
 - Cannon, lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart.
-- Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Energy Turrets, a Jackal Heavy Gunship and a simplified Scrap-Hauler boss (two turrets at 120 HP, then the core at 660 HP).
+- Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white.
 - Encounters: 2 Sandstings at the rim, 3 Razorwings in the narrows, 2 drones and a turret at the bridge, the gunship with 2 Sandsting escorts and a turret at the settlement, 4 drones in the storm, then the boss. This follows the "recommended enemy placements" table in the brief.
 - Radio box with pixel portraits of Nero and Rixa at five moments in the mission.
 - 456x248 picture scaled with hard pixels, 30-colour Koran palette, dithered fog and dust, cyan player bolts, red and orange enemy bolts, voxel explosions, pixel HUD.
@@ -124,6 +124,7 @@ These were decided to keep the build moving. None is fixed.
 11. **Enemy fire on the rails** is slower than in free flight and led properly, and about half the shots are deliberate near misses: hold still and you are hit often, keep moving and most of it misses. Formations hold 190 to 270 units ahead and close up round bends to stay on screen.
 12. **Rail bumps** cost a flat 10 armour.
 13. **Gunship fire.** The gunship keeps the brief's 220 HP, speed 65 and 12 damage per hit, but fires in bursts of three with a pause and with loose aim, so it does not strip half the armour in one pass.
+14. **The Scrap-Hauler model** is an original design from the brief; the art pack has no sheet for it. `src/entities/scraphauler.ts`.
 
 ## Not built yet
 

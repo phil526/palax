@@ -16,7 +16,7 @@ export const ZONES = [
   { name: 'SCRAP-HAULER ARENA', z: 5780 },
 ];
 
-export const BOSS_POS = new THREE.Vector3(0, 12, 6380);
+export const BOSS_POS = new THREE.Vector3(0, 12, 6430);
 export const START = new THREE.Vector3(0, 310, -60);
 export const CHECKPOINT = new THREE.Vector3(0, 150, 5560);
 export const STORM = { z0: 4420, z1: 5720 };
@@ -333,13 +333,13 @@ export class Koran {
   // ---- 6. boss arena dressing -------------------------------------------------
   private buildArena(): void {
     const m = new VoxModel();
-    for (const [x, z] of [[-250, 6020], [250, 6040], [-270, 6700], [265, 6690]] as [number, number][]) {
+    for (const [x, z] of [[-290, 6030], [290, 6050], [-310, 6790], [305, 6780]] as [number, number][]) {
       const y = this.g(x, z);
       this.pylon(m, x, z, y, y + 90, 10);
       m.box(x, y + 94, z, 10, 5, 10, C.amber, true, false);
     }
-    for (const [x, z] of [[-90, 6050], [110, 6660], [-230, 6380]] as [number, number][]) this.tank(m, x, z, 9, 16, C.rust2);
-    for (const [x, z] of [[60, 6010], [-60, 6010], [220, 6360]] as [number, number][]) this.banner(m, x, z, 44);
+    for (const [x, z] of [[-110, 6050], [130, 6760], [-280, 6430]] as [number, number][]) this.tank(m, x, z, 9, 16, C.rust2);
+    for (const [x, z] of [[70, 6010], [-70, 6010], [270, 6410]] as [number, number][]) this.banner(m, x, z, 44);
     this.commit(m);
   }
 }

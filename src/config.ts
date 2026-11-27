@@ -90,7 +90,7 @@ export const ENEMY: Record<string, EnemyStats> = {
 };
 
 // The rails end and free flight begins here; the arena edge triggers the automatic turn back.
-export const ARENA = { start: 5800, x: 262, z0: 5835, z1: 6800, y: 292, cz: 6380 };
+export const ARENA = { start: 5800, x: 305, z0: 5835, z1: 6900, y: 300, cz: 6430 };
 
 export const BOSS = {
   turretHp: 120,

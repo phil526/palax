@@ -31,6 +31,8 @@ class Game {
   stack: Menu[] = [];
   debug = false;
   frozen = false; // tests step the simulation themselves
+  private wasCine = false;
+  camOverride: { pos: number[]; look: number[]; fov: number } | null = null; // developer camera
   sheet: { scene: THREE.Scene; cam: THREE.PerspectiveCamera } | null = null; // developer model sheet
   private last = performance.now();
   private t = 0;
@@ -342,33 +344,62 @@ class Game {
 
   private placeCamera(dt: number): void {
     const w = this.world;
-    if (w.complete && this.endShown) {
-      const a = this.t * 0.2;
-      this.cam.position.set(BOSS_POS.x + Math.cos(a) * 210, w.boss.origin.y + 95, BOSS_POS.z + Math.sin(a) * 210);
-      this.cam.up.set(0, 1, 0); this.cam.lookAt(BOSS_POS.x, w.boss.origin.y + 35, BOSS_POS.z);
+    if (this.camOverride) { // developer view
+      const o = this.camOverride;
+      this.cam.position.set(o.pos[0], o.pos[1], o.pos[2]); this.cam.up.set(0, 1, 0); this.cam.lookAt(o.look[0], o.look[1], o.look[2]);
+      if (this.cam.fov !== o.fov) { this.cam.fov = o.fov; this.cam.updateProjectionMatrix(); }
       return;
     }
+    if (w.complete && this.endShown) {
+      const a = this.t * 0.2;
+      this.cam.position.set(BOSS_POS.x + Math.cos(a) * 290, w.boss.origin.y + 125, BOSS_POS.z + Math.sin(a) * 290);
+      this.cam.up.set(0, 1, 0); this.cam.lookAt(BOSS_POS.x, w.boss.origin.y + 45, BOSS_POS.z);
+      return;
+    }
+    if (w.cine) { this.introCamera(w.cine.t); this.wasCine = true; return; }
+    if (this.wasCine) { this.wasCine = false; this.cam.up.set(0, 1, 0); this.chase.snap(w.flight); }
     if (!w.playerAlive) return; // camera holds where the ship went down
     if (this.running || this.frozen) this.chase.update(dt, w.flight, (x, z) => w.ground(x, z));
+  }
+
+  // Boss intro in three shots: the rig looming ahead, the jaw and eyes, then the whole machine.
+  private introCamera(t: number): void {
+    const o = this.world.boss.origin, c = this.cam;
+    const sm = (k: number) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+    let px: number, py: number, pz: number, lx = 0, ly = 48, lz = -50, fov = 46;
+    if (t < 2.3) {
+      const k = sm(t / 2.3);
+      px = 170 - 60 * k; py = 16 + 16 * k; pz = -290 + 50 * k; lz = -60;
+    } else if (t < 4.3) {
+      const k = sm((t - 2.3) / 2);
+      px = -62 + 18 * k; py = 24 + 8 * k; pz = -205 + 20 * k; ly = 44; lz = -92; fov = 50;
+      if (t > 2.4 && t < 3.7) { px += (Math.random() - 0.5) * 2.4; py += (Math.random() - 0.5) * 2.4; } // the roar shakes the camera
+    } else {
+      const k = sm((t - 4.3) / 3.1), a = 1.0 - 0.62 * k, r = 285 - 30 * k;
+      px = Math.sin(a) * r; py = 130 - 26 * k; pz = -Math.cos(a) * r; ly = 52; lz = -6; fov = 50;
+    }
+    c.position.set(o.x + px, o.y + py, o.z + pz); c.up.set(0, 1, 0); c.lookAt(o.x + lx, o.y + ly, o.z + lz);
+    if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); }
   }
 
   private drawHud(): void {
     const h = this.hud, w = this.world;
     h.clear();
+    if (this.camOverride) return; // developer view: no HUD
     if (this.mode === 'menu') {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.3.1', 24, 100, COL.pale);
+        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.4', 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
       } else h.dither();
     } else {
       if (!this.endShown) {
-        h.flight(w, this.cam, this.input, this.t);
+        if (w.cine) h.intro(w, this.input, this.t); else h.flight(w, this.cam, this.input, this.t);
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
-        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu) {
+        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine) {
           const d = this.input.device;
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y PLASMA BOMB']
             : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT ANYTHING WITH RED BRACKETS   BMB PLASMA BOMB']
@@ -393,6 +424,7 @@ function boot(): void {
   try {
     const game = new Game();
     if (TEST) {
+      game.world.skipIntro = !/[?&]intro\b/.test(location.search); // tests jump straight into the fight unless they ask for the intro
       (window as any).__palax = {
         game, world: game.world, input: game.input,
         sheet: (names: string[], size?: number) => game.showSheet(names, size),

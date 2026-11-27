@@ -20,7 +20,7 @@ const RAIL_PICKUPS: ['missile' | 'bomb', number, number, number][] = [
   ['missile', 700, -40, 10], ['bomb', 2150, 30, -10], ['missile', 3250, 45, 15], ['bomb', 4400, -35, 0], ['bomb', 5650, 0, 10],
 ];
 // and two in the boss arena: [kind, x, y, z]
-const ARENA_PICKUPS: ['missile' | 'bomb', number, number, number][] = [['bomb', -90, 100, 6160], ['missile', 95, 100, 6610]];
+const ARENA_PICKUPS: ['missile' | 'bomb', number, number, number][] = [['bomb', -110, 100, 6160], ['missile', 115, 100, 6720]];
 const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export interface Stats { kills: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number }
 
@@ -136,7 +136,9 @@ export class World {
       this.spawnStatic();
       this.missileLevel = 1; this.bombs = WEAPON.bombStart;
     }
-    this.boss.reset();
+    if (!keep) this.introSeen = false;
+    this.cine = null;
+    this.boss.reset(keep && this.introSeen);
     this.hp = PLAYER.hp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
     this.hitCd = 1; this.hurtFlash = 0; this.deadT = 0; this.fireT = 0; this.missileCd = 0;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
@@ -257,6 +259,7 @@ export class World {
     this.time += dt;
     shared.uTime.value = this.time;
     this.warn = '';
+    if (this.cine) { this.stepIntro(dt, c); return; }
     if (this.playerAlive && this.freezePlayer) {
       /* results screen: the ship is parked out of shot */
     } else if (this.playerAlive) {
@@ -268,7 +271,7 @@ export class World {
       this.collide();
       this.limits(dt);
       this.weapons(dt, c);
-      if (this.rails && this.flight.railZ >= ARENA.start) this.enterArena();
+      if (this.rails && this.flight.railZ >= ARENA.start) { if (this.introSeen || this.skipIntro) this.enterArena(); else this.startIntro(); }
     } else {
       this.deadT += dt;
       if (this.deadT > 2.4) this.failed = true;
@@ -413,11 +416,43 @@ export class World {
   }
 
   // The rails end at the boss arena and free flight begins.
+  // ---- boss intro ---------------------------------------------------------------------
+  // The run stops at the mouth of the arena while the rig wakes up. Fire, missile or bomb skips it.
+  cine: { t: number; dur: number } | null = null;
+  introSeen = false; // kept across checkpoint retries, so the intro plays once per mission
+  skipIntro = false; // tests
+  private startIntro(): void {
+    this.cine = { t: 0, dur: 7.4 };
+    this.clearCanyon();
+    for (const b of this.bolts) b.active = false;
+    for (const m of this.missiles) m.active = false;
+    this.lockTarget = null; this.locked = false; this.lockProgress = 0;
+    this.bannerT = 0; this.noticeT = 0;
+    this.radioDone.delete('rixa');
+    this.radio('rixa', 'rixa', ['ONE SHIP? THE', 'RESISTANCE MUST BE', 'DESPERATE. BURN IT.'], 5.2);
+  }
+  private stepIntro(dt: number, c: Controls): void {
+    const ci = this.cine!;
+    ci.t += dt;
+    if (ci.t > 0.7 && ci.t < ci.dur - 0.3 && (c.fire || c.missile || c.bomb)) ci.t = ci.dur;
+    this.boss.intro(ci.t, dt);
+    this.boss.update(dt);
+    this.particles.update(dt);
+    this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioT = Math.max(0, this.radioT - dt);
+    this.hurtFlash = 0;
+    this.audio.engine(30, false, true);
+    if (ci.t >= ci.dur) { this.cine = null; this.introSeen = true; this.radioT = Math.min(this.radioT, 1.5); this.enterArena(); }
+  }
+  private clearCanyon(): void {
+    // whatever was still holding formation in the canyon peels away here
+    for (const e of this.enemies) if (e.alive && e.kind !== 'turret' && e.enc < 5) e.escape();
+  }
+
   private enterArena(): void {
     this.flight.toFree();
     this.arenaArmed = false; this.outT = 0;
-    // whatever was still holding formation in the canyon peels away here
-    for (const e of this.enemies) if (e.alive && e.kind !== 'turret' && e.enc < 5) e.escape();
+    this.clearCanyon();
+    this.boss.begin();
     if (this.playerAlive) this.say('FREE FLIGHT', C.cyan, 2.6);
   }
 
@@ -723,7 +758,6 @@ export class World {
       if (z === 5 && !this.encounters[5].cleared) this.audio.bossWarning();
       if (z === 0) this.radio('start', 'nero', ['SUNLANCE N-01 OVER', 'KORAN. DROPPING INTO', 'THE CANYON.']);
       if (z === 4) this.radio('storm', 'nero', ['DUST STORM AHEAD.', 'EYES ON THE SCOPE.']);
-      if (z === 5 && !this.encounters[5].cleared) this.radio('rixa', 'rixa', ['ONE SHIP? THE', 'RESISTANCE MUST BE', 'DESPERATE. BURN IT.'], 5);
     }
     for (const enc of this.encounters) {
       if (!enc.active && p.z > enc.trigZ) {

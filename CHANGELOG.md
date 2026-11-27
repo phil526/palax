@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4, 27 November 2026
+
+The boss.
+
+- New Scrap-Hauler model, much larger and more detailed: a face with glowing eyes under a heavy brow, a furnace mouth with steel teeth and a working jaw, four track pods, an offset command tower with a turning radar, a swinging scrap crane, exhaust stacks, a missile rack, patched plating and Jackal banners. There is no concept sheet for the rig in the art pack, so this is an original design from the brief.
+- Boss intro: the run stops at the mouth of the arena, a warning sounds, Rixa comes on the radio, the rig's eyes light, its jaw drops and roars fire, the turrets rise and its armour bar fills. Three camera shots, about seven seconds. Fire, missile or bomb skips it, and it is not repeated after a checkpoint retry.
+- Whatever is taking damage flashes white: a turret with its sponson, the core with its cage. Shots that do no damage (hull, closed shutters) do not flash.
+- The rig's heavy shells now come from the furnace mouth; the jaw drops just before each one.
+- The boss arena is slightly bigger: about a sixth wider and a tenth longer, with the rock pillars moved out to match.
+- 54 automated checks.
+
 ## 0.3.1, 27 November 2026
 
 - Enemies no longer fly at the player. On the rails every fighter, drone and the gunship takes up a place in front of you, stays on screen there, weaves and shoots until it is destroyed or the fight moves on. Fighters drop in over the canyon rim ahead of you.
