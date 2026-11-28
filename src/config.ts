@@ -1,4 +1,4 @@
-import { ADDED, far } from './level/far';
+import { ADDED, ARENA_ADD, ARENA_K, far } from './level/far';
 
 // PALAX: First Flight — tuning and balance. All values are provisional
 // starting points taken from the build brief and adjusted in playtests.
@@ -132,7 +132,23 @@ export const ENEMY: Record<string, EnemyStats> = {
 };
 
 // The rails end and free flight begins here; the arena edge triggers the automatic turn back.
-export const ARENA = { start: far(5800), x: 345, z0: far(5835), z1: far(6990), y: 300, cz: far(6430) };
+export const ARENA = { start: far(5800), x: 345 * ARENA_K, z0: far(5835), z1: far(6990), y: 300, cz: far(6430) };
+
+// Reinforcements in the boss arena, one row for each part of the fight: the fight begins, a part of
+// the boss is shot away, the core opens, the boss runs hot. `guards` hold on the ring round the boss,
+// `heavy` is a bigger guard among them, `turrets` rise from the arena floor. `air` and `ground` are
+// the most that are ever out at once. A suggestion: the brief gives the arenas no escort tables.
+export const ARENA_WAVES = {
+  air: 5, ground: 4,
+  rows: [
+    { guards: 3, heavy: 0, turrets: 0 },
+    { guards: 2, heavy: 0, turrets: 2 },
+    { guards: 2, heavy: 1, turrets: 0 },
+    { guards: 2, heavy: 1, turrets: 2 },
+  ],
+  heavy: { size: 1.9, hp: 3, damage: 1.5, fire: 0.75, score: 4 },
+  turretHp: 55, turretSize: 1.7,
+};
 
 export const BOSS = {
   turretHp: 120,
@@ -150,7 +166,7 @@ export const BOSS = {
 // Level geometry constants
 export const VOX = 6; // terrain voxel size in world units
 export const CS = 12; // heightmap column size
-export const NX = 112; // columns across
-export const NZ = 660 + Math.ceil(ADDED / CS); // columns along the route
+export const NX = 128; // columns across (wide enough for high ground either side of the arena)
+export const NZ = 660 + Math.ceil((ADDED + ARENA_ADD) / CS); // columns along the route
 export const X0 = -(NX * CS) / 2;
 export const Z0 = -600;

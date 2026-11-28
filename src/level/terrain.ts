@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CS, NX, NZ, VOX, X0, Z0 } from '../config';
 import { shared, terrainMaterial } from '../render/materials';
-import { CUTS, LEN, far, ins } from './far';
+import { ARENA_K, ARENA_OLD, CUTS, LEN, ax, far, ins } from './far';
 
 // ---- noise ---------------------------------------------------------------
 function h2(x: number, y: number): number {
@@ -93,9 +93,10 @@ export function setTerrain(def: TerrainDef): void {
       ROUTE.push([z0, c.cx, c.hw, c.floor], [z0 + 300, bend(0.9), wide, c.floor], [z0 + 750, bend(-1), wide + 20, c.floor - 2], [z0 + 1180, bend(0.7), wide, c.floor], [z0 + LEN, c.cx, c.hw, c.floor]);
       n++;
     }
-    ROUTE.push([far(row[0]), row[1], row[2], row[3]]);
+    // the arena's floor is wider by the same amount as it is longer (the closed end beyond it is not)
+    ROUTE.push([far(row[0]), row[1], row[0] > ARENA_OLD[0] && row[0] <= ARENA_OLD[1] && row[2] > 0 ? row[2] * ARENA_K : row[2], row[3]]);
   }
-  PILLARS = def.pillars.map((p) => [p[0], far(p[1]), p[2], p[3]] as [number, number, number, number]);
+  PILLARS = def.pillars.map((p) => [ax(p[0], p[1]), far(p[1]), p[2], p[3]] as [number, number, number, number]);
   const beside = def.beside.map((b) => [far(b[0]), b[1], b[2], b[3], b[4]]);
   for (let i = 0; i < CUTS.length; i++) for (let k = 0; k < 7; k++) {
     const u = h2(i * 31 + k * 7, Math.round(seed) + 5), v = h2(i * 13 + k * 3, Math.round(seed) + 9);

@@ -45,6 +45,7 @@ export function damaged(m: VoxModel, stage: number): VoxModel {
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), des = new THREE.Vector3();
 const muzzle = new THREE.Vector3(), carry = new THREE.Vector3(); // shoot() keeps its own, as callers pass the shared ones in
 const UP = new THREE.Vector3(0, 1, 0);
+const RISE = 1.6, RISE_DEPTH = 26; // an arena turret coming up out of the floor: seconds, and how deep it starts
 
 export class Enemy implements Target {
   stats: EnemyStats;
@@ -156,6 +157,20 @@ export class Enemy implements Target {
   }
 
   setSize(k: number): void { this.size = k; this.radius = this.stats.radius * k; this.group.scale.setScalar(k); }
+  // A bigger, tougher guard for the boss arena.
+  heavy = false;
+  makeHeavy(h: { size: number; hp: number; damage: number; fire: number; score: number }): void {
+    this.heavy = true;
+    this.stats = { ...this.stats, hp: this.stats.hp * h.hp, damage: this.stats.damage * h.damage, fire: this.stats.fire * h.fire, score: this.stats.score * h.score, name: 'HEAVY ' + this.stats.name };
+    this.hp = this.maxHp = this.stats.hp; this.name = this.stats.name; this.setSize(h.size);
+  }
+  // A turret that comes up out of the arena floor: it holds its fire until it is up.
+  rose = false; private riseT = 0; private riseY = 0;
+  riseFrom(hp: number): void {
+    this.rose = true; this.riseT = RISE; this.riseY = this.group.position.y;
+    this.stats = { ...this.stats, hp }; this.hp = this.maxHp = hp; this.fireT = RISE + rand(0.6, 1.4);
+    this.group.position.y = this.riseY - RISE_DEPTH; this.targetable = false;
+  }
 
   get shielded(): boolean { return !!this.shieldedBy && this.shieldedBy.alive; }
 
@@ -711,11 +726,13 @@ export class Enemy implements Target {
     const px = P.x - o.x, pz = P.z - o.z, pr = Math.hypot(px, pz);
     if (this.ringA > 1e8) this.ringA = Math.atan2(this.pos.x - o.x, this.pos.z - o.z);
     if (pr > 250) {
-      let da = Math.atan2(px, pz) + (this.slot - (this.slots - 1) / 2) * 0.55 - this.ringA;
+      // places are filled from the middle outwards: 0, one to the right, one to the left, two to the right ...
+      const place = this.slots > 3 ? ((this.slot + 1) >> 1) * (this.slot % 2 ? 1 : -1) * 0.44 : (this.slot - (this.slots - 1) / 2) * 0.55;
+      let da = Math.atan2(px, pz) + place - this.ringA;
       while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
       this.ringA += clamp(da, -0.55 * dt, 0.55 * dt);
     }
-    const R = w.boss.ringR + (this.slot % 2) * 26; // clear of the hull and whatever it swings
+    const R = w.boss.ringR + (this.slot % 2) * 26 + (this.heavy ? 34 : 0); // clear of the hull and whatever it swings
     v1.set(o.x + Math.sin(this.ringA) * R, o.y + w.boss.ringY + this.slot * 17 + Math.sin(w.time * 1.1 + this.slot * 2) * 9, o.z + Math.cos(this.ringA) * R);
     des.copy(v1).sub(this.pos);
     const dg = des.length();
@@ -797,8 +814,18 @@ export class Enemy implements Target {
   // ---- Energy turret: slews its head and fires when lined up ---------------
   private updateTurret(dt: number): void {
     const w = this.w, P = w.flight.pos, S = this.stats;
+    if (this.riseT > 0) {
+      this.riseT = Math.max(0, this.riseT - dt);
+      const k = this.riseT / RISE;
+      this.group.position.y = this.riseY - RISE_DEPTH * k * k;
+      if (Math.random() < dt * 20) w.particles.sparks(this.pos.x + rand(-6, 6), this.riseY + 2, this.pos.z + rand(-6, 6), C.pale, 2, 26);
+      if (this.riseT <= 0) this.targetable = true;
+      return;
+    }
     v2.copy(P).addScaledVector(w.flight.vel, 0.35).sub(this.pos);
     const dist = v2.length();
+    // off the rails a turret only shoots from where the pilot can see it: in front of the nose
+    if (!w.rails && w.flight.fwd.dot(v3.copy(v2).normalize()) > -0.3) this.fireT = Math.max(this.fireT, 0.5);
     if (dist < 900) {
       v2.normalize(); if (v2.y < -0.15) { v2.y = -0.15; v2.normalize(); }
       const left = turnToward(this.headDir, v2, 75 * D2R * dt);

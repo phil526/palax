@@ -1,4 +1,4 @@
-import { CUTS, LEN, far, ins, old } from './level/far';
+import { ARENA_K, CUTS, LEN, far, ins, old } from './level/far';
 import { Viewer } from './ui/viewer';
 import { shared } from './render/materials';
 import { MEDAL, MEDAL_SHORT, Rank, better, points, rankOf, salvage } from './game/grade';
@@ -866,7 +866,7 @@ function boot(): void {
       (window as any).__palax = {
         game, world: game.world, input: game.input,
         story: { STORY, ARCHIVE, PROLOGUE, WINGMEN, MOMENTS },
-        far: { far, ins, old, LEN, CUTS },
+        far: { far, ins, old, LEN, CUTS, ARENA_K },
         art: { ART, GALLERY },
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames

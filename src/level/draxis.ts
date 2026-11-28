@@ -4,7 +4,7 @@ import { LEGION } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
 import type { EnemyKind, LevelDef } from './level';
 import { Scenery, riverX, rnd, routeAt, was } from './scene';
-import { LEN, far, ins } from './far';
+import { ARENA_K, LEN, far, ins } from './far';
 import { LANE, TerrainDef } from './terrain';
 
 // Draxis: Forge Siege. Black basalt, a river of lava and the Obsidian Legion's foundries: in
@@ -318,16 +318,16 @@ export class Draxis extends Scenery {
     const m = at(6430);
     // deck plates round where the Titan stands, with gutters of lava between them
     for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * 6.283, x = Math.cos(a) * 150, z = 6430 + Math.sin(a) * 150, y = this.g(x, z);
+      const a = (k / 12) * 6.283, x = Math.cos(a) * 150 * ARENA_K, z = 6430 + Math.sin(a) * 150, y = this.g(x, z);
       m.box(x, y + 1.6, z, 58, 3.2, 44, k % 2 ? D.bas2 : C.graphite, false, false); m.box(x, y + 3.4, z, 30, 0.8, 4, D.iron, false, false);
-      const gx = Math.cos(a + 0.26) * 150, gz = 6430 + Math.sin(a + 0.26) * 150; m.box(gx, this.g(gx, gz) + 1, gz, 6, 2, 40, C.magma, true, false);
+      const gx = Math.cos(a + 0.26) * 150 * ARENA_K, gz = 6430 + Math.sin(a + 0.26) * 150; m.box(gx, this.g(gx, gz) + 1, gz, 6, 2, 40, C.magma, true, false);
     }
     for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * 6.283 + 0.3, x = Math.cos(a) * 366, z = 6430 + Math.sin(a) * 500;
-      if (z < 5900 && Math.abs(x) < 200) continue;
+      const a = (k / 10) * 6.283 + 0.3, x = Math.cos(a) * 366 * ARENA_K, z = 6430 + Math.sin(a) * 500;
+      if (z < 5900 && Math.abs(x) < 200 * ARENA_K) continue;
       if (k % 2) this.stack(at(z), x, z, 120 + rnd(k) * 60, 12); else this.tower(at(z), x, z, 110 + rnd(k) * 40, 16);
     }
-    for (const [x, z] of [[70, 6010], [-70, 6010], [310, 6420], [-310, 6440]]) this.standard(m, x, z, 46);
+    for (const [x, z] of [[70, 6010], [-70, 6010], [310, 6420], [-310, 6440]]) this.standard(m, x * (z > 6100 ? ARENA_K : 1), z, 46);
   }
 
   // ---- the floor: slag, cooled crusts, vents ---------------------------------------------------------------------

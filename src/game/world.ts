@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, PLAYER, POWER, TUNE, WEAPON } from '../config';
+import { ARENA, ARENA_WAVES, PLAYER, POWER, TUNE, WEAPON } from '../config';
 import { C } from '../palette';
 import { Audio } from '../audio';
 import { nero } from '../entities/models';
@@ -12,7 +12,7 @@ import { Levels, level } from './upgrades';
 import { AABB, CHECKPOINT, EnemyKind, LevelDef, LevelId, START, STORM, TRIG_Z, WARP_Z, Wave, ZONE_Z } from '../level/level';
 import { KORAN, LEVELS, SCENES } from '../level/levels';
 import { Scenery } from '../level/scene';
-import { LANE, routeAt, setTerrain } from '../level/terrain';
+import { LANE, PILLARS, routeAt, setTerrain } from '../level/terrain';
 import { BoltRenderer, PLASMA, Particles } from '../render/effects';
 import { setTheme, shared, voxMaterial } from '../render/materials';
 import { Boss, makeBoss } from './bosses';
@@ -203,7 +203,7 @@ export class World {
     this.enemies = [];
     for (const b of this.bolts) b.active = false;
     for (const m of this.missiles) m.active = false;
-    this.particles.clear(); this.fx.reset();
+    this.particles.clear(); this.fx.reset(); this.arenaPart = -1;
     const keep = fromCheckpoint && this.checkpoint;
     const labels = this.def.labels, trig = TRIG_Z, WAVES = this.waveList;
     const old = this.encounters;
@@ -327,21 +327,52 @@ export class World {
   get flying(): number { let n = 0; for (const e of this.enemies) if (e.alive && e.kind !== 'turret' && e.enc < 5) n++; return n; }
 
   // A few Hunter Drones guard the rig. They lift off its deck and hold in front of the player.
-  spawnArenaDrones(n: number): void {
-    const enc = this.encounters[5];
-    n = Math.min(n, 3 - enc.enemies.filter((e) => e.alive && e.kind === 'drone').length); // never more than three in the air
-    if (n <= 0) return;
-    for (let i = 0; i < n; i++) {
-      const e = new Enemy('drone', 5, this);
-      this.boss.escort(i, n, v1); e.place(v1.x, v1.y, v1.z);
+  spawnArenaDrones(n: number, heavy = 0): void {
+    const enc = this.encounters[5], W = ARENA_WAVES;
+    const up = enc.enemies.filter((e) => e.alive && e.kind === 'drone');
+    n = Math.min(n, W.air - up.filter((e) => !e.heavy).length); // never more than this many guards in the air,
+    heavy = Math.min(heavy, 1 - up.filter((e) => e.heavy).length); // and one heavy guard among them
+    if (n + heavy <= 0) return;
+    for (let i = 0; i < n + heavy; i++) {
+      const e = new Enemy('drone', 5, this), big = i >= n;
+      this.boss.escort(i, n + heavy, v1); e.place(v1.x, v1.y, v1.z);
       // each takes a free place on the guard ring
       let slot = 0; while (enc.enemies.some((q) => q.alive && q.kind === 'drone' && q.slot === slot)) slot++;
-      e.state = 'swarm'; e.slot = slot; e.slots = 3; e.setSize(1.2);
+      e.state = 'swarm'; e.slot = slot; e.slots = W.air + 1; e.setSize(1.2);
+      if (big) e.makeHeavy(W.heavy);
       e.vel.set(0, 40, 0); e.missileT = 1e9; // guns only: the rig throws enough missiles of its own
       this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group);
     }
     if (this.playerAlive) this.say((this.def.skins.drone?.name ?? 'HUNTER DRONE') + 'S LAUNCHED', C.red, 2);
   }
+  // Gun turrets come up out of the arena floor, well clear of the boss: the first pair towards the
+  // arena's mouth, the second towards its far end. They stand where they are, like everything else here.
+  spawnArenaTurrets(n: number): void {
+    const enc = this.encounters[5], W = ARENA_WAVES, live = enc.enemies.filter((e) => e.alive && e.kind === 'turret' && e.rose);
+    n = Math.min(n, W.ground - live.length);
+    let put = 0;
+    for (const [fx, fz] of [[-0.4, -0.42], [0.4, -0.42], [-0.4, 0.42], [0.4, 0.42], [-0.7, 0], [0.7, 0]]) {
+      if (put >= n) break;
+      const x = fx * ARENA.x, z = ARENA.cz + fz * (ARENA.z1 - ARENA.z0) * 0.5;
+      if (enc.enemies.some((e) => e.rose && Math.hypot(e.pos.x - x, e.pos.z - z) < 60)) continue; // a turret (or its wreck) stands here already
+      if (PILLARS.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] + 40)) continue;
+      const e = new Enemy('turret', 5, this);
+      e.setSize(W.turretSize); e.place(x, this.ground(x, z), z); e.riseFrom(W.turretHp);
+      this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group);
+      this.particles.explosion(x, this.ground(x, z) + 4, z, 6, [this.def.theme.dust[0], this.def.theme.dust[1], C.pale]);
+      put++;
+    }
+    if (put && this.playerAlive) this.say((this.def.skins.turret?.name ?? 'ENERGY TURRET') + 'S RISING', C.red, 2.2);
+  }
+  // Reinforcements for one part of the fight (rows of ARENA_WAVES).
+  arenaWave(part: number, guards = -1): void {
+    const r = ARENA_WAVES.rows[part];
+    if (!r || this.rails) return;
+    this.spawnArenaDrones(guards >= 0 ? Math.max(guards, r.guards) : r.guards, r.heavy);
+    if (r.turrets) this.spawnArenaTurrets(r.turrets);
+    this.arenaPart = Math.max(this.arenaPart, part);
+  }
+  arenaPart = -1; // the last part of the fight that brought reinforcements (tests read this)
 
   // Free flight anywhere, with the arena edge switched off (tests).
   debugFree(x: number, y: number, z: number): void {

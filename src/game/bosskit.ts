@@ -172,7 +172,7 @@ export abstract class BossBase implements Boss {
     this.power = 1; this.lights(true);
     this.state = 'turrets'; this.stage = 0; this.arm();
     this.roar(0.9);
-    this.w.spawnArenaDrones(this.escorts[0]);
+    this.w.arenaWave(0, this.escorts[0]);
   }
   roar(_dur: number): void {
     this.w.audio.roar(this.core.pos);
@@ -235,6 +235,7 @@ export abstract class BossBase implements Boss {
       const s = this.stageText[this.stage]; if (s) w.banner(s[1], s[2], 3);
       w.audio.bossWarning(); this.roar(1);
       this.onStage(this.stage);
+      w.arenaWave(1);
     } else {
       this.state = 'opening'; this.t = 1.8;
       w.banner(this.openText[0], this.openText[1], 3);
@@ -447,7 +448,7 @@ export abstract class BossBase implements Boss {
         if (this.t <= 0) {
           this.state = 'core'; this.core.targetable = true; if (this.cover) this.cover.visible = false;
           if (this.openRadio) w.radio('core', w.def.villain, this.openRadio, 4);
-          w.spawnArenaDrones(this.escorts[1]);
+          w.arenaWave(2, this.escorts[1]);
           this.onCore();
         }
         break;
@@ -458,6 +459,7 @@ export abstract class BossBase implements Boss {
           w.banner(this.rageText[0], this.rageText[1], 3.2);
           if (this.rageRadio) w.radio('rage', w.def.villain, this.rageRadio, 4);
           this.onRage();
+          w.arenaWave(3);
         }
         if (w.playerAlive) this.fight(dt, dist, true);
         break;

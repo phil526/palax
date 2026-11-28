@@ -3,7 +3,7 @@ import { VERDANT } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
 import type { EnemyKind, LevelDef } from './level';
 import { Scenery, riverX, rnd, routeAt, was } from './scene';
-import { LEN, far, ins } from './far';
+import { ARENA_K, LEN, far, ins } from './far';
 import { LANE, TerrainDef } from './terrain';
 
 // Velta: Skyroot Pursuit. A jungle valley under trees the size of mountains: the upper canopy,
@@ -340,8 +340,8 @@ export class Velta extends Scenery {
   private arena(at: At): void {
     // thorns as tall as towers ring it, curving in
     for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * 6.283 + 0.22, x = Math.cos(a) * 372, z = 6430 + Math.sin(a) * 520;
-      if (z < 5900 && Math.abs(x) < 200) continue;
+      const a = (k / 14) * 6.283 + 0.22, x = Math.cos(a) * 372 * ARENA_K, z = 6430 + Math.sin(a) * 520;
+      if (z < 5900 && Math.abs(x) < 200 * ARENA_K) continue;
       const m = at(z), y = this.g(x, z) - 6, h = 150 + rnd(k) * 90;
       for (let s = 0; s < 7; s++) {
         const q = s / 7, w = 26 * (1 - q * 0.8), lean = q * q * 46;
@@ -352,11 +352,11 @@ export class Velta extends Scenery {
     // petals laid out round the core, and bulbs between them
     const m = at(6430);
     for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * 6.283, x = Math.cos(a) * 120, z = 6430 + Math.sin(a) * 120, y = this.g(x, z);
+      const a = (k / 10) * 6.283, x = Math.cos(a) * 120 * ARENA_K, z = 6430 + Math.sin(a) * 120, y = this.g(x, z);
       m.box(x, y + 1.4, z, 46, 2.8, 30, k % 2 ? C.pale : V.leafHi, false, false); m.box(x, y + 3.2, z, 30, 1.6, 16, V.violet, false, false);
-      this.bulb(m, Math.cos(a + 0.3) * 170, 6430 + Math.sin(a + 0.3) * 170, 12 + (k % 3) * 6, k % 2 ? V.violetHi : C.teal);
+      this.bulb(m, Math.cos(a + 0.3) * 170 * ARENA_K, 6430 + Math.sin(a + 0.3) * 170, 12 + (k % 3) * 6, k % 2 ? V.violetHi : C.teal);
     }
-    for (const [x, z] of [[-70, 6010], [70, 6010], [-300, 6400], [300, 6460]]) { this.fern(m, x, z, 9, V.emerald); this.bulb(m, x + 12, z + 6, 18, V.violetHi); }
+    for (const [x0, z] of [[-70, 6010], [70, 6010], [-300, 6400], [300, 6460]]) { const x = x0 * (z > 6100 ? ARENA_K : 1); this.fern(m, x, z, 9, V.emerald); this.bulb(m, x + 12, z + 6, 18, V.violetHi); }
   }
 
   // ---- waterfalls down the valley walls -----------------------------------------------------------------------

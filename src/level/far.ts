@@ -5,18 +5,31 @@
 export const CUTS = [2340, 3340, 4440]; // old places where the new stretches begin
 export const LEN = 1500;                 // how long each one is
 export const ADDED = CUTS.length * LEN;
+// The boss arena at the end of every route is a quarter larger than it was first laid out, in
+// length and in width. It grows from its mouth, so the rails still end where they did.
+export const ARENA_K = 1.25;
+export const ARENA_OLD: [number, number] = [5835, 6990]; // old places of the arena's mouth and far end
+export const ARENA_ADD = (ARENA_OLD[1] - ARENA_OLD[0]) * (ARENA_K - 1);
+// How far across an old place in the arena lies now (anything before the mouth is where it was).
+export const ax = (x: number, zOld: number): number => (zOld > ARENA_OLD[0] ? x * ARENA_K : x);
 
 // Where an old place is now.
 export function far(z: number): number {
   let n = 0;
   for (const c of CUTS) if (z > c) n++;
+  if (z > ARENA_OLD[0]) z = z <= ARENA_OLD[1] ? ARENA_OLD[0] + (z - ARENA_OLD[0]) * ARENA_K : z + ARENA_ADD;
   return z + n * LEN;
 }
 // The other way: the old place for a place on the route now (anywhere inside a new stretch gives its cut).
 export function old(z: number): number {
   for (let i = CUTS.length - 1; i >= 0; i--) {
     const a = CUTS[i] + i * LEN;
-    if (z > a) return z >= a + LEN ? z - (i + 1) * LEN : CUTS[i];
+    if (z > a) {
+      if (z < a + LEN) return CUTS[i];
+      z -= (i + 1) * LEN;
+      if (z > ARENA_OLD[0]) z = z <= ARENA_OLD[1] + ARENA_ADD ? ARENA_OLD[0] + (z - ARENA_OLD[0]) / ARENA_K : z - ARENA_ADD;
+      return z;
+    }
   }
   return z;
 }

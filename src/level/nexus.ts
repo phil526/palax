@@ -4,7 +4,7 @@ import { LEGION } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
 import type { EnemyKind, LevelDef } from './level';
 import { Scenery, riverX, rnd, routeAt, was } from './scene';
-import { LEN, far, ins } from './far';
+import { ARENA_K, LEN, far, ins } from './far';
 import { LANE, TerrainDef, routeAt as routeNow } from './terrain';
 
 // Nexus: Ringfall Assault. The capital's orbital ring, with the planet turning below: through the
@@ -282,11 +282,11 @@ export class Nexus extends Scenery {
     const m = at(6430);
     for (let k = 0; k < 16; k++) { // landing lights in two rings
       const a = (k / 16) * 6.283;
-      for (const r of [130, 250]) { const x = Math.cos(a) * r, z = 6430 + Math.sin(a) * r * 1.2; (k % 2 ? this.blinkA : this.blinkB).box(x, this.g(x, z) + 1, z, 5, 2, 5, r > 200 ? C.red : C.cyan, true, false); }
+      for (const r of [130, 250]) { const x = Math.cos(a) * r * ARENA_K, z = 6430 + Math.sin(a) * r * 1.2; (k % 2 ? this.blinkA : this.blinkB).box(x, this.g(x, z) + 1, z, 5, 2, 5, r > 200 ? C.red : C.cyan, true, false); }
     }
     for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * 6.283 + 0.26, x = Math.cos(a) * 372, z = 6430 + Math.sin(a) * 510;
-      if (z < 5900 && Math.abs(x) < 200) continue;
+      const a = (k / 12) * 6.283 + 0.26, x = Math.cos(a) * 372 * ARENA_K, z = 6430 + Math.sin(a) * 510;
+      if (z < 5900 && Math.abs(x) < 200 * ARENA_K) continue;
       this.block(at(z), x, z, 40, 40, 150 + rnd(k) * 130, Math.sign(x) || 1, k * 5.1);
     }
     for (const [x, z] of [[70, 6010], [-70, 6010]]) this.standard(m, x, z, 46);

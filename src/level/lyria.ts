@@ -3,7 +3,7 @@ import { FROST } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
 import type { EnemyKind, LevelDef } from './level';
 import { Scenery, riverX, rnd, routeAt, was } from './scene';
-import { LEN, far as mv, ins } from './far';
+import { ARENA_K, LEN, far as mv, ins } from './far';
 import { LANE, TerrainDef } from './terrain';
 
 // Lyria: Icebound Signal. The brief leaves this world open: it gives the name, a frozen valley,
@@ -254,13 +254,13 @@ export class Lyria extends Scenery {
   // ---- 6. the signal source: standing stones of ice round the hollow ------------------------------------------------
   private source(at: At): void {
     for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * 6.283 + 0.2, x = Math.cos(a) * 370, z = 6430 + Math.sin(a) * 515;
-      if (z < 5900 && Math.abs(x) < 200) continue;
+      const a = (k / 14) * 6.283 + 0.2, x = Math.cos(a) * 370 * ARENA_K, z = 6430 + Math.sin(a) * 515;
+      if (z < 5900 && Math.abs(x) < 200 * ARENA_K) continue;
       this.spire(at(z), x, z, 150 + rnd(k) * 110, 40, k * 3.1);
       (k % 2 ? this.blinkA : this.blinkB).box(x - Math.cos(a) * 24, this.g(x, z) + 30 + rnd(k) * 50, z - Math.sin(a) * 30, 3, 14, 3, L.aurora, true, false);
     }
     const m = at(6430);
-    for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.283 + 0.35, x = Math.cos(a) * 150, z = 6430 + Math.sin(a) * 150; this.crystal(m, x, z, 9 + (k % 3) * 4, k % 2 ? L.aurora : L.violetHi); }
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.283 + 0.35, x = Math.cos(a) * 150 * ARENA_K, z = 6430 + Math.sin(a) * 150; this.crystal(m, x, z, 9 + (k % 3) * 4, k % 2 ? L.aurora : L.violetHi); }
     for (const [x, z] of [[-80, 6010], [80, 6010]]) this.crystal(m, x, z, 12, L.aurora);
   }
 

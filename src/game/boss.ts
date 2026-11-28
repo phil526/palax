@@ -264,7 +264,7 @@ export class ScrapHauler {
     this.wake(true);
     this.state = 'turrets';
     this.roar(0.9);
-    this.w.spawnArenaDrones(3);
+    this.w.arenaWave(0);
   }
 
   // Jaw wide, fire from the furnace, and a noise to match.
@@ -573,7 +573,7 @@ export class ScrapHauler {
           w.banner('TURRETS DOWN', 'DESTROY THE RADAR AND VENT STACKS', 3.4);
           w.radio('systems', 'rixa', ['MY TURRETS! FINE.', 'THIS RIG HAS MORE', 'THAN GUNS.'], 4);
           this.roar(1.0);
-          w.spawnArenaDrones(2);
+          w.arenaWave(1);
         }
         break;
       case 'systems':
@@ -594,7 +594,7 @@ export class ScrapHauler {
         this.t -= dt;
         this.shield.position.y = -RIG.shield.drop * (1 - Math.max(0, this.t) / 1.8);
         if (Math.random() < dt * 14) { this.wp(rand(-18, 18), 58 + RIG.core.lift, RIG.core.z + rand(-18, 18)); w.particles.sparks(v1.x, v1.y, v1.z, C.orange, 3, 30); }
-        if (this.t <= 0) { w.radio('core', 'rixa', ['THE CORE IS OPEN!', 'ALL GUNS ON THAT', 'FIGHTER!'], 4); this.state = 'core'; w.spawnArenaDrones(2); this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
+        if (this.t <= 0) { w.radio('core', 'rixa', ['THE CORE IS OPEN!', 'ALL GUNS ON THAT', 'FIGHTER!'], 4); this.state = 'core'; w.arenaWave(2); this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
         break;
       case 'core': {
         const f = this.core.hp / this.core.maxHp, low = f < 0.5;
@@ -642,6 +642,7 @@ export class ScrapHauler {
       w.banner('THE RIG IS RUNNING RED HOT', 'FINISH THE CORE', 3.2);
       w.radio('rage', 'rixa', ['YOU WILL NOT TAKE', 'MY RIG. FULL BURN!'], 4);
       this.breathT = Math.min(this.breathT, 2.5);
+      w.arenaWave(3);
     }
     // the dead socket spits sparks now and then
     if (this.eyeDead[0] && Math.random() < 0.02) { this.wp(RIG.eye.x + rand(-5, 5), RIG.eye.y, RIG.eye.z - 2); w.particles.sparks(v1.x, v1.y, v1.z, C.cyan, 3, 40); }

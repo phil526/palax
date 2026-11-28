@@ -201,14 +201,15 @@ for (const [id, W] of Object.entries(WORLDS)) {
       if (states[states.length - 1] !== bs.state) states.push(bs.state); if (objs[objs.length - 1] !== bs.objective) objs.push(bs.objective); } };
     fly(6, true); const firedFacing = fired;
     for (let s = 0; s < n + 1; s++) { const live = bs.nodes.filter((q) => q.alive && q.targetable); if (!live.length) break; w.god = false; for (const q of live) q.hit(9999, q.pos); w.god = true; fly(5, true); }
-    const open = bs.core.targetable, hp0 = bs.core.hp; w.god = false; bs.core.hit(bs.core.maxHp * 0.72, bs.core.pos); w.god = true; fly(5, true); const rage = bs.rage;
+    const open = bs.core.targetable, hp0 = bs.core.hp; w.god = false; bs.core.hit(bs.core.maxHp * 0.72, bs.core.pos); w.god = true; fly(5, true); const rage = bs.rage; const wav = { part: w.arenaPart, rose: w.enemies.filter((e) => e.rose).length, heavy: w.enemies.filter((e) => e.heavy).length, guards: w.enemies.filter((e) => e.alive && e.kind === 'drone' && e.enc === 5 && !e.heavy).length };
     // turn tail: nothing new may be fired at a ship flying away from it
     f.reset(0, bs.origin.y + 120, bs.origin.z - 420, 180); w.noBounds = true; let away = 0; w.spawnBolt = (...q) => { if (q[6] === 1) away++; sb0(...q); };
     for (let i = 0; i < 75; i++) { for (const e of w.enemies) if (e.alive) e.escape(); P.sim(1 / 30, {}); } w.spawnBolt = sb0; const blind = !bs.seen;
     w.debugFree(0, bs.origin.y + 120, bs.origin.z - 330); w.god = false; bs.core.hit(9999, bs.core.pos); w.god = true; fly(9, false);
     delete w.spawnBolt;
-    return { states: states.join('>'), objs, pips, open, hp0, rage, moved, rear, fired, firedFacing, minD, away, blind, complete: w.complete, done: bs.doneText, name: w.def.bossName }; }, W.stages);
+    return { wav, states: states.join('>'), objs, pips, open, hp0, rage, moved, rear, fired, firedFacing, minD, away, blind, complete: w.complete, done: bs.doneText, name: w.def.bossName }; }, W.stages);
   check(`${id}: the boss is broken stage by stage, then its core, and the mission completes`, /turrets>.*core>dying>dead/.test(boss.states) && boss.objs.length >= W.stages + 1 && boss.open && boss.rage && boss.complete, JSON.stringify({ states: boss.states, objs: boss.objs, rage: boss.rage, complete: boss.complete }));
+  check(`${id}: 0.18 reinforcements arrive with each part of the fight (five guards, a heavy guard, four ground turrets by the end)`, boss.wav.part === 3 && boss.wav.rose === 4 && boss.wav.heavy === 1 && boss.wav.guards === 5, JSON.stringify(boss.wav));
   check(`${id}: the boss never leaves its place, and fires only at a pilot who is facing it`, boss.moved < 0.01 && boss.firedFacing > 0 && boss.fired > 100 && boss.rear === 0 && boss.away === 0 && boss.blind, JSON.stringify({ moved: boss.moved, firedFacing: boss.firedFacing, fired: boss.fired, rear: boss.rear, away: boss.away, blind: boss.blind }));
   // 0.16: nothing solid on the boss stands between the guns and the open core, from level, from above or from the side
   await fresh();

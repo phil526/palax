@@ -3,7 +3,7 @@ import { C } from '../palette';
 import { JACKAL_MARK } from '../entities/models';
 import { VoxModel } from '../render/voxel';
 import { Scenery, routeAt, was } from './scene';
-import { LEN, far as mv, ins, old } from './far';
+import { ARENA_K, LEN, far as mv, ins, old } from './far';
 import { LANE, PAD } from './terrain';
 
 // Koran — Canyon Run: terrain plus box-built industrial structures.
@@ -238,7 +238,7 @@ export class Koran extends Scenery {
     // beacons that blink: masts, derricks, the arena pylons
     for (const [x, z, h] of [[-372, 240, 70], [392, 520, 60], [120, 3130, 80]] as [number, number, number][]) this.blinkB.box(x, this.g(x, z) + h + 17, z, 2.6, 2.6, 2.6, C.red, true, false);
     for (const [z, off, h] of [[4640, -40, 96], [4820, 46, 120], [5010, -52, 88], [5200, 40, 132], [5380, -30, 100], [5560, 56, 84]]) { const x = cx(z) + off; (z % 400 < 200 ? this.blinkA : this.blinkB).box(x, this.g(x, z) + h + 17, z, 3.4, 3.4, 3.4, C.red, true, false); }
-    for (const [x, z] of [[-325, 6030], [325, 6050], [-350, 6850], [345, 6840]]) this.blinkA.box(x, this.g(x, z) + 100, z, 4, 4, 4, C.red, true, false);
+    for (const [x0, z] of [[-325, 6030], [325, 6050], [-350, 6850], [345, 6840]]) { const x = x0 * ARENA_K; this.blinkA.box(x, this.g(x, z) + 100, z, 4, 4, 4, C.red, true, false); }
     // the storm's silhouettes
     const far = new VoxModel();
     const hulks: [number, number, number, number][] = [[4560, 1, 170, 1], [4720, -1, 150, 0], [4900, 1, 190, 2], [5080, -1, 180, 1], [5230, 1, 160, 0], [5420, -1, 200, 2], [5590, 1, 170, 1]];
@@ -596,13 +596,13 @@ export class Koran extends Scenery {
   // ---- 6. boss arena dressing -------------------------------------------------
   private buildArena(): void {
     const m = new VoxModel();
-    for (const [x, z] of [[-325, 6030], [325, 6050], [-350, 6850], [345, 6840]] as [number, number][]) {
-      const y = this.g(x, z);
+    for (const [x0, z] of [[-325, 6030], [325, 6050], [-350, 6850], [345, 6840]] as [number, number][]) {
+      const x = x0 * ARENA_K, y = this.g(x, z);
       this.pylon(m, x, z, y, y + 90, 10);
       m.box(x, y + 94, z, 10, 5, 10, C.amber, true, false);
     }
-    for (const [x, z] of [[-110, 6050], [130, 6840], [-325, 6430]] as [number, number][]) this.tank(m, x, z, 9, 16, C.rust2);
-    for (const [x, z] of [[70, 6010], [-70, 6010], [320, 6410]] as [number, number][]) this.banner(m, x, z, 44);
+    for (const [x, z] of [[-110, 6050], [130, 6840], [-325, 6430]] as [number, number][]) this.tank(m, x * ARENA_K, z, 9, 16, C.rust2);
+    for (const [x, z] of [[70, 6010], [-70, 6010], [320, 6410]] as [number, number][]) this.banner(m, x * (z > 6100 ? ARENA_K : 1), z, 44);
     this.commit(m);
   }
 }
