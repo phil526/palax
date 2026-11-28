@@ -101,7 +101,7 @@ export class Enemy implements Target {
     const sk = w.def.skins[kind];
     this.stats = sk ? { ...ENEMY[kind], name: sk.name } : ENEMY[kind];
     this.hp = this.maxHp = this.stats.hp; this.radius = this.stats.radius; this.name = this.stats.name;
-    this.mat = voxMaterial();
+    this.mat = voxMaterial({ ink: true });
     this.shotCol = sk?.shot ?? (kind === 'phase' ? V.violetHi : null);
     if (kind === 'turret') {
       const b = geo(sk ? sk.key + 'b' : 'tb', sk ? sk.build : turretBase, TURRET_SCALE), h = geo(sk ? sk.key + 'h' : 'th', sk?.head ?? turretHead, TURRET_SCALE);

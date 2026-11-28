@@ -7,7 +7,9 @@ export const RES_PRESETS: [number, number, string][] = [
   [456, 248, '456X248'],
   [608, 330, '608X330'],
   [304, 166, '304X166'],
+  [760, 412, '760X412'],
 ];
+export const RES_DEFAULT = 1; // 608 x 330: a third more lines than the first builds drew, for a sharper picture
 
 export const TUNE = {
   speed0: 110,

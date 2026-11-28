@@ -38,7 +38,7 @@ export class Powers {
   rings: Ring[] = [];
   chainHits: number[] = []; chainBroken: boolean[] = []; chainsDone = 0;
   wings: THREE.Mesh[] = [];
-  private wingMat = voxMaterial();
+  private wingMat = voxMaterial({ ink: true });
   wingPos = [new THREE.Vector3(), new THREE.Vector3()];
   private wingInit = false;
   private prevZ = 0;

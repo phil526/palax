@@ -40,8 +40,8 @@ export class Viewer {
     if (p[0] === 'boss') {
       const b = makeBoss(p[1] as LevelId, w); b.reset(true); this.boss = b;
       o = new THREE.Group(); o.add(b.group, ...b.extras);
-    } else if (p[1] === 'scythe') o = scythe().mesh(voxMaterial(), SCYTHE_SCALE);
-    else if (p[1] === 'phase') o = phaseHunter().mesh(voxMaterial(), PHASE_SCALE);
+    } else if (p[1] === 'scythe') o = scythe().mesh(voxMaterial({ ink: true }), SCYTHE_SCALE);
+    else if (p[1] === 'phase') o = phaseHunter().mesh(voxMaterial({ ink: true }), PHASE_SCALE);
     else o = modelByName(p[1]);
     if (!o) return;
     // stand it on its own middle

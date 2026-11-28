@@ -295,7 +295,7 @@ export interface SunlanceRig {
 
 export function buildSunlance(paint: Paint = 'white'): SunlanceRig {
   const s = SUNLANCE_SCALE;
-  const mat = voxMaterial();
+  const mat = voxMaterial({ ink: true });
   const P = (m: VoxModel) => paintModel(m, paint);
   const root = new THREE.Group(), tilt = new THREE.Group();
   root.add(tilt);

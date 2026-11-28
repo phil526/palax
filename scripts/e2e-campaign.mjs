@@ -264,6 +264,54 @@ for (const id of ['koran', 'velta', 'draxis', 'nexus', 'lyria']) {
   check(`${id}: left alone the wingman is lost, and its chasers turn on the Sunlance from in front`, ls.met === 'chased' && ls.lostIt.ally === -1 && ls.lostIt.state !== 'chased' && ls.lostIt.state !== 'wing' && ls.low <= 0 && ls.after.alive === 2 && !ls.after.hunting && ls.minFoe > 100 && ls.close <= 12, JSON.stringify(ls));
   await p.close();
 }
+// ---- 0.17: camera views, the sharper picture, ink outlines, 48 colours --------------------------
+if (!only.length || only.includes('frame') || only.includes('look')) {
+  let p = await open('?test&autostart&level=koran');
+  await p.waitForFunction(() => window.__palax.world.rails && window.__palax.game.mode === 'play', null, { timeout: 60000 });
+  await p.evaluate(() => { const P = window.__palax; P.world.god = true; P.game.setView(0); });
+  await p.waitForTimeout(700);
+  const dist = () => p.evaluate(() => { const P = window.__palax, g = P.game; return { view: g.settings.view, d: +g.cam.position.distanceTo(P.world.flight.pos).toFixed(1), seat: g.cockpit, fov: Math.round(g.cam.fov), note: P.world.notice }; });
+  const v0 = await dist();
+  await p.keyboard.down('KeyV'); await p.waitForTimeout(350); await p.keyboard.up('KeyV'); await p.waitForTimeout(700);
+  const v1 = await dist();
+  await p.keyboard.down('KeyV'); await p.waitForTimeout(350); await p.keyboard.up('KeyV'); await p.waitForTimeout(700);
+  const v2 = await dist();
+  check('V steps through three camera views: chase, further back, and the cockpit', v0.view === 0 && v1.view === 1 && v2.view === 2 && v1.d > v0.d * 1.4 && v2.d < 6 && v2.seat && !v0.seat && !v1.seat && /COCKPIT/.test(v2.note), JSON.stringify({ v0, v1, v2 }));
+  const seat = await p.evaluate(async () => { const P = window.__palax, g = P.game, w = P.world; await new Promise((r) => setTimeout(r, 300)); const o = { vis: w.rig.root.visible }; w.playerAlive = false; await new Promise((r) => setTimeout(r, 300)); o.dead = g.cockpit; w.playerAlive = true; return o; });
+  check('in the cockpit view the ship is still in the world (only left out of the picture), and the view ends with the ship', seat.vis === true && seat.dead === false, JSON.stringify(seat));
+  await p.close(); p = await open('?test&autostart&level=koran');
+  await p.waitForFunction(() => window.__palax.world.rails && window.__palax.game.mode === 'play', null, { timeout: 60000 });
+  const kept = await p.evaluate(() => { const g = window.__palax.game; const o = { view: g.settings.view, chase: g.chase.view }; g.setView(0); return o; });
+  check('the chosen view is saved', kept.view === 2 && kept.chase === 2, JSON.stringify(kept));
+  // ink: outlined things say so in what they draw, the last pass is told to draw the lines, and Settings turns them off
+  await p.evaluate(() => { window.__palax.world.god = true; }); await p.waitForTimeout(900);
+  const ink = await p.evaluate(() => {
+    const P = window.__palax, g = P.game, w = P.world, px = g.px, buf = new Uint8Array(px.w * px.h * 4);
+    px.renderer.readRenderTargetPixels(px.rt, 0, 0, px.w, px.h, buf);
+    let inked = 0, plain = 0; for (let i = 3; i < buf.length; i += 4) { const a = buf[i]; if (a >= 253) continue; if (a & 1) inked++; else plain++; }
+    let ship = 0; w.rig.root.traverse((m) => { if (m.material && m.material.uniforms && m.material.uniforms.uInk && m.material.uniforms.uInk.value === 1) ship++; });
+    const post = px.post.uniforms; const on = post.uInk.value; g.settings.ink = false; g.applySettings(); const off = post.uInk.value; g.settings.ink = true; g.applySettings();
+    return { inked, plain, ship, on, off, back: post.uInk.value, px: [post.uPx.value.x * px.w, post.uPx.value.y * px.h] };
+  });
+  check('ink outlines: the ship is marked for a dark outline, the scenery is not, and Settings turns the lines off and on', ink.inked > 150 && ink.plain > ink.inked * 4 && ink.ship > 3 && ink.on === 1 && ink.off === 0 && ink.back === 1 && Math.abs(ink.px[0] - 1) < 1e-6 && Math.abs(ink.px[1] - 1) < 1e-6, JSON.stringify(ink));
+  const pal = await p.evaluate(() => { const g = window.__palax.game, o = {}; for (const id of ['koran', 'velta', 'draxis', 'nexus', 'lyria']) { g.level = id; const pl = g.world.def.id === id ? g.world.def.theme.palette : null; o[id] = pl ? [pl.length, new Set(pl).size] : null; } g.level = 'koran'; return { o, uni: g.px.post.uniforms.uPal.value.length, spread: g.px.post.uniforms.uSpread.value }; });
+  check('each picture is snapped to 48 colours, none of them twice, with lighter dithering than before', pal.uni === 48 && pal.o.koran[0] === 48 && pal.o.koran[1] === 48 && pal.spread < 0.05, JSON.stringify(pal));
+  const size0 = await p.evaluate(() => [window.__palax.game.px.w, window.__palax.game.px.h]);
+  await p.close();
+  // the default picture, on a page that is not a test page, with nothing saved; and an older save moved up once
+  const c2 = await b.newContext({ viewport: { width: 1216, height: 660 } });
+  const q = await c2.newPage(); q.on('pageerror', (e) => errors.push(e.message));
+  await q.goto(BASE); await q.waitForFunction(() => document.getElementById('gl') && document.getElementById('gl').width > 0); await q.waitForTimeout(1500);
+  const d0 = await q.evaluate(() => [document.getElementById('gl').width, document.getElementById('gl').height, document.getElementById('hud').width]);
+  await q.evaluate(() => { localStorage.setItem('palax-settings-v1', JSON.stringify({ res: 0, upIsUp: true })); }); await q.reload(); await q.waitForTimeout(1500);
+  const d1 = await q.evaluate(() => [document.getElementById('gl').width, JSON.parse(localStorage.getItem('palax-settings-v1')).sharp]);
+  await q.evaluate(() => { localStorage.setItem('palax-settings-v1', JSON.stringify({ res: 0, upIsUp: true, sharp: true })); }); await q.reload(); await q.waitForTimeout(1500);
+  const d2 = await q.evaluate(() => document.getElementById('gl').width);
+  await c2.close();
+  check('the picture is 608 x 330 unless the player chose otherwise: new players, and an older save once; a choice made since is kept', d0.join() === '608,330,608' && d1[0] === 608 && d1[1] === true && d2 === 456 && size0.join() === '456,248', JSON.stringify({ d0, d1, d2, size0 }));
+  const r3 = await open('?test&res=3'); const big = await r3.evaluate(() => { const g = window.__palax.game; return [g.px.w, g.px.h, g.hud.w]; }); await r3.close();
+  check('Settings offers a sharper 760 x 412 as well', big.join() === '760,412,760', big.join());
+}
 check('no errors in the console', errors.length === 0, errors.slice(0, 4).join(' | '));
 console.log(`\n${pass} passed, ${fail} failed`);
 await b.close();

@@ -44,9 +44,9 @@ export abstract class BossBase implements Boss {
   minor: Mine[] = [];
   core!: Target;
   coreMesh!: THREE.Mesh;
-  coreMat = voxMaterial({ unlit: true, fogAmt: 0.4 });
-  hullMat = voxMaterial();
-  glowMat = voxMaterial({ unlit: true, fogAmt: 0.4 });
+  coreMat = voxMaterial({ unlit: true, fogAmt: 0.4, ink: true });
+  hullMat = voxMaterial({ ink: true });
+  glowMat = voxMaterial({ unlit: true, fogAmt: 0.4, ink: true });
   cover: THREE.Mesh | null = null; protected coverDrop = 30;
   origin = BOSS_POS.clone();
   power = 0; rage = false; stage = 0; flash = 0; time = 0;
@@ -83,7 +83,7 @@ export abstract class BossBase implements Boss {
   protected lamp(m: VoxModel): THREE.Mesh { const mesh = m.mesh(this.glowMat, 1); this.group.add(mesh); this.glow.push(mesh); return mesh; }
   // Something to shoot off: `m` is built round its own centre and placed at (x, y, z).
   protected node(name: string, m: VoxModel, x: number, y: number, z: number, r: number, hp: number, stage: number, stub?: VoxModel): BNode {
-    const mat = voxMaterial(), mesh = m.mesh(mat, 1);
+    const mat = voxMaterial({ ink: true }), mesh = m.mesh(mat, 1);
     mesh.position.set(x, y, z); this.group.add(mesh);
     let st: THREE.Mesh | null = null;
     if (stub) { st = stub.mesh(this.hullMat, 1); st.position.set(x, y, z); st.visible = false; this.group.add(st); }

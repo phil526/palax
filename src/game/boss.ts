@@ -118,17 +118,17 @@ export class ScrapHauler {
     o.y = this.base.y = w.ground(o.x, o.z);
     const hull = rigHull();
     this.colours = hull.colours();
-    this.hullMat = voxMaterial();
+    this.hullMat = voxMaterial({ ink: true });
     this.group.add(hull.mesh(this.hullMat, 1));
     const parts = [hull];
-    this.plinthMat = voxMaterial();
+    this.plinthMat = voxMaterial({ ink: true });
     const plinth = rigPlinth(); parts.push(plinth); this.group.add(plinth.mesh(this.plinthMat, 1));
-    for (const sx of [1, -1]) { const sp = rigSponson(sx), mat = voxMaterial(); parts.push(sp); this.sponsonMats.push(mat); this.group.add(sp.mesh(mat, 1)); }
+    for (const sx of [1, -1]) { const sp = rigSponson(sx), mat = voxMaterial({ ink: true }); parts.push(sp); this.sponsonMats.push(mat); this.group.add(sp.mesh(mat, 1)); }
     this.shield = rigShield().mesh(this.hullMat, 1);
     this.group.add(this.shield);
     this.cleats = rigCleats().mesh(this.hullMat, 1); this.group.add(this.cleats);
     for (let i = 0; i < 4; i++) { const pm = rigPlate(i); this.plateCols.push(pm.colours()); const mesh = pm.mesh(this.hullMat, 1); this.plates.push(mesh); this.group.add(mesh); }
-    const glow = voxMaterial();
+    const glow = voxMaterial({ ink: true });
     this.lights = rigLights().mesh(glow, 1); this.group.add(this.lights);
     this.beacons = rigBeacons().mesh(glow, 1); this.group.add(this.beacons);
     this.furnace = rigFurnace().mesh(glow, 1); this.group.add(this.furnace);
@@ -138,7 +138,7 @@ export class ScrapHauler {
       this.eyes.push(e); this.eyesRage.push(r); this.group.add(e, r);
     }
     this.jaw = rigJaw().mesh(this.hullMat, 1); this.group.add(this.jaw);
-    const radarMat = voxMaterial();
+    const radarMat = voxMaterial({ ink: true });
     this.radar = rigRadar().mesh(radarMat, 1); this.radar.position.set(RIG.radar.x, RIG.radar.y, RIG.radar.z); this.group.add(this.radar);
     // the exposed systems: the radar mast and the two tall vent stacks
     const sys = (name: string, hp: number, lx: number, ly: number, lz: number, radius: number, mesh: THREE.Object3D, mat: THREE.ShaderMaterial, fire: number): Sys => {
@@ -148,7 +148,7 @@ export class ScrapHauler {
     };
     sys('RADAR MAST', SYS_HP.radar, RIG.radar.x, RIG.radar.y + 9, RIG.radar.z, 9, this.radar, radarMat, 4);
     for (const sx of [1, -1]) {
-      const mat = voxMaterial(), mesh = rigStack(sx).mesh(mat, 1), q = sys(sx > 0 ? 'LEFT VENT STACK' : 'RIGHT VENT STACK', SYS_HP.stack, sx * 40, 86, 86, 14, mesh, mat, sx > 0 ? 2 : 7);
+      const mat = voxMaterial({ ink: true }), mesh = rigStack(sx).mesh(mat, 1), q = sys(sx > 0 ? 'LEFT VENT STACK' : 'RIGHT VENT STACK', SYS_HP.stack, sx * 40, 86, 86, 14, mesh, mat, sx > 0 ? 2 : 7);
       q.glow = rigStackGlow(sx).mesh(glow, 1); q.stub = rigStackStub(sx).mesh(this.hullMat, 1); q.stub.visible = false;
       q.solid = { x0: (sx * 40 - 6.5) * RS, x1: (sx * 40 + 6.5) * RS, y0: 50 * RS, y1: 102 * RS, z0: 79.5 * RS, z1: 92.5 * RS };
       this.solids.push(q.solid);
@@ -165,7 +165,7 @@ export class ScrapHauler {
       fore.add(drum); boom.add(fore); root.add(boom); this.group.add(root);
       this.arms.push({ sx, root, boom, fore, drum, yaw: 1.1, a: 0.55, b: -1.05, a0: 0.55, b0: -1.05, phase: 0, t: 0, cd: sx > 0 ? 3.5 : 6.5, struck: false, tip: new THREE.Vector3(), elbow: new THREE.Vector3(), shoulder: new THREE.Vector3() });
     }
-    this.coreMat = voxMaterial({ unlit: true, fogAmt: 0.4 });
+    this.coreMat = voxMaterial({ unlit: true, fogAmt: 0.4, ink: true });
     const cm = new VoxModel().box(0, 0, 0, 17, 17, 17, C.magma, true).box(0, 0, 0, 11, 19, 11, C.amber, true).box(0, 0, 0, 19, 11, 11, C.amber, true).box(0, 0, 0, 11, 11, 19, C.amber, true);
     this.coreMesh = cm.mesh(this.coreMat, 1);
     this.coreMesh.position.set(0, RIG.core.y, RIG.core.z);

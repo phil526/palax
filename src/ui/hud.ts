@@ -11,7 +11,7 @@ import { PORTRAIT_SIZE, portrait } from './portraits';
 
 export const COL = {
   cyan: css(C.cyan), white: css(C.white), pale: css(C.pale), amber: css(C.amber), red: css(C.red), navy: css(C.navy),
-  shadow: css(C.shadow), graphite: css(C.graphite), orange: css(C.orange), steel: css(C.steel), blue: css(C.blue), green: css(C.green), yellow: css(C.yellow), darkred: css(C.darkred), teal: css(C.teal),
+  shadow: css(C.shadow), graphite: css(C.graphite), orange: css(C.orange), steel: css(C.steel), blue: css(C.blue), green: css(C.green), yellow: css(C.yellow), darkred: css(C.darkred), teal: css(C.teal), gunmetal: css(C.gunmetal),
 };
 
 const v = new THREE.Vector3();
@@ -281,6 +281,25 @@ export class Hud {
     if (touch) this.touch(inp);
     else this.text('ESC MENU', W / 2, H - 10, COL.steel, 1);
     void g;
+  }
+
+  // Cockpit view: the Sunlance's nose seen from the pilot's seat. It is drawn here because the
+  // ship itself is left out of the picture in that view, and it leans a little with the stick.
+  cockpit(fl: { bank: number; aimPitch: number }): void {
+    const W = this.w, H = this.h, g = this.g;
+    const top = H - Math.round(H * 0.15) - Math.round(Math.max(-1, Math.min(1, fl.aimPitch * 2.2)) * 5);
+    const lean = Math.max(-1, Math.min(1, fl.bank * 1.4)) * 9;
+    for (let y = top; y < H; y++) {
+      const k = (y - top) / (H - top), hw = Math.round(2 + k * W * 0.105), cx = Math.round(W / 2 + lean * (1 - k));
+      g.fillStyle = COL.navy; g.fillRect(cx - hw - 1, y, hw * 2 + 2, 1);
+      g.fillStyle = y === top ? COL.navy : COL.white; g.fillRect(cx - hw, y, hw, 1);
+      g.fillStyle = y === top ? COL.navy : COL.steel; g.fillRect(cx, y, hw, 1);
+      if (y > top) {
+        g.fillStyle = COL.pale; g.fillRect(cx - 1, y, 1, 1); // the ridge down the middle catches the light
+        if (k > 0.3) { const sw = Math.max(1, Math.round(hw * 0.2)); g.fillStyle = COL.orange; g.fillRect(cx - hw, y, sw, 1); g.fillStyle = COL.darkred; g.fillRect(cx + hw - sw, y, sw, 1); }
+        if (k > 0.62 && k < 0.7) { g.fillStyle = COL.gunmetal; g.fillRect(cx - hw + 2, y, hw * 2 - 4, 1); } // panel line
+      }
+    }
   }
 
   // Radio box, left edge: portrait, speaker and up to three short lines.

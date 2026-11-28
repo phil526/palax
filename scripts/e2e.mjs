@@ -573,7 +573,7 @@ const touch = await ev(async () => {
   const out = { fx: P.world.flight.fwd.x, shots: P.world.stats.shots, dev: P.input.device };
   fire('pointerup', 11, 95, 186); fire('pointerup', 12, btn('fire').x, btn('fire').y);
   fire('pointerdown', 14, btn('brake').x, btn('brake').y); fire('pointerdown', 15, btn('bomb').x, btn('bomb').y);
-  await new Promise((res) => setTimeout(res, 700));
+  await new Promise((res) => setTimeout(res, 1100));
   out.braking = P.world.flight.braking; out.sp = P.world.flight.speed; out.bombs = P.world.bombs;
   fire('pointerup', 14, btn('brake').x, btn('brake').y); fire('pointerup', 15, btn('bomb').x, btn('bomb').y);
   fire('pointerdown', 16, btn('rollR').x, btn('rollR').y); fire('pointerup', 16, btn('rollR').x, btn('rollR').y);

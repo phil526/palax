@@ -1,4 +1,5 @@
 // Saved options. localStorage can be missing or blocked, so every access is guarded.
+import { RES_DEFAULT, RES_PRESETS } from './config';
 export interface Settings {
   res: number; integer: boolean; sens: number; mouseInvert: boolean; stickFlight: boolean; autoLevel: boolean;
   deadzone: number; volume: number; mouseMode: number; keys: Record<string, string[]>; shake: boolean;
@@ -9,7 +10,10 @@ export interface Settings {
   grades: Record<string, string>; // the best grade on each mission (S A B C D)
   salvage: number; upgrades: Record<string, number>; // what upgrades are bought with, and the level of each
   music: number; // how loud the music is next to everything else, 0 to 1
+  view: number; // camera: 0 chase, 1 far, 2 cockpit
+  ink: boolean; // dark outlines round ships, enemies and bosses
   intros: boolean; prologueSeen: boolean; // the mission intros are shown, and the prologue has been (it is shown once)
+  sharp: boolean; // one-time flag: a saved 456 x 248 from before the sharper picture became the default is moved up once
   upIsUp: boolean; // one-time flag: saved settings from before 'up is up' became the default are switched over once
 }
 
@@ -17,24 +21,25 @@ export const DEFAULT_KEYS: Record<string, string[]> = {
   rollL: ['KeyA'], rollR: ['KeyD'], throttleUp: ['KeyW'], throttleDown: ['KeyS'],
   boost: ['ShiftLeft', 'ShiftRight'], fire: ['KeyJ'], missile: ['Space', 'KeyK'], lock: ['KeyL'], bomb: ['KeyB', 'KeyF'],
   dodgeL: ['KeyQ'], dodgeR: ['KeyE'], noseUp: ['ArrowDown'], noseDown: ['ArrowUp'],
-  yawL: ['ArrowLeft'], yawR: ['ArrowRight'], pause: ['Escape', 'KeyP'], restart: ['KeyR'],
+  yawL: ['ArrowLeft'], yawR: ['ArrowRight'], pause: ['Escape', 'KeyP'], restart: ['KeyR'], view: ['KeyV', 'KeyC'],
 };
 
 export const ACTION_LABELS: [string, string][] = [
   ['rollL', 'ROLL LEFT'], ['rollR', 'ROLL RIGHT'], ['throttleUp', 'THROTTLE UP'], ['throttleDown', 'BRAKE'],
   ['boost', 'BOOST'], ['fire', 'FIRE'], ['missile', 'MISSILE'], ['bomb', 'PLASMA BOMB'], ['lock', 'HOLD LOCK'],
   ['dodgeL', 'BARREL ROLL L'], ['dodgeR', 'BARREL ROLL R'], ['noseUp', 'NOSE UP'], ['noseDown', 'NOSE DOWN'],
-  ['yawL', 'YAW LEFT'], ['yawR', 'YAW RIGHT'],
+  ['yawL', 'YAW LEFT'], ['yawR', 'YAW RIGHT'], ['view', 'CAMERA VIEW'],
 ];
 
 const KEY = 'palax-settings-v1';
+export function hasSaved(): boolean { try { return !!localStorage.getItem(KEY); } catch { return false; } }
 
 export function defaults(): Settings {
   return {
-    res: 0, integer: false, sens: 1, mouseInvert: false, stickFlight: false, autoLevel: true,
+    res: RES_DEFAULT, sharp: true, integer: false, sens: 1, mouseInvert: false, stickFlight: false, autoLevel: true,
     deadzone: 0.15, volume: 0.7, mouseMode: 0, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), shake: true,
     invertX: false, invertRoll: false, upIsUp: true, paint: 'white', paints: ['white'],
-    cleared: [], best: {}, grades: {}, salvage: 0, upgrades: {}, music: 0.7, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
+    cleared: [], best: {}, grades: {}, salvage: 0, upgrades: {}, music: 0.7, view: 0, ink: true, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
   };
 }
 
@@ -47,6 +52,8 @@ export function loadSettings(): Settings {
       Object.assign(s, o);
       s.keys = { ...JSON.parse(JSON.stringify(DEFAULT_KEYS)), ...(o.keys || {}) };
       if (!o.upIsUp) { s.stickFlight = false; s.upIsUp = true; }
+      if (!o.sharp) { if (s.res === 0) s.res = RES_DEFAULT; s.sharp = true; }
+      if (!RES_PRESETS[s.res]) s.res = RES_DEFAULT;
       if (!Array.isArray(s.paints) || !s.paints.includes('white')) s.paints = ['white'];
       if (!s.paints.includes(s.paint)) s.paint = 'white';
       if (!Array.isArray(s.cleared)) s.cleared = [];
@@ -55,6 +62,8 @@ export function loadSettings(): Settings {
       if (!s.upgrades || typeof s.upgrades !== 'object') s.upgrades = {};
       if (typeof s.salvage !== 'number' || !(s.salvage >= 0)) s.salvage = 0;
       if (typeof s.music !== 'number' || !(s.music >= 0 && s.music <= 1)) s.music = 0.7;
+      if (s.view !== 1 && s.view !== 2) s.view = 0;
+      s.ink = s.ink !== false;
       if (typeof s.level !== 'string') s.level = 'koran';
       if (![0, 1, 2].includes(s.difficulty)) s.difficulty = 1;
       s.intros = s.intros !== false; s.prologueSeen = !!s.prologueSeen;

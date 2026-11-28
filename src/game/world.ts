@@ -111,7 +111,7 @@ export class World {
     for (let i = 0; i < 16; i++) this.missiles.push({ pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, dmg: 0, owner: 0, target: null, turn: 0, active: false, smokeT: 0, tracking: true, drop: 0 });
     this.build(KORAN);
     // Nero stands by the landing pad in the menu scene
-    this.neroMesh = nero().mesh(voxMaterial(), 0.19);
+    this.neroMesh = nero().mesh(voxMaterial({ ink: true }), 0.19);
     const pad = this.level.padPos;
     this.neroMesh.position.set(pad.x + Math.sin(2.92) * 12.5, pad.y + 2.45, pad.z + Math.cos(2.92) * 12.5); // just off the turntable, in front of the menu camera
     this.neroMesh.rotation.y = 2.5;

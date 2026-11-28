@@ -6,7 +6,7 @@ import { COST, UPGRADES, level as upLevel, spent } from './game/upgrades';
 import * as THREE from 'three';
 import { Audio, SOUND_TEST } from './audio';
 import { RES_PRESETS, TUNE } from './config';
-import { ChaseCamera } from './game/camera';
+import { ChaseCamera, VIEWS } from './game/camera';
 import { Controls, Input } from './game/input';
 import { World } from './game/world';
 import { modelByName } from './entities/models';
@@ -15,7 +15,7 @@ import { CAMPAIGN, LevelId } from './level/level';
 import { LEVELS, built, nextLevel } from './level/levels';
 import { C, KORAN_PALETTE, css } from './palette';
 import { PixelRenderer } from './render/pixel';
-import { ACTION_LABELS, DEFAULT_KEYS, Settings, keyName, loadSettings, saveSettings } from './settings';
+import { ACTION_LABELS, DEFAULT_KEYS, Settings, hasSaved, keyName, loadSettings, saveSettings } from './settings';
 import { drawText } from './ui/font';
 import { ARCHIVE, Entry, MOMENTS, PROLOGUE, STORY, Shelf, WINGMEN } from './story';
 import { drawBrief } from './ui/briefhud';
@@ -32,7 +32,8 @@ const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
 
 class Game {
-  settings: Settings = loadSettings();
+  // test pages with nothing saved draw the small picture (software rendering is slow) unless they ask: &res=1
+  settings: Settings = ((): Settings => { const s = loadSettings(), r = params.get('res'); if (TEST) { if (r !== null && RES_PRESETS[Number(r)]) s.res = Number(r); else if (!hasSaved()) s.res = 0; } return s; })();
   audio = new Audio();
   px: PixelRenderer;
   hud: Hud;
@@ -113,15 +114,25 @@ class Game {
     this.sheet = { scene, cam };
   }
 
-  private applySettings(): void {
+  // The camera view: chase, far or cockpit. V or C, the controller's View button, CAM on touch, or Settings.
+  setView(i: number): void {
     const s = this.settings;
-    this.world.flight.autoLevel = s.autoLevel;
-    this.chase.shakeOn = s.shake;
-    this.audio.setVolume(s.volume); this.audio.setMusic(s.music);
-    this.px.integer = s.integer; this.px.layout();
+    s.view = ((i % VIEWS.length) + VIEWS.length) % VIEWS.length; this.chase.view = s.view;
+    if (this.mode === 'play') { this.chase.snap(this.world.flight); this.world.say(VIEWS[s.view] + ' VIEW', C.cyan, 1.4); }
     saveSettings(s);
   }
 
+  private applySettings(): void {
+    const s = this.settings;
+    this.world.flight.autoLevel = s.autoLevel;
+    this.chase.shakeOn = s.shake; this.chase.view = s.view;
+    this.audio.setVolume(s.volume); this.audio.setMusic(s.music);
+    this.px.integer = s.integer; this.px.layout(); this.px.setInk(s.ink);
+    saveSettings(s);
+  }
+
+  // smallest picture to sharpest, whatever order the presets were added in
+  private resStep(d: number): void { const o = RES_PRESETS.map((_, i) => i).sort((a, b) => RES_PRESETS[a][0] - RES_PRESETS[b][0]); this.setRes(o[(o.indexOf(this.settings.res) + d + o.length) % o.length]); }
   private setRes(i: number): void {
     this.settings.res = (i + RES_PRESETS.length) % RES_PRESETS.length;
     const [w, h] = RES_PRESETS[this.settings.res];
@@ -288,12 +299,13 @@ class Game {
         ['LEFT CLICK / ' + k('fire') + '  FIRE     RIGHT CLICK / ' + k('lock') + '  HOLD LOCK', COL.white],
         [k('missile') + '  MISSILE, NEEDS A LOCK     ' + k('bomb') + '  PLASMA BOMB', COL.white],
         [k('dodgeL') + ' ' + k('dodgeR') + ' OR DOUBLE-TAP A SIDE KEY  BARREL ROLL, DEFLECTS FIRE', COL.white],
-        ['ARROWS  MOVE WITHOUT MOUSE      ESC  PAUSE     HOLD R  RESTART', COL.white],
+        ['ARROWS  MOVE WITHOUT MOUSE   ESC  PAUSE   HOLD R  RESTART   ' + k('view').split('/')[0] + '  CAMERA', COL.white],
         ['CONTROLLER', COL.cyan],
         ['LEFT STICK / D-PAD MOVE AND AIM  RIGHT STICK BANK  RT FIRE  LT LOCK', COL.white],
         ['A MISSILE  Y BOMB  X / B OR STICK CLICK BARREL ROLL  LB BRAKE  RB BOOST', COL.white],
+        ['BACK / VIEW BUTTON  CAMERA: CHASE, FAR, COCKPIT', COL.white],
         ['TOUCH', COL.cyan],
-        ['LEFT STICK MOVE AND AIM   <ROLL ROLL> BARREL ROLL   FIRE MSL BMB BST BRK LCK', COL.white],
+        ['LEFT STICK MOVE AND AIM  <ROLL ROLL> BARREL ROLL  FIRE MSL BMB BST BRK LCK  CAM', COL.white],
         ['FLYING', COL.cyan],
         ['THE CANYON IS ON RAILS: MOVE TO DODGE AND AIM, BRAKE TO LINE UP.', COL.pale],
         ['AT THE RIG YOU FLY FREE. LEAVE THE ARENA AND THE SHIP ROLLS BACK.', COL.pale],
@@ -341,12 +353,14 @@ class Game {
       tog('MOUSE UP / DOWN', () => !s.mouseInvert, (v) => (s.mouseInvert = !v), 'MOUSE UP = CLIMB', 'MOUSE DOWN = CLIMB'),
       tog('LEFT / RIGHT', () => !s.invertX, (v) => (s.invertX = !v), 'NORMAL', 'REVERSED'),
       tog('ROLL', () => !s.invertRoll, (v) => (s.invertRoll = !v), 'NORMAL', 'REVERSED'),
-      { label: () => 'RESOLUTION'.padEnd(18, ' ') + RES_PRESETS[s.res][2], left: () => this.setRes(s.res - 1), right: () => this.setRes(s.res + 1) },
+      { label: () => 'RESOLUTION'.padEnd(18, ' ') + RES_PRESETS[s.res][2], left: () => this.resStep(-1), right: () => this.resStep(1) },
+      tog('INK OUTLINES', () => s.ink, (v) => (s.ink = v)),
       tog('SCALING', () => s.integer, (v) => (s.integer = v), 'INTEGER ONLY', 'FILL WINDOW'),
       num('MOUSE SENSITIVITY', () => s.sens, (v) => (s.sens = v), 0.1, 0.3, 2.5, (v) => v.toFixed(1)),
       tog('MOUSE STEERING', () => s.mouseMode === 0, (v) => (s.mouseMode = v ? 0 : 1), 'HOLD POSITION', 'RECENTRE'),
       tog('AUTO-LEVEL', () => s.autoLevel, (v) => (s.autoLevel = v)),
       num('PAD DEAD ZONE', () => s.deadzone, (v) => (s.deadzone = v), 0.05, 0, 0.5, (v) => Math.round(v * 100) + '%'),
+      { label: () => 'CAMERA VIEW'.padEnd(18, ' ') + VIEWS[s.view], left: () => this.setView(s.view - 1), right: () => this.setView(s.view + 1) },
       tog('CAMERA SHAKE', () => s.shake, (v) => (s.shake = v)),
       tog('MISSION INTROS', () => s.intros, (v) => (s.intros = v)),
       num('VOLUME', () => s.volume, (v) => (s.volume = v), 0.1, 0, 1, (v) => Math.round(v * 100) + '%'),
@@ -487,6 +501,7 @@ class Game {
       if (esc && w.brief) this.skipBrief(); else if (esc) this.pause(); // in the mission intro, pause skips the intro
       if (this.running) {
         if (inp.pauseHit()) { if (w.brief) this.skipBrief(); else this.pause(); }
+        else if (inp.viewHit() && !w.brief && !this.frozen) this.setView(this.settings.view + 1);
         else if (!this.frozen) {
           if (inp.restartHeld() && !w.complete && !w.brief) { this.restartHold += dt; if (this.restartHold > 0.7) { this.startMission(false); } } else this.restartHold = 0;
           let c = w.complete || w.failed ? ZERO : inp.controls();
@@ -526,14 +541,20 @@ class Game {
       this.px.render(v.scene, v.cam); this.drawHud(); inp.endFrame(); return;
     } else if (this.viewer.key) { this.viewer.clear(); this.px.setPalette(w.def.theme.palette); shared.uFogNear.value = w.def.theme.fogNear; shared.uFogFar.value = w.def.theme.fogFar; }
     if (this.sheet) { this.px.setTint(0, 0, 0, 0); this.px.setGrade([1, 1, 1], [0, 0, 0], 1); this.px.render(this.sheet.scene, this.sheet.cam); this.hud.clear(); inp.endFrame(); return; }
+    // from the cockpit the ship is not in the picture: the HUD draws its nose instead
+    const seat = this.cockpit && w.rig.root.visible;
+    if (seat) w.rig.root.visible = false;
     this.px.render(w.scene, this.cam);
+    if (seat) w.rig.root.visible = true;
     this.tris = this.px.tris;
     this.drawHud();
     inp.endFrame();
   }
 
+  cockpit = false; // this frame is seen from the pilot's seat
   private placeCamera(dt: number): void {
     const w = this.world;
+    this.cockpit = false;
     if (this.camOverride) { // developer view
       const o = this.camOverride;
       this.cam.position.set(o.pos[0], o.pos[1], o.pos[2]); this.cam.up.set(0, 1, 0); this.cam.lookAt(o.look[0], o.look[1], o.look[2]);
@@ -556,6 +577,7 @@ class Game {
     if (w.cine) { this.introCamera(w.cine.t); this.wasCine = true; return; }
     if (this.wasCine) { this.wasCine = false; this.cam.up.set(0, 1, 0); this.chase.snap(w.flight); }
     if (!w.playerAlive) return; // camera holds where the ship went down
+    this.cockpit = this.chase.view === 2;
     if (this.running || this.frozen) this.chase.update(dt, w.flight, (x, z) => w.ground(x, z));
   }
 
@@ -627,7 +649,7 @@ class Game {
     } else {
       if (!this.endShown) {
         if (w.brief) drawBrief(h, w, this.input, this.t, { cleared: this.settings.cleared, logo: this.logo });
-        else if (w.launch) h.launch(w, this.input, this.t); else if (w.cine) h.intro(w, this.input, this.t); else h.flight(w, this.cam, this.input, this.t);
+        else if (w.launch) h.launch(w, this.input, this.t); else if (w.cine) h.intro(w, this.input, this.t); else { if (this.cockpit) h.cockpit(w.flight); h.flight(w, this.cam, this.input, this.t); }
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
         if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch && !w.brief) {

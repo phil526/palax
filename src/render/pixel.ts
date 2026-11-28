@@ -42,7 +42,7 @@ export class PixelRenderer {
 
   get skyMesh(): THREE.Mesh { return this.sky; }
 
-  // Another world, another thirty colours.
+  // Another world, another forty-eight colours.
   setPalette(palette: number[]): void {
     const u = this.post.uniforms.uPal.value as THREE.Vector3[];
     u.forEach((v, i) => { const c = hexToRgb(palette[i % palette.length]); v.set(c[0], c[1], c[2]); });
@@ -54,8 +54,13 @@ export class PixelRenderer {
     this.rt = this.makeTarget(w, h);
     this.renderer.setSize(w, h, false);
     this.hud.width = w; this.hud.height = h;
+    (this.post.uniforms.uPx.value as THREE.Vector2).set(1 / w, 1 / h);
     this.layout();
   }
+
+  setInk(on: boolean): void { this.post.uniforms.uInk.value = on ? 1 : 0; }
+  setRaw(on: boolean): void { this.post.uniforms.uRaw.value = on ? 1 : 0; }
+  setSpread(v: number): void { this.post.uniforms.uSpread.value = v; }
 
   integer = false;
   // Whole-number scale when that nearly fills the window (or always, if asked);

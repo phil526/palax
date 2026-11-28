@@ -47,6 +47,12 @@ float bayer4(vec2 p){
   const float m[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
   return (m[x + y * 4] + 0.5) / 16.0;
 }
+// What the last pass needs to draw ink lines: how far away this surface is (in 126 steps on a log
+// scale) and whether it belongs to something that is outlined, packed into the alpha channel.
+float inkA(vec3 wp, float ink){
+  float d = clamp(log2(1.0 + distance(wp, cameraPosition)) / 11.6, 0.0, 1.0);
+  return (floor(d * 126.0 + 0.5) * 2.0 + ink) / 255.0;
+}
 float hash3(vec3 p){ p = fract(p * 0.3183099 + vec3(0.11, 0.23, 0.37)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float hash1(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
 float vnoise(vec2 p){
@@ -121,7 +127,7 @@ void main(){
 
 const VOX_FRAG = /* glsl */ `
 ${COMMON}
-uniform float uFlash; uniform vec3 uFlashCol; uniform float uUnlit; uniform float uDither; uniform float uFogAmt; uniform float uRim;
+uniform float uFlash; uniform vec3 uFlashCol; uniform float uUnlit; uniform float uDither; uniform float uFogAmt; uniform float uRim; uniform float uInk;
 varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi;
 void main(){
   if (uDither < 0.999 && bayer4(gl_FragCoord.xy) > uDither) discard;
@@ -135,10 +141,10 @@ void main(){
   col += vCol * glow(vW, n) * (1.0 - emi) + glow(vW, n) * 0.12 * (1.0 - emi);
   col = mix(col, uFlashCol, uFlash);
   col = applyFog(col, vW, mix(uFogAmt, uFogAmt * 0.55, emi));
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, inkA(vW, uInk));
 }`;
 
-export interface VoxMatOpts { unlit?: boolean; fogAmt?: number; rim?: number }
+export interface VoxMatOpts { unlit?: boolean; fogAmt?: number; rim?: number; ink?: boolean } // ink: ships, enemies and bosses get a dark outline
 
 // Material for box-built models. Each call gets its own flash/dither uniforms.
 export function voxMaterial(o: VoxMatOpts = {}): THREE.ShaderMaterial {
@@ -151,6 +157,7 @@ export function voxMaterial(o: VoxMatOpts = {}): THREE.ShaderMaterial {
       uDither: { value: 1 },
       uFogAmt: { value: o.fogAmt ?? 1 },
       uRim: { value: o.rim ?? 1 },
+      uInk: { value: o.ink ? 1 : 0 },
     },
     vertexShader: VOX_VERT,
     fragmentShader: VOX_FRAG,
@@ -175,7 +182,7 @@ export function particleMaterial(): THREE.ShaderMaterial {
       varying vec3 vCol; varying vec3 vW; varying float vA;
       void main(){
         if (vA < 0.999 && bayer4(gl_FragCoord.xy) > vA) discard;
-        gl_FragColor = vec4(applyFog(vCol, vW, 0.5), 1.0);
+        gl_FragColor = vec4(applyFog(vCol, vW, 0.5), inkA(vW, 0.0));
       }`,
   });
 }
@@ -290,7 +297,7 @@ export function terrainMaterial(): THREE.ShaderMaterial {
         vec3 col = shadeVox(base, n, vW, emi, 1.0);
         vec3 gl = glow(vW, n); col += base * gl + gl * 0.1;
         col = applyFog(col, vW, 1.0 - emi * 0.35);
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col, inkA(vW, 0.0));
       }`,
   });
 }
@@ -313,7 +320,7 @@ export function liquidMaterial(a: number, b: number, glow: number): THREE.Shader
         if (f > 1.18) col = mix(uB, vec3(1.0), 0.45);
         if (uGlow < 0.5) { col = shadeVox(col, vec3(0.0, 1.0, 0.0), vW, 0.0, 1.0); vec3 gl = glow(vW, vec3(0.0, 1.0, 0.0)); col += col * gl + gl * 0.15; }
         col = applyFog(col, vW, 1.0 - uGlow * 0.5);
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col, inkA(vW, 0.0));
       }`,
   });
 }
@@ -444,29 +451,47 @@ export function postMaterial(palette: number[]): THREE.ShaderMaterial {
     uniforms: {
       tScene: { value: null },
       uPal: { value: pal.map((c) => new THREE.Vector3(c[0], c[1], c[2])) },
-      uSpread: { value: 0.06 },
+      uSpread: { value: 0.035 }, // lighter dithering now that each world has 48 colours to land on
       uTint: { value: new THREE.Vector4(0, 0, 0, 0) },
       uMul: { value: new THREE.Vector3(1, 1, 1) },
       uAdd: { value: new THREE.Vector3(0, 0, 0) },
       uSat: { value: 1 },
+      uPx: { value: new THREE.Vector2(1 / 456, 1 / 248) },
+      uInk: { value: 1 },
+      uInkCol: { value: new THREE.Color(C.navy) },
+      uRaw: { value: 0 }, // developer: show the picture before it is snapped to the palette
     },
     depthTest: false,
     depthWrite: false,
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D tScene; uniform vec3 uPal[${n}]; uniform float uSpread; uniform vec4 uTint; uniform vec3 uMul; uniform vec3 uAdd; uniform float uSat; varying vec2 vUv;
+      uniform vec2 uPx; uniform float uInk; uniform vec3 uInkCol; uniform float uRaw;
+      // 1 where the pixel next door belongs to an outlined ship that stands clearly nearer than
+      // this pixel does (fading out far away, where a line would only be noise)
+      float inkFrom(vec2 o, float dP){
+        float n = floor(texture2D(tScene, vUv + o * uPx).a * 255.0 + 0.5), dN = floor(n * 0.5);
+        return (n - dN * 2.0 > 0.5 && dP - dN >= 2.0) ? 1.0 - smoothstep(104.0, 118.0, dN) : 0.0;
+      }
       float bayer4(vec2 p){
         int x = int(mod(p.x, 4.0)); int y = int(mod(p.y, 4.0));
         const float m[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
         return (m[x + y * 4] + 0.5) / 16.0;
       }
       void main(){
-        vec3 c = texture2D(tScene, vUv).rgb;
+        vec4 s = texture2D(tScene, vUv); vec3 c = s.rgb;
         // colour grade for the zone, before the picture is snapped to the palette
         float lum = dot(c, vec3(0.3, 0.5, 0.2));
         c = mix(vec3(lum), c, uSat) * uMul + uAdd;
+        float by = bayer4(gl_FragCoord.xy);
+        if (uInk > 0.5) {
+          float dP = floor(floor(s.a * 255.0 + 0.5) * 0.5);
+          float k = max(max(inkFrom(vec2(1.0, 0.0), dP), inkFrom(vec2(-1.0, 0.0), dP)), max(inkFrom(vec2(0.0, 1.0), dP), inkFrom(vec2(0.0, -1.0), dP)));
+          if (k > by) c = uInkCol;
+        }
         c = mix(c, uTint.rgb, uTint.a);
-        c += (bayer4(gl_FragCoord.xy) - 0.5) * uSpread;
+        if (uRaw > 0.5) { gl_FragColor = vec4(c, 1.0); return; }
+        c += (by - 0.5) * uSpread;
         float best = 1e9; vec3 o = c;
         for (int i = 0; i < ${n}; i++) {
           vec3 d = c - uPal[i]; float e = dot(d * d, vec3(0.3, 0.5, 0.2));

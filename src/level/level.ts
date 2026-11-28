@@ -31,7 +31,7 @@ export interface Radio { who: string; lines: string[] }
 
 // The look of a world: its palette, rock, sky, fog and weather.
 export interface Theme {
-  palette: number[];       // the 30 colours the picture is snapped to
+  palette: number[];       // the 48 colours the picture is snapped to
   ramp: number[];          // six rock colours, dark to light
   style: number;           // how the rock is painted: 0 sandstone, 1 jungle, 2 basalt, 3 hull plate, 4 ice
   sky: number[];           // zenith, middle, low

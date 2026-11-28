@@ -307,7 +307,7 @@ export function pickupBomb(): VoxModel {
 
 // Every ship model by name, for the developer model sheet (?test, __palax.sheet).
 export function modelByName(name: string): THREE.Object3D | null {
-  const mat = voxMaterial();
+  const mat = voxMaterial({ ink: true });
   const one = (m: VoxModel, sc: number) => m.mesh(mat, sc);
   switch (name) {
     case 'sunlance': return buildSunlance().root;

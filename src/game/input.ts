@@ -75,6 +75,7 @@ export class Input {
       b('rollL', 138, h - 26, 19, '<ROLL'),
       b('rollR', w - 150, h - 22, 19, 'ROLL>'),
       b('pause', Math.round(w / 2), h - 13, 10, 'II'),
+      b('view', Math.round(w / 2) + 30, h - 13, 10, 'CAM'),
     ];
   }
 
@@ -251,6 +252,8 @@ export class Input {
   }
 
   pauseHit(): boolean { return this.hit('pause') || this.padHit(9) || this.pressed.has('touch:pause'); }
+  // the next camera view: V or C, the controller's Back / View button, CAM on touch
+  viewHit(): boolean { return this.hit('view') || this.padHit(8) || this.pressed.has('touch:view'); }
   restartHeld(): boolean { return this.held('restart'); }
 
   // Menu navigation edges.
