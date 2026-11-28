@@ -237,7 +237,7 @@ export class Draxis extends Scenery {
         if (i % 8 === 3) (side > 0 ? this.blinkA : this.blinkB).box(x - side * 7.4, p.floor + 70, z, 1.6, 12, 3, C.cyan, true, false);
       }
       if (i % 4 === 1) { // a ring of the reactor housing: a square arch over the trench
-        const yt = p.floor + 172, xl = this.wallX(z, 1, yt - 8), xr = this.wallX(z, -1, yt - 8);
+        const yt = p.floor + 206, xl = this.wallX(z, 1, yt - 8), xr = this.wallX(z, -1, yt - 8);
         m.box((xl + xr) / 2, yt, z, xl - xr + 12, 10, 12, D.bas2, false, false); m.box((xl + xr) / 2, yt - 6, z, xl - xr - 30, 2, 14, D.iron, false, false);
         for (let x = xr + 20, k = 0; x < xl - 10; x += 34, k++) (k % 2 ? this.blinkA : this.blinkB).box(x, yt - 8.2, z, 8, 2, 3, C.cyan, true, false);
       }
@@ -289,7 +289,7 @@ export class Draxis extends Scenery {
       // roof trusses, with a walkway of lamps under every other one
       this.span(m, z, 176 + (i % 2) * 10, 9, 10, i % 2 ? D.bas2 : C.graphite, D.iron, i % 2 ? C.orange : -1);
       if (i % 3 === 0) { // a crucible on the truss, pouring into a mould beside the lane
-        const side = i % 6 ? 1 : -1, x = p.cx + side * (LANE + 34 + (i % 4) * 10), yt = p.floor + 168, yb = this.g(x, z);
+        const side = i % 6 ? 1 : -1, x = p.cx + side * (LANE + 34 + (i % 4) * 10), yt = p.floor + 202, yb = this.g(x, z);
         m.box(x, yt - 12, z, 16, 14, 16, C.graphite, false, false); m.box(x, yt - 3, z, 2, 8, 2, C.steel, false, false); m.box(x, yt - 5.4, z, 12, 1.6, 12, C.magma, true, false);
         (i % 2 ? this.blinkA : this.blinkB).box(x - side * 7, (yt - 18 + yb) / 2, z, 3, yt - 18 - yb, 3, C.amber, true, false); m.box(x - side * 7, (yt - 18 + yb) / 2, z, 1.6, yt - 18 - yb, 1.6, C.magma, true, false);
         m.box(x - side * 7, yb + 3, z, 18, 6, 18, D.bas2, false, false); m.box(x - side * 7, yb + 6.4, z, 13, 1, 13, C.orange, true, false);

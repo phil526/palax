@@ -94,7 +94,7 @@ for (const [id, W] of Object.entries(WORLDS)) {
   // ---- A3: the ground changes as the fight moves on ------------------------------------------------
   await fresh();
   const chg = await ev(() => { const P = window.__palax, T = window.T, w = P.world, a = w.arena, bs = w.boss; T.start();
-    const oz = bs.origin.z, grid = () => { const g = []; for (let dz = -720; dz <= 690; dz += 12) for (let dx = -420; dx <= 420; dx += 12) g.push(w.ground(dx, oz + dz)); return g; };
+    const oz = bs.origin.z, grid = () => { const g = []; for (let dz = -936; dz <= 897; dz += 13) for (let dx = -546; dx <= 546; dx += 13) g.push(w.ground(dx, oz + dz)); return g; }; /* 0.26: the arena is 30% larger, and so is the patch looked at */
     const diff = (A, B) => { let n = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) n++; return n; };
     const under = () => { const g = []; for (let dz = -130; dz <= 130; dz += 12) for (let dx = -70; dx <= 70; dx += 12) g.push(w.ground(dx, oz + dz)); return g; };
     const g0 = grid(), u0 = under(), o = { titles: a.def.edits.map((e) => e.title), n: [], done: [], slow: 0 }, spots = new Map();
@@ -114,7 +114,7 @@ for (const [id, W] of Object.entries(WORLDS)) {
     o.slow = Math.round(o.slow);
     // a new attempt puts everything back
     P.game.startMission(false); P.game.frozen = true; const w2 = P.world; T.start();
-    o.back = diff(g0, (() => { const g = []; for (let dz = -720; dz <= 690; dz += 12) for (let dx = -420; dx <= 420; dx += 12) g.push(w2.ground(dx, w2.boss.origin.z + dz)); return g; })());
+    o.back = diff(g0, (() => { const g = []; for (let dz = -936; dz <= 897; dz += 13) for (let dx = -546; dx <= 546; dx += 13) g.push(w2.ground(dx, w2.boss.origin.z + dz)); return g; })());
     o.done0 = w2.arena.done;
     return o; });
   check(`${id}: A3 the arena changes three times as the fight moves on (${chg.titles.join(' / ')}), never under the boss or the ground turrets, and a new attempt puts it back`, chg.done.join() === '1,2,3' && chg.n.every((n) => n > 12) && chg.under === 0 && chg.turrets === 4 && chg.moved === 0 && chg.float === 0 && chg.devOff === 0 && chg.back === 0 && chg.done0 === 0 && chg.slow < 120, JSON.stringify({ n: chg.n, done: chg.done, under: chg.under, turrets: chg.turrets, moved: chg.moved, float: chg.float, devOff: chg.devOff, sea: chg.sea, back: chg.back, slowestStepMs: chg.slow }));

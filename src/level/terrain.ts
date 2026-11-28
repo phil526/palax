@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CS, NX, NZ, VOX, X0, Z0 } from '../config';
 import { shared, terrainMaterial } from '../render/materials';
-import { ARENA_K, ARENA_OLD, CUTS, LEN, ax, far, ins } from './far';
+import { ARENA_K, ARENA_OLD, CUTS, LEN, ROOM, ax, far, ins } from './far';
 
 // The arena at the end of the route has a lie of the land of its own in every world (0.19). A
 // shape is given the place measured from the middle of the arena, the height the plain oval
@@ -69,7 +69,8 @@ export const KORAN_TERRAIN: TerrainDef = {
   rim: 228, rimVar: 60, mesa: true, wob: 38, terraces: 4, wallW: [42, 30], floorN: 1, pad: true,
 };
 // Half width of the lane the ship flies in on the rails. Every route is wider than this everywhere.
-export const LANE = 140;
+// (0.26: 182, from 140. The routes in the tables are as they were first laid out; setTerrain widens them.)
+export const LANE = 140 * ROOM;
 
 let T: TerrainDef = KORAN_TERRAIN;
 let ROUTE: [number, number, number, number][] = [];
@@ -96,13 +97,14 @@ export function setTerrain(def: TerrainDef, shape: ArenaShape | null = null): vo
   let n = 0;
   for (const row of def.route) {
     while (n < CUTS.length && row[0] > CUTS[n]) {
-      const c = rowAt(def.route, CUTS[n]), z0 = ins(n, 0), sg = h2(n * 7 + 3, Math.round(seed)) > 0.5 ? 1 : -1, wide = Math.min(330, c.hw + 70);
+      const c = rowAt(def.route, CUTS[n]), z0 = ins(n, 0), sg = h2(n * 7 + 3, Math.round(seed)) > 0.5 ? 1 : -1, wide = Math.min(330, c.hw + 70) * ROOM, hw = c.hw * ROOM;
       const bend = (k: number) => clamp(c.cx + sg * k * (70 + h2(n * 5 + 1, Math.round(seed * 3)) * 50), -130, 130);
-      ROUTE.push([z0, c.cx, c.hw, c.floor], [z0 + 300, bend(0.9), wide, c.floor], [z0 + 750, bend(-1), wide + 20, c.floor - 2], [z0 + 1180, bend(0.7), wide, c.floor], [z0 + LEN, c.cx, c.hw, c.floor]);
+      ROUTE.push([z0, c.cx, hw, c.floor], [z0 + 300, bend(0.9), wide, c.floor], [z0 + 750, bend(-1), wide + 20, c.floor - 2], [z0 + 1180, bend(0.7), wide, c.floor], [z0 + LEN, c.cx, hw, c.floor]);
       n++;
     }
     // the arena's floor is wider by the same amount as it is longer (the closed end beyond it is not)
-    ROUTE.push([far(row[0]), row[1], row[0] > ARENA_OLD[0] && row[0] <= ARENA_OLD[1] && row[2] > 0 ? row[2] * ARENA_K : row[2], row[3]]);
+    // 0.26: and everywhere the ship flies the canyon is wider by ROOM (the closed ends, where the width is given as less than nothing, are left)
+    ROUTE.push([far(row[0]), row[1], row[2] <= 0 ? row[2] : row[0] > ARENA_OLD[0] && row[0] <= ARENA_OLD[1] ? row[2] * ARENA_K : row[2] * ROOM, row[3]]);
   }
   // an arena with a shape of its own stands its own cover (src/game/arena.ts): the four rock pillars every arena shared are left out
   PILLARS = def.pillars.filter((p) => !(shape && p[1] > ARENA_OLD[0] && p[1] < ARENA_OLD[1])).map((p) => [ax(p[0], p[1]), far(p[1]), p[2], p[3]] as [number, number, number, number]);

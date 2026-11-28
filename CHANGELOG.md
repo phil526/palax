@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.26, 28 November 2026
+
+More room, new ways in for the enemies, and guns in the floor: the three things Philip asked for. How each was read is a suggestion until it is confirmed. Nothing was bought.
+
+- **Stages 30% bigger.** The lane the ship flies in is 182 units either side, from 140, and the canyon is that much wider with it. The ship can fly 166 above the floor, from 132. Every boss arena is 30% longer and wider again (561 either side, 1,877 long, ceiling 384), with everything in it spread out in the same pattern. "Bigger" was read as room to fly, so the missions are no longer.
+- **Enemies come in from different directions.** A wave now circles in from the left, the right, above or below, or comes straight down or straight up, starting out at range; one wave in ten still passes the ship's shoulder as before. Sometimes the whole wave comes one way together, sometimes each enemy its own, and the places they take vary. Each then turns to face the ship, flies backwards ahead of it and opens fire.
+- **Fighters keep moving.** Razorwings, Sandstings and Hunter Drones slide across to a new place every 5 to 9 seconds instead of sitting still.
+- **Guns in the floor.** Groups of two or three turrets rise out of the canyon floor on every world (4 groups on Koran, 5 on Velta, 6 on Draxis and Lyria, 7 on Nexus). The wingman calls each group on the radio 900 units ahead and names the side, and the screen says FLOOR GUNS AHEAD. Each gun has 50 armour, fires a slow shot every 1.7 seconds and is weak to missiles. The calls are text only: there is no recorded voice for them.
+
+**Fixed**
+
+- A Razorwing that was hit and lived could freeze where it was and never fire again. It had been so since the rails were introduced.
+- Bridges, pipe runs, hoops, roof beams and sky traffic that would have hung inside the taller flying space were lifted clear of it on all five worlds.
+
+**Kept**
+
+- Nothing closes in on the ship: on every way in an enemy stays at least 100 ahead and its distance never shrinks faster than a crawl. Enemy fire comes only from in front, enemy shots are as slow as they were, rail speed is unchanged, and no rail enemy leaves until it is shot down.
+- Koran still has only plain power-ups. The floor guns are extra to the waves, so wave sizes and what clears an area are as they were.
+
+**Checks**
+
+- New: `scripts/e2e-stage.mjs`, 99 checks. With the older eleven suites that is 972.
+- Sixteen older checks failed on the first build. Fourteen measured the old sizes, the one old way in, or counted lines at places that are now somewhere else in the arena, and were brought up to date. One found the Nexus sky traffic inside the taller flying space, which was fixed in the game. One raised its limit: the shadow picture may now hold 48 draws, from 40, because a group of floor guns can stand in it.
+- The scripted pilot (skill 0.8) flew and won all five missions with the bosses, with no retries and nothing fired at it from behind. It took far less damage than in 0.25 (0 to 26 armour a mission, against 29 to 110): enemies fire as much as they did, but there is more room to get out of the way. Whether that is now too easy is for a person to judge.
+
 ## 0.25, 28 November 2026
 
 The weapons: all ten of the weapon ideas (W1 to W10). None of this is in the brief, so all of it is a suggestion until it is confirmed. Nothing was bought: every new sound is one the game already had, played at another pitch.

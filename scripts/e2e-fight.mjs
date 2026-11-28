@@ -54,7 +54,7 @@ for (const [id, W] of Object.entries(WORLDS)) {
   const lay = await ev(() => { const P = window.__palax, T = window.T, w = P.world, a = w.arena, bs = w.boss, f = w.flight, cz = a.cz, def = a.def; T.start();
     const o = { spans: a.spans.length, gates: a.gates.length, wrecks: a.wrecks.length, name: def.spanName, bad: [] };
     // where everything stands: nothing new within reach of what was already there
-    const turrets = [[172, -325], [-172, -325], [172, 281], [-172, 281], [302, -22], [-302, -22]];
+    const turrets = [[172, -325], [-172, -325], [172, 281], [-172, 281], [302, -22], [-302, -22]].map(([x, z]) => [x * 1.3, z * 1.3]); /* 0.26: the arena is 30% larger */
     const near = (x, z, list, d) => list.some(([px, pz, r = 0]) => Math.hypot(px - x, pz - z) < d + r);
     const cover = a.cover.map((c) => [c.x, c.z - cz, c.r]), devs = a.devices.map((d) => [d.x, d.z - cz]);
     for (const s of a.spans) for (const fx of [-1, 0, 1]) for (const fz of [-1, 0, 1]) { const x = s.x + fx * (s.half + s.legW), z = s.z - cz + fz * s.depth / 2;
@@ -94,23 +94,23 @@ for (const [id, W] of Object.entries(WORLDS)) {
   await fresh();
   const hz = await ev(() => { const P = window.__palax, T = window.T, w = P.world, a = w.arena, bs = w.boss, cz = a.cz, H = a.def.hazard; T.start();
     const live = () => H.fence ? a.fences.filter((q) => q.on) : a.haz.hazards.filter((q) => q.on);
-    const where = (q) => H.fence ? [q.x0, q.z0 - cz, q.x1, q.z1 - cz].join() : [q.x, q.z - cz].join();
+    const r1 = (v) => Math.round(v * 10) / 10, where = (q) => H.fence ? [q.x0, q.z0 - cz, q.x1, q.z1 - cz].map(r1).join() : [q.x, q.z - cz].map(r1).join();
     const o = { name: H.name, sitesOk: lay0(), quietBefore: live().length };
     function lay0() { return H.sites.length >= 4; }
     // the first beat: the first two places, a warning, and nothing that hurts until the warning is over
     T.step(3.5, () => T.hold()); a.hzT = 0; T.step(0.1, () => T.hold()); o.first = live().map(where); o.note = w.notice; o.beats = a.beats;
-    o.want = H.sites.slice(0, 2).map((s) => s.join());
+    o.want = H.sites.slice(0, 2).map((s) => s.map(r1).join());
     const s0 = live()[0], sx = H.fence ? (s0.x0 + s0.x1) / 2 : s0.x, sz = H.fence ? (s0.z0 + s0.z1) / 2 : s0.z, gy = w.ground(sx, sz);
     w.god = false; T.hurt.length = 0; T.step(1.2, () => T.at(sx, gy + 30, sz)); o.warned = T.hurt.length;
     // sit in it when it comes: hurt. Then a pilot above it (or out of it) is not.
     T.step(1.6, () => { w.hp = 100; T.at(sx, gy + 30, sz); }); o.hit = T.hurt.length; o.dmg = T.hurt[0] ?? 0;
     T.step(6, () => T.hold()); o.over = live().length;
     a.hzT = 0; T.step(0.1, () => T.hold()); const s1 = live()[0], hx = H.fence ? (s1.x0 + s1.x1) / 2 : s1.x, hz = H.fence ? (s1.z0 + s1.z1) / 2 : s1.z;
-    o.second = live().map(where); o.want2 = H.sites.slice(2, 4).map((s) => s.join());
+    o.second = live().map(where); o.want2 = H.sites.slice(2, 4).map((s) => s.map(r1).join());
     T.hurt.length = 0; T.step(4, () => { w.hp = 100; if (H.fence) T.at(hx, w.ground(hx, hz) + 100, hz); else { const l = Math.hypot(hx, hz - cz) || 1, ox = hx + (hx / l) * 90, oz = hz + ((hz - cz) / l) * 90; T.at(ox, w.ground(ox, oz) + 30, oz); } }); o.clear = T.hurt.length; w.god = true;
     // it never comes up under the ship: with the ship on the next place, that place is passed over
     T.step(4, () => T.hold()); const nx = H.sites[4], px = H.fence ? (nx[0] + nx[2]) / 2 : nx[0], pz = cz + (H.fence ? (nx[1] + nx[3]) / 2 : nx[1]);
-    T.at(px, w.ground(px, pz) + 25, pz); a.hzT = 0; P.sim(1 / 30, {}); o.skipped = !live().map(where).includes(nx.join()) && live().length === 2;
+    T.at(px, w.ground(px, pz) + 25, pz); a.hzT = 0; P.sim(1 / 30, {}); o.skipped = !live().map(where).includes(nx.map(r1).join()) && live().length === 2;
     // it waits for the boss's set piece, and it keeps its rhythm
     T.step(7, () => T.hold()); bs.tSig = 0; let busy = false; for (let i = 0; i < 150 && !busy; i++) { T.hold(); T.clear(); P.sim(1 / 30, {}); busy = bs.pat.busy; }
     const b0 = a.beats; a.hzT = 0; T.step(0.3, () => T.hold()); o.waits = busy && a.beats === b0; bs.pat.clear(); bs.tSig = 1e9; T.step(0.2, () => T.hold()); o.then = a.beats === b0 + 1; o.every = Math.round(a.hzT);
@@ -153,16 +153,17 @@ for (const [id, W] of Object.entries(WORLDS)) {
   // ---- A9 and A10: the edge that can be seen, and light and weather that follow the fight --------------------------
   await fresh();
   const env = await ev(() => { const P = window.__palax, T = window.T, w = P.world, a = w.arena, bs = w.boss, f = w.flight, cz = a.cz; T.start();
-    const lines = () => { let n = 0; a.draw({ add() { n++; } }); return n; };
+    /* 0.26: only the lines of the edge itself are counted (its sides and its ceiling). The count used to be of everything the arena draws, and in the larger arena the rings come and go from that as the ship crosses it. */
+    const lines = () => { let n = 0; const cx = w.route(f.pos.z).cx; a.draw({ add(x, y) { if (Math.abs(Math.abs(x - cx) - 561) < 2 || Math.abs(y - 384) < 1) n++; } }); return n; };
     const o = {};
     // in the middle of the arena nothing of the edge is drawn; near a side it is, more as the ship closes on it
     const z = bs.origin.z - 330, y = w.ground(0, z) + 90;
     f.reset(0, y, z, 0); w.noBounds = false; P.sim(1 / 30, {}); o.mid = lines(); o.midWarn = w.warn; o.midEdge = a.edge > 200;
-    const zs = bs.origin.z - 60; f.reset(300, y, zs, -90); w.noBounds = false; P.sim(1 / 60, {}); const h1 = f.heading.x; f.reset(h1 > 0 ? 260 : -260, y, zs, -90); w.noBounds = false; P.sim(1 / 60, {}); o.far = lines();
+    const zs = bs.origin.z - 60, LIM = 561, TOP = 384; /* 0.26: the arena's side was 431 off the middle and its ceiling 300 */ f.reset(LIM - 131, y, zs, -90); w.noBounds = false; P.sim(1 / 60, {}); const h1 = f.heading.x; f.reset(h1 > 0 ? LIM - 171 : 171 - LIM, y, zs, -90); w.noBounds = false; P.sim(1 / 60, {}); o.far = lines();
     let warned = false, turned = false, seen = 0, t = 0; while (t < 6 && !turned) { T.clear(); P.sim(1 / 30, {}); t += 1 / 30; if (w.warn === 'ARENA EDGE') warned = true; seen = Math.max(seen, lines()); if (f.autoT > 0) turned = true; }
     Object.assign(o, { warned, turned, near: seen, hurt: T.hurt.length });
     // the ceiling too
-    f.reset(0, 270, z, 0); w.noBounds = false; P.sim(1 / 60, {}); o.top = lines();
+    f.reset(0, TOP - 30, z, 0); w.noBounds = false; P.sim(1 / 60, {}); o.top = lines();
     // the light: a step at each part of the fight, and the storm when the boss rages
     T.hold(); T.step(3, () => T.hold()); const g0 = [...w.fx.grade.mul], steps = [w.fx.fightLight];
     for (let k = 1; k <= 3; k++) { w.arenaWave(k); T.step(2.5, () => T.hold()); steps.push(w.fx.fightLight); }

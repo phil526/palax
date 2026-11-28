@@ -7,7 +7,8 @@ import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, SHIELDER_SCAL
 import { voxMaterial } from '../render/materials';
 import { VoxModel } from '../render/voxel';
 import { D2R, Target, clamp, ease, faceAlong, rand, turnToward } from './types';
-import { FEEL } from '../config';
+import { FEEL, MOVE } from '../config';
+import { ROOM } from '../level/far';
 import type { RailPoint } from './flight';
 import type { World } from './world';
 
@@ -17,7 +18,12 @@ export type { EnemyKind };
 // Finite-state machine names used by the fighters and drones.
 export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | 'tail' | 'enter' | 'turn' | 'swarm' | 'leave' | 'destroyed';
 // How an enemy arrives on the rails: over the canyon rim from one side, down from above, up from the floor, or along the ground.
-export type Entry = 'side' | 'top' | 'rise' | 'ground';
+// 0.26: 'arc' circles in to its place from far out in any direction (EntryHow says from where).
+export type Entry = 'side' | 'top' | 'rise' | 'ground' | 'arc';
+// An 'arc' entry: the direction it comes from in the picture (radians: 0 from the right, a quarter turn from above),
+// how far round its place it circles on the way in (radians, either way), and how far ahead it starts, as a share of
+// the distance it will hold. That share is never above 1: it never starts beyond its place and comes back at the ship.
+export interface EntryHow { a: number; sweep: number; near: number }
 
 type Build = () => VoxModel;
 const geoCache = new Map<string, { geo: THREE.BufferGeometry; colours: number[] }>();
@@ -81,6 +87,8 @@ export class Enemy implements Target {
   // on the rails: a place in the formation ahead of the player
   ahead = 0; // distance ahead of the player along the rail; it never shrinks quickly
   entry: Entry = 'side'; eSide = 1; enterT = 0;
+  inA = 0; inSweep = 0; inNear = 0.52; // 0.26: an 'arc' entry (EntryHow)
+  private syT = 0; private moveT = 0; moves = 0; // 0.26: a fighter changes places now and then (moves: how often it has)
   sx = 0; sy = 0; row = 0; slotI = -1; // slot: fraction of the window to the right, units above the rail, extra distance
   face = 0; // 0 flying away from the player, 1 turned round to face them
   pose = 0; // attack posture, 0..1
@@ -176,6 +184,9 @@ export class Enemy implements Target {
     this.stats = { ...this.stats, hp: this.stats.hp * h.hp, damage: this.stats.damage * h.damage, fire: this.stats.fire * h.fire, score: this.stats.score * h.score, name: 'HEAVY ' + this.stats.name };
     this.hp = this.maxHp = this.stats.hp; this.name = this.stats.name; this.setSize(h.size);
   }
+  // 0.26: a gun in the floor of a stage: it comes up as an arena turret does, and fires a little slower than a gun on a pedestal.
+  floor = false;
+  floorGun(hp: number, fire: number): void { this.riseFrom(hp); this.floor = true; this.stats = { ...this.stats, fire }; }
   // A turret that comes up out of the arena floor: it holds its fire until it is up.
   rose = false; private riseT = 0; private riseY = 0;
   riseFrom(hp: number): void {
@@ -198,7 +209,9 @@ export class Enemy implements Target {
     if (this.hp <= 0) { this.die(); return; }
     this.wear();
     this.w.audio.hit(this.pos);
-    if (this.kind === 'razorwing' && this.state !== 'evade' && Math.random() < 0.4) {
+    // (0.26: only in free flight. On the rails this state has no meaning, and a razorwing that was hit and lived was left in it:
+    // it never fired or moved again.)
+    if (this.kind === 'razorwing' && !this.w.rails && this.state !== 'evade' && Math.random() < 0.4) {
       this.prevState = this.state === 'tail' ? 'reposition' : this.state; this.state = 'evade'; this.t = rand(0.6, 1.0);
       this.breakVec.set(rand(-1, 1), rand(-0.2, 0.9), rand(-1, 1)).normalize().multiplyScalar(160);
       this.spin = Math.random() < 0.5 ? 1 : -1;
@@ -352,9 +365,11 @@ export class Enemy implements Target {
   }
 
   // Join the formation on the rails: arrive in front of the player, flying away from them.
-  beginRail(slotI: number, sx: number, sy: number, row: number, entry: Entry, eSide: number): void {
+  beginRail(slotI: number, sx: number, sy: number, row: number, entry: Entry, eSide: number, how?: EntryHow): void {
     this.state = 'enter'; this.enterT = 0; this.face = 0; this.pose = 0; this.settled = false; this.fresh = true;
     this.slotI = slotI; this.sx = sx; this.sy = sy; this.row = row; this.entry = entry; this.eSide = eSide;
+    this.inA = how?.a ?? 0; this.inSweep = how?.sweep ?? 0; this.inNear = Math.min(1, how?.near ?? (entry === 'top' ? 0.7 : 0.52));
+    this.syT = sy; this.moveT = rand(MOVE.every[0], MOVE.every[1]); this.moves = 0;
     this.fwd.set(0, 0, 1);
     this.setSize(this.kind === 'gunship' ? 1.15 : this.kind === 'skiff' || this.kind === 'scythe' || this.kind === 'phase' ? 1.25 : 1.35);
     this.sxT = sx; this.beamS = 0; this.cloakS = 0; this.cloaked = false; this.shots = 0;
@@ -376,7 +391,8 @@ export class Enemy implements Target {
     if (this.hunt && !this.hunt.alive) { this.hunt = null; if (this.state === 'swarm') { this.state = 'turn'; this.t = 0; this.face = 0; this.pose = 0; this.settled = false; } }
     const hunt = this.hunt;
     // phases: fly in, turn round, take the attack posture
-    const Tin = big ? 2.3 : skiff ? 1.7 : 1.5, Tturn = big ? 1.1 : 0.6, Tpose = 0.4;
+    const arc = this.entry === 'arc';
+    const Tin = (big ? 2.3 : skiff ? 1.7 : 1.5) + (arc ? 0.3 + Math.abs(this.inSweep) * 0.3 : 0), Tturn = big ? 1.1 : 0.6, Tpose = 0.4;
     if (this.state === 'enter') {
       if (this.enterT < 0.25 && this.enterT + dt >= 0.25 && k !== 'turret') w.audio.swoop(this.pos); // heard sweeping in
       this.enterT += dt;
@@ -399,6 +415,20 @@ export class Enemy implements Target {
     let D = (big ? 250 : k === 'scythe' ? 270 : k === 'phase' ? 225 : k === 'drone' ? 176 : k === 'sandsting' ? 190 : k === 'shielder' ? 215 : skiff ? 215 : 200) + this.row, wx = 0, wy = 0;
     if (hunt) D = 150 + this.row; // between the ship and whoever it is after
     if (k === 'scythe' || k === 'phase') this.sx += (this.sxT - this.sx) * ease(dt, k === 'phase' ? 0.25 : 0.7); // it shifts to a new place between attacks
+    else if ((k === 'razorwing' || k === 'sandsting' || k === 'drone') && !hunt && !leaving) {
+      // 0.26: a fighter does not sit in one place: every few seconds it slides across to another part of the picture, clear of the others
+      if (this.state === 'swarm' && this.shaken <= 0 && (this.moveT -= dt) <= 0) {
+        this.moveT = rand(MOVE.every[0], MOVE.every[1]);
+        for (let i = 0; i < 8; i++) {
+          const nx = rand(-MOVE.x, MOVE.x), ny = rand(MOVE.y[0], MOVE.y[1]);
+          if (Math.abs(nx - this.sx) < 0.3 || w.enemies.some((q) => q !== this && q.alive && q.slotI >= 0 && Math.abs(q.sxT - nx) < 0.24 && Math.abs(q.syT - ny) < 16)) continue;
+          this.sxT = nx; this.syT = ny; this.moves++; break;
+        }
+      }
+      this.sx += (this.sxT - this.sx) * ease(dt, MOVE.ease); this.sy += (this.syT - this.sy) * ease(dt, MOVE.ease);
+      // two that cross on their way to new places part up and down, so that they do not pass through each other
+      for (const q of w.enemies) if (q !== this && q.alive && q.slotI >= 0 && q.entry !== 'ground' && Math.abs(q.sx - this.sx) < 0.16 && Math.abs(q.sy - this.sy) < 15) this.sy += (this.sy >= q.sy && this.sy < MOVE.y[1] + 12 ? 1 : this.sy > MOVE.y[0] - 12 ? -1 : 1) * 46 * dt;
+    }
     if (k === 'drone') { wx = Math.cos(ph * 0.9) * 0.1; wy = Math.sin(ph * 0.9) * 9; }
     else if (k === 'sandsting') { wx = Math.sin(ph * 0.7) * 0.13; wy = Math.sin(ph * 1.3 + 1) * 8; }
     else if (k === 'razorwing') { wx = Math.sin(ph * 1.15) * 0.17; wy = Math.sin(ph * 2.1) * 11; }
@@ -411,7 +441,7 @@ export class Enemy implements Target {
     const sh = this.shaken > 0 ? Math.min(1, this.shaken / 0.6, (LEADER.shake - this.shaken) / 0.35 + 0.15) : 0;
     if (this.shaken > 0) { this.shaken = Math.max(0, this.shaken - dt); wx += this.shakeDir * 0.3 * sh + Math.sin(ph * 6.1) * 0.07 * sh; wy += Math.cos(ph * 4.7) * 12 * sh; D += 26 * sh; }
     const hx = fl.heading.x, hz = fl.heading.z;
-    const lat = (r: RailPoint) => { const fw = Math.min(r.hw, 120); return clamp((this.sx + wx) * fw + fl.offX * (skiff ? 0.2 : 0.4), -fw, fw); }; // the formation drifts part of the way with the player
+    const lat = (r: RailPoint) => { const fw = Math.min(r.hw, 120 * ROOM); return clamp((this.sx + wx) * fw + fl.offX * (skiff ? 0.2 : 0.4), -fw, fw); }; // the formation drifts part of the way with the player
     // round a bend the canyon ahead swings off to one side: close up a little, slowly, so the
     // station comes back in front of the nose
     let kk = 1;
@@ -421,7 +451,7 @@ export class Enemy implements Target {
       if (Math.abs(Math.atan2(dx * hz - dz * hx, dz * hz + dx * hx)) < 0.3) break;
     }
     this.dk += (kk - this.dk) * ease(dt, 1.6);
-    const a0 = Math.max(104, D * (this.entry === 'top' ? 0.7 : 0.52));
+    const a0 = Math.max(104, D * this.inNear);
     let want = Math.max(120, D * this.dk);
     if (this.state === 'enter') want = a0 + (want - a0) * es;
     if (leaving) want += this.t * 190;
@@ -437,7 +467,12 @@ export class Enemy implements Target {
     if (e < 1) {
       // sideways it comes in fast, from just outside the picture, so the fly-past is seen close to
       const out = 1 - es, fast = Math.pow(1 - e, 2.4);
-      if (this.entry === 'top') y += 200 * fast;
+      if (arc) {
+        // 0.26: circling in. It starts far out in its own direction and winds round its place, the circle closing as it comes;
+        // from a side it comes over the canyon rim (the ground under it holds it up).
+        const rr = (this.ahead * 0.95 + 90) * Math.pow(1 - e, 1.6), a = this.inA + this.inSweep * (1 - es);
+        right += Math.cos(a) * rr; y += Math.sin(a) * rr * 0.6 + Math.abs(Math.cos(a)) * 40 * fast;
+      } else if (this.entry === 'top') y += 200 * fast;
       else if (this.entry === 'rise') y -= (y - (w.ground(r.x - right, z) + 8)) * out;
       else { right += this.eSide * (this.ahead * 1.15 + 70) * fast; if (!skiff) y += 46 * fast; }
     }
@@ -476,7 +511,7 @@ export class Enemy implements Target {
       // nose along the path, wings banked into the curve
       v3.copy(this.vel); if (v3.lengthSq() < 25) v3.set(0, 0, 1); v3.normalize();
       turnToward(this.fwd, v3, 300 * D2R * dt);
-      roll = this.entry === 'side' ? this.eSide * 0.9 * Math.sin(Math.PI * Math.min(1, e * 1.15)) : 0;
+      roll = this.entry === 'side' ? this.eSide * 0.9 * Math.sin(Math.PI * Math.min(1, e * 1.15)) : arc ? Math.sign(this.inSweep || 1) * 1.0 * Math.sin(Math.PI * Math.min(1, e * 1.1)) : 0;
     } else if (this.state === 'turn' && this.face < 1) {
       // swing round through the outside of the formation to face the player
       const s = this.face * this.face * (3 - 2 * this.face), a = this.eSide * Math.PI * s;

@@ -194,7 +194,7 @@ export class Nexus extends Scenery {
     for (let x = xr + 24, k = 0; x < xl - 12; x += 30, k++) (k % 2 ? this.blinkA : this.blinkB).box(x, yt - 8.4, z, 10, 1.6, 3, lamp, true, false);
   }
   private defence(at: At): void {
-    for (const [z, lift] of [[260, 196], [520, 184], [800, 178]]) this.hoop(at(z), z, lift, N.hull2, C.cyan);
+    for (const [z, lift] of [[260, 230], [520, 218], [800, 212]]) this.hoop(at(z), z, lift, N.hull2, C.cyan);
     this.gun(at(560), 560, -1, 0, 62, N.hull2, N.hull3); this.gun(at(780), 780, 1, 0, 58, N.hull2, N.hull3);
     for (const [z, side] of [[180, 1], [420, -1], [660, 1]] as [number, number][]) { // defence satellites: a dish on a mast
       const p = routeAt(z), x = p.cx + side * (LANE + 70), y = this.g(x, z), m = at(z);
@@ -227,10 +227,10 @@ export class Nexus extends Scenery {
   }
   private spineRun(at: At, z0: number, z1: number, i0: number): void {
     for (let z = z0, i = i0; z < z1; z += 40, i++) {
-      const m = at(z), p = routeAt(z), yt = p.floor + 184;
+      const m = at(z), p = routeAt(z), yt = p.floor + 218;
       m.box(p.cx, yt, z + 20, 44, 16, 40.6, i % 2 ? N.hull1 : N.hull2, false, false); m.box(p.cx, yt - 9, z + 20, 14, 2, 40.6, N.hull0, false, false);
       (i % 2 ? this.blinkA : this.blinkB).box(p.cx, yt - 10.4, z + 20, 4, 1.4, 16, C.red, true, false);
-      if (i % 3 === 0) this.arch(m, z, 172, 10, N.hull2, N.hull3, 6, 12, i % 2 ? C.red : -1);
+      if (i % 3 === 0) this.arch(m, z, 206, 10, N.hull2, N.hull3, 6, 12, i % 2 ? C.red : -1);
       if (i % 6 === 2) m.box(p.cx, yt - 22, z + 20, 9, 24, 0.8, C.darkred, false, false); // a banner hung from the beam
     }
   }
@@ -273,7 +273,7 @@ export class Nexus extends Scenery {
       const lift = 160 + (i % 4) * 22, th = 7 + (i % 3) * 3;
       this.span(m, z + 30, lift, th, 14, i % 2 ? N.hull3 : N.hullHi, N.hull1, [C.cyan, N.violetHi, C.pale][i % 3]);
       // a glazed walkway on top of the bridge
-      const y = p.floor + Math.max(lift, 150 + th / 2) + th / 2 + 4; m.box(p.cx, y, z + 30, p.hw * 1.6, 5, 8, [C.cyan, N.violetHi, C.pale][i % 3], true, false);
+      const y = p.floor + Math.max(lift + 34, 184 + th / 2) + th / 2 + 4; // (on top of the span, which 0.26 raised by 34) m.box(p.cx, y, z + 30, p.hw * 1.6, 5, 8, [C.cyan, N.violetHi, C.pale][i % 3], true, false);
       if (i % 3 === 1) this.sign(m, z, i % 2 ? 1 : -1, 80, 34, 22, i % 2 ? N.violetHi : C.cyan);
     }
     this.lane(LANE + 40, 110, 4460, 1300, 6, 84, 11); this.lane(-(LANE + 44), 70, 4460, 1300, 6, -72, 12);

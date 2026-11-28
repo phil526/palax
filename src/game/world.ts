@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, ARENA_WAVES, ArmId, BOMBAIM, CHAIN, FIGHT, LEADER, MOD, MULTI, PLAYER, POWER, TORPEDO, TUNE, WEAPON } from '../config';
+import { ARENA, ARENA_WAVES, ArmId, BOMBAIM, CHAIN, FIGHT, LEADER, MOD, MULTI, PLAYER, POWER, ENTRY, FLOOR, TORPEDO, TUNE, WEAPON, WINDOW } from '../config';
 import { C } from '../palette';
 import { Audio } from '../audio';
 import { nero } from '../entities/models';
@@ -7,7 +7,7 @@ import { Fit, GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlanc
 import { ShipLook } from './shiplook';
 import { Arms } from './arms';
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
-import { far, ins } from '../level/far';
+import { ROOM, far, ins } from '../level/far';
 import { MOMENTS, RADIO } from '../story';
 import { Wingman } from './wingman';
 import { Levels, level } from './upgrades';
@@ -22,7 +22,7 @@ import { BLUE, BoltRenderer, PLASMA, Particles } from '../render/effects';
 import { setTheme, shared, voxMaterial } from '../render/materials';
 import { Boss, makeBoss } from './bosses';
 import { Briefing, Phase } from './briefing';
-import { Enemy, Entry } from './enemies';
+import { Enemy, Entry, EntryHow } from './enemies';
 import { Flight, RailPoint } from './flight';
 import { Fx } from './fx';
 import { Controls } from './input';
@@ -215,9 +215,9 @@ export class World {
     const floor = Math.max(b.floor, (a.floor + 2 * b.floor + c.floor) / 4);
     return {
       x: (a.cx + 2 * b.cx + c.cx) / 4,
-      y: floor + 76 + 100 * (1 - sstep(0, 900, z)),
+      y: floor + WINDOW.mid + 100 * (1 - sstep(0, 900, z)),
       hw: z < 600 ? LANE : clamp(Math.min(a.hw, b.hw, c.hw) - 40, 40, LANE),
-      hh: 56,
+      hh: WINDOW.hh,
     };
   }
   // The waves of each area as they are flown: the level's own, moved to where they lie now, and
@@ -308,6 +308,7 @@ export class World {
     this.bannerT = 0; this.noticeT = 0; this.msgZone = -1; this.trailInit = false;
     this.bomb.active = false; this.flashT = 0; this.got.t = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false; this.coverGrace = 0;
     this.spawnPickups(keep ? CHECKPOINT.z : -1e9);
+    this.layFloorGuns(keep ? CHECKPOINT.z : -1e9); if (!keep) { this.floorUp = 0; this.floorCalls = 0; }
     this.radioOff(); if (!keep) this.radioDone.clear();
     this.audio.pack(this.def.id); this.audio.warm('tune' + this.def.id[0].toUpperCase() + this.def.id.slice(1)); this.audio.warm('tuneBoss'); // this world's voices and music, fetched ahead
     this.wing.reset();
@@ -321,31 +322,90 @@ export class World {
     for (const t of this.level.turrets) { add(new Enemy('turret', t.enc, this)).place(t.pos.x, t.pos.y, t.pos.z); this.stats.sent++; }
   }
 
+  // ---- 0.26: guns in the floor (FLOOR in config) -------------------------------------------------
+  // Where each group will stand is worked out when the mission starts: on level ground, on the floor of
+  // the canyon (not in the river or the lava, not on a rock, not against a building or another gun).
+  floorGuns: { z: number; spots: [number, number][]; call: string; warned: boolean; up: boolean }[] = [];
+  floorUp = 0; floorCalls = 0; // how many guns have come up, and how many groups have been called (tests)
+  private layFloorGuns(fromZ: number): void {
+    this.floorGuns = [];
+    const n = FLOOR.groups[this.def.id] ?? 5, z0 = FLOOR.from, z1 = LAST_WAVE_Z - 200;
+    for (let i = 0; i < n; i++) {
+      const z = z0 + ((i + 0.5) / n) * (z1 - z0), pat = FLOOR.patterns[(i + this.def.id.length) % FLOOR.patterns.length];
+      if (z < fromZ + FLOOR.warn) continue;
+      const spots: [number, number][] = [];
+      pat.forEach((k, j) => { const at = this.floorSpot(z + j * FLOOR.gap, k); if (at) spots.push(at); });
+      if (!spots.length) continue;
+      const mid = this.railAt(z).x, l = spots.some((q) => q[0] > mid + 30), r = spots.some((q) => q[0] < mid - 30); // +x is the left of the picture
+      this.floorGuns.push({ z, spots, call: l && r ? (spots.length > 2 ? 'ahead' : 'both') : l ? 'left' : r ? 'right' : 'ahead', warned: false, up: false });
+    }
+  }
+  private floorSpot(z: number, k: number): [number, number] | null {
+    for (const dz of [0, 40, -40, 80, -80, 120, -120]) for (const dk of [0, 0.12, -0.12, 0.24, -0.24]) {
+      const zz = z + dz, r = this.railAt(zz), x = r.x - clamp(k + dk, -0.8, 0.8) * r.hw, p = routeAt(zz), g = this.ground(x, zz);
+      if (g < p.floor - 3 || g > p.floor + 18) continue;
+      if ([[12, 0], [-12, 0], [0, 12], [0, -12]].some(([a, b]) => Math.abs(this.ground(x + a, zz + b) - g) > 7)) continue;
+      if (this.level.solidAt(x, g + 10, zz, 24)) continue;
+      if (this.level.turrets.some((t) => Math.hypot(t.pos.x - x, t.pos.z - zz) < 90)) continue;
+      return [x, zz];
+    }
+    return null;
+  }
+  private floorTick(): void {
+    if (!this.rails || !this.playerAlive) return;
+    const z = this.flight.pos.z;
+    for (let i = 0; i < this.floorGuns.length; i++) {
+      const g = this.floorGuns[i];
+      if (g.up) continue;
+      if (z > g.z - 260) { g.up = g.warned = true; continue; } // already on top of them (a jump along the route): they stay down
+      if (!g.warned && z > g.z - FLOOR.warn) {
+        g.warned = true; this.floorCalls++;
+        this.say('FLOOR GUNS AHEAD' + (g.call === 'left' ? ': LEFT' : g.call === 'right' ? ': RIGHT' : g.call === 'both' ? ': BOTH SIDES' : ''), C.red, 2.6);
+        this.radioDone.delete('floor' + i); this.radio('floor' + i, this.wing.who, FLOOR.calls[g.call], 3.6);
+      }
+      if (z > g.z - FLOOR.rise) {
+        g.up = true;
+        for (const [x, zz] of g.spots) {
+          const e = new Enemy('turret', clamp(this.zone, 0, 4), this), y = this.ground(x, zz);
+          e.setSize(FLOOR.size); e.place(x, y, zz); e.floorGun(FLOOR.hp, FLOOR.fire);
+          this.enemies.push(e); this.scene.add(e.group); this.stats.sent++; this.floorUp++;
+          this.particles.explosion(x, y + 4, zz, 6, [this.def.theme.dust[0], this.def.theme.dust[1], C.pale]);
+        }
+      }
+    }
+  }
+
   // A wave arrives in front of the player: over the rim from the sides, down from above, up from
   // the canyon floor or along it. Each unit takes a free place in the formation.
   spawnWave(enc: Encounter, wave: Wave): void {
     const used = new Set(this.enemies.filter((e) => e.alive && e.slotI >= 0).map((e) => e.slotI));
     const free = (from = 0) => { for (let i = from; i < SLOTS.length; i++) if (!used.has(i)) { used.add(i); return i; } return SLOTS.length - 1; };
     const made: Enemy[] = [];
-    const add = (kind: EnemyKind, i: number, slotI: number, sx: number, sy: number, row: number, entry: Entry, side: number) => {
+    const add = (kind: EnemyKind, i: number, slotI: number, sx: number, sy: number, row: number, entry: Entry, side: number, how?: EntryHow) => {
       const e = new Enemy(kind, enc.zone, this);
       e.slot = this.enemies.length; e.slots = wave.k.length;
       this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group); this.stats.sent++;
-      e.beginRail(slotI, sx, sy, row, entry, side);
+      e.beginRail(slotI, sx, sy, row, entry, side, how);
       e.enterT = -i * 0.22; // one after another, not all at once
       made.push(e);
       return e;
     };
     let skiffs = this.enemies.filter((e) => e.alive && e.kind === 'skiff').length; // any still out there keep their places
+    // 0.26: the way in is drawn at random, for the whole wave or for each one in it, and so is the place each takes
+    const same = Math.random() < ENTRY.same ? this.entryPick() : null;
+    const place = () => { const open: number[] = []; for (let i = 0; i < SLOTS.length && open.length < 4; i++) if (!used.has(i)) open.push(i); const si = open.length ? open[Math.floor(Math.random() * open.length)] : SLOTS.length - 1; used.add(si); return si; };
     wave.k.forEach((kind, i) => {
       if (kind === 'skiff') { const sd = skiffs++ % 2 ? 1 : -1; add(kind, i, -1, sd * 0.42, 0, skiffs * 16, 'ground', sd); return; }
       if (kind === 'gunship' || kind === 'phase') { add(kind, i, -1, 0, kind === 'phase' ? 6 : 16, 0, 'top', 1); return; }
-      const si = free(), [sx, sy, row] = SLOTS[si];
-      add(kind, i, si, sx, sy, row, kind === 'drone' ? 'rise' : kind === 'scythe' ? 'top' : 'side', sx === 0 ? (i % 2 ? 1 : -1) : Math.sign(sx));
+      const si = this.entryFixed ? free() : place(), [sx, sy, row] = SLOTS[si];
+      if (this.entryFixed) { add(kind, i, si, sx, sy, row, kind === 'drone' ? 'rise' : kind === 'scythe' ? 'top' : 'side', sx === 0 ? (i % 2 ? 1 : -1) : Math.sign(sx)); return; }
+      const [entry, how] = same ?? this.entryPick();
+      const side = entry === 'arc' ? (Math.cos(how!.a) >= 0 ? 1 : -1) : sx === 0 ? (i % 2 ? 1 : -1) : Math.sign(sx);
+      add(kind, i, si, clamp(sx + rand(-0.07, 0.07), -0.9, 0.9), sy * ROOM + rand(-6, 6), row, entry, side, how ? { ...how, a: how.a + rand(-0.12, 0.12) } : undefined);
     });
     if (wave.shield !== undefined) {
       const ward = made[wave.shield], big = ward.kind === 'gunship';
-      const e = add('shielder', wave.shield, -1, ward.sx, ward.sy + (big ? 44 : 30), ward.row + 22, ward.entry, ward.eSide);
+      const e = add('shielder', wave.shield, -1, ward.sx, ward.sy + (big ? 44 : 30), ward.row + 22, ward.entry, ward.eSide, { a: ward.inA, sweep: ward.inSweep, near: ward.inNear });
       e.ward = ward; ward.shieldedBy = e;
     }
     // 0.22 (C2): a wave of three or more fighters flies behind a leader
@@ -357,6 +417,17 @@ export class World {
     if (wave.k.includes('gunship') && this.playerAlive) { this.say(this.def.radio.heavyNote, C.red, 2.4); this.radio('gunship', 'nero', this.def.radio.heavy); }
     if (wave.k.includes('scythe')) this.radio('scythe', 'nero', RADIO.scythe);
     if (wave.k.includes('phase') && this.playerAlive) { this.say('PHASE HUNTER', C.red, 2.4); this.radio('phase', 'nero', RADIO.phase); }
+  }
+  // 0.26: one way in, drawn at random (ENTRY.share). An arc comes with where it starts and how far round it circles.
+  entryFixed = false; // tests: every wave comes in the old way, each kind its own, and takes the first free places
+  private entryPick(): [Entry, EntryHow | undefined] {
+    const S = ENTRY.share, sgn = () => (Math.random() < 0.5 ? -1 : 1), near = rand(ENTRY.near[0], ENTRY.near[1]);
+    let r = Math.random(), n = 0;
+    while (n < S.length - 1 && r >= S[n]) r -= S[n++];
+    if (n === 0) { const up = rand(-0.2, 0.6); return ['arc', { a: sgn() > 0 ? up : Math.PI - up, sweep: sgn() * rand(0.5, 1.3), near }]; }
+    if (n === 1) return ['arc', { a: Math.PI / 2 + rand(-0.9, 0.9), sweep: sgn() * rand(0.6, 1.5), near }];
+    if (n === 2) return ['arc', { a: -Math.PI / 2 + rand(-0.8, 0.8), sweep: sgn() * rand(0.4, 1), near }];
+    return n === 5 ? ['side', undefined] : [n === 3 ? 'top' : 'rise', { a: 0, sweep: 0, near }];
   }
   // Bring on the next wave of an area now (tests).
   debugWave(zone: number): Enemy[] {
@@ -608,6 +679,7 @@ export class World {
     for (const e of this.enemies) { e.update(dt); if (e.alive && !e.cloaked) this.targets.push(e); }
     this.wing.update(dt);
     this.moments();
+    this.floorTick();
     this.boss.update(dt);
     if (this.boss.active) { for (const t of this.boss.nodes) if (t.alive && t.targetable) this.targets.push(t); if (this.boss.core.targetable) this.targets.push(this.boss.core); if (this.boss.minor) for (const t of this.boss.minor) if (t.alive) this.targets.push(t); for (const t of this.boss.more) if (t.alive && t.targetable) this.targets.push(t); }
     this.arena.update(dt);

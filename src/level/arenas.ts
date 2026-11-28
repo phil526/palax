@@ -1,6 +1,7 @@
 import type { PickupKind } from '../entities/pickups';
 import type { LevelId } from './level';
 import type { ArenaShape } from './terrain';
+import { ROOM } from './far';
 
 // The five boss arenas (0.19). Until now every world ended in the same oval with the same four
 // rock pillars. Each now has a lie of the land of its own, its own cover that can be shot away,
@@ -225,6 +226,25 @@ const lyria: ArenaDef = {
   ],
 };
 
-export const ARENAS: Record<LevelId, ArenaDef> = { koran, velta, draxis, nexus, lyria };
+// 0.26: every arena is ROOM times longer and wider than its plan above was drawn. Each place in a
+// plan moves out from the middle by that much and the lie of the land is stretched with it. Heights,
+// the size of each piece of cover and how deep a span is along the route are as drawn; the opening
+// under a span is wider by the same amount.
+function grow(d: ArenaDef, k: number): ArenaDef {
+  const at = <T extends number[]>(a: T, ...idx: number[]): T => { const o = a.slice() as T; for (const i of idx) o[i] *= k; return o; };
+  return {
+    ...d,
+    shape: (dx, dz, h, f, edge) => d.shape(dx / k, dz / k, h, f, edge / k),
+    cover: d.cover.map((c) => at(c, 0, 1)),
+    devices: d.devices.map((c) => at(c, 0, 1)),
+    supplies: d.supplies?.map(([kind, dx, y, dz]) => [kind, dx * k, y, dz * k] as [PickupKind, number, number, number]),
+    edits: d.edits.map((e) => ({ ...e, fn: (dx: number, dz: number, h: number, t: number) => e.fn(dx / k, dz / k, h, t), dust: e.dust.map((q) => at(q, 0, 1, 2)) })),
+    hazard: { ...d.hazard, sites: d.hazard.sites.map((q) => q.map((v) => v * k)) },
+    spans: d.spans.map((q) => at(q, 0, 1, 2)),
+    gates: d.gates.map((q) => at(q, 0, 2)),
+    wrecks: d.wrecks.map((q) => at(q, 0, 1)),
+  };
+}
+export const ARENAS: Record<LevelId, ArenaDef> = { koran: grow(koran, ROOM), velta: grow(velta, ROOM), draxis: grow(draxis, ROOM), nexus: grow(nexus, ROOM), lyria: grow(lyria, ROOM) };
 // Where a gun turret can rise from the arena floor, as fractions of the arena's half width and half length (world.spawnArenaTurrets).
 export const TURRET_SPOTS: [number, number][] = [[-0.4, -0.42], [0.4, -0.42], [-0.4, 0.42], [0.4, 0.42], [-0.7, 0], [0.7, 0]];

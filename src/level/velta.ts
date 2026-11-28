@@ -277,7 +277,7 @@ export class Velta extends Scenery {
   private sporeDrift(z0: number, z1: number, i0: number): void {
     for (let z = z0, i = i0; z < z1; z += 44, i++) {
       const p = routeAt(z), side = i % 2 ? 1 : -1, hi = i % 3 === 0;
-      this.spores(p.cx + (hi ? (rnd(i) - 0.5) * 200 : side * (LANE + 36 + rnd(i * 2) * 60)), p.floor + (hi ? 176 + rnd(i * 3) * 40 : 36 + rnd(i * 4) * 100), z, 5, 40, i * 1.9 + 4);
+      this.spores(p.cx + (hi ? (rnd(i) - 0.5) * 200 : side * (LANE + 36 + rnd(i * 2) * 60)), p.floor + (hi ? 210 + rnd(i * 3) * 40 : 36 + rnd(i * 4) * 100), z, 5, 40, i * 1.9 + 4);
     }
   }
   // More of the spore field: islands either side of the lane and over it, and the drifts between them.

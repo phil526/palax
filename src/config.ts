@@ -174,7 +174,7 @@ export const GUARD = { range: 150, every: 0.3 };
 export const RANKS = { at: [10, 25, 50, 100, 200], cannonK: 3, per: 0.03, arms: ['cannon', 'missile', 'bomb', 'blast', 'alt'] as const, names: { cannon: 'CANNONS', missile: 'MISSILES', bomb: 'PLASMA BOMBS', blast: 'CHARGED BLAST', alt: 'SECOND WEAPON' } };
 export type ArmId = typeof RANKS.arms[number];
 export const rankOfArm = (arm: ArmId, kills: number): number => { let r = 0; for (const n of RANKS.at) if (kills >= n * (arm === 'cannon' ? RANKS.cannonK : 1)) r++; return r; };
-export const ARENA = { start: far(5800), x: 345 * ARENA_K, z0: far(5835), z1: far(6990), y: 300, cz: far(6430) };
+export const ARENA = { start: far(5800), x: 345 * ARENA_K, z0: far(5835), z1: far(6990), y: 384, cz: far(6430) }; // 0.26: the ceiling was 300; it is 30% further above the floor, like the rest of the arena
 
 // Reinforcements in the boss arena, one row for each part of the fight: the fight begins, a part of
 // the boss is shot away, the core opens, the boss runs hot. `guards` hold on the ring round the boss,
@@ -205,10 +205,40 @@ export const BOSS = {
   rageAt: 0.35, // core armour left when the rig goes into its rage
 };
 
+// 0.26: the window the ship can move in on the rails, measured from the canyon floor: its middle
+// and half its height. It was 76 and 56 (20 to 132 above the floor); it is 30% taller, 20 to 166.
+// Its width is LANE (src/level/terrain.ts), 30% wider too. A suggestion, like the rest of the layout.
+export const WINDOW = { mid: 93, hh: 73 };
+
+// 0.26: how the enemies that fly arrive, and how they change places once they are there. A suggestion:
+// the brief gives no entry patterns. `share` is the chance of each way in, in this order: circling in from
+// a side, circling down from above, circling up from below, straight down, straight up from the floor,
+// and the old way (in beside the ship and away to its place). `same` is the chance that a whole wave comes
+// the same way, one after another. A fighter changes places every `every` seconds.
+export const ENTRY = { share: [0.3, 0.22, 0.14, 0.12, 0.12, 0.1], same: 0.45, near: [0.82, 1] as [number, number] };
+export const MOVE = { every: [5, 9] as [number, number], x: 0.86, y: [-18, 50] as [number, number], ease: 0.8 };
+
+// 0.26: gun turrets in the floor of every stage, in groups. A teammate calls each group on the radio and the
+// screen names the side, then the guns come up out of the ground ahead and open fire. A suggestion: the brief
+// has no floor guns on the way to the arena. `groups` is how many groups each world has; `patterns` is where
+// the guns of a group stand across the lane (-1 the left edge of the picture, 1 the right), used in turn;
+// `gap` is how far apart along the route; the call comes `warn` units before a group and the guns rise at `rise`.
+export const FLOOR = {
+  groups: { koran: 4, velta: 5, draxis: 6, lyria: 6, nexus: 7 } as Record<string, number>,
+  patterns: [[-0.55, -0.25], [0.6, 0.3], [-0.6, 0.6], [-0.5, 0, 0.5]],
+  gap: 46, warn: 900, rise: 660, from: 1500, hp: 50, fire: 1.7, size: 1.7,
+  calls: {
+    left: ['GUNS IN THE FLOOR,', 'LEFT SIDE, N-01!'],
+    right: ['GUNS IN THE FLOOR,', 'RIGHT SIDE, N-01!'],
+    both: ['TURRETS COMING UP', 'ON BOTH SIDES!'],
+    ahead: ['FLOOR TURRETS DEAD', 'AHEAD. BREAK THEM', 'OR FLY HIGH!'],
+  } as Record<string, string[]>,
+};
+
 // Level geometry constants
 export const VOX = 6; // terrain voxel size in world units
 export const CS = 12; // heightmap column size
-export const NX = 128; // columns across (wide enough for high ground either side of the arena)
+export const NX = 148; // columns across (wide enough for high ground either side of the arena; 128 before the arena grew in 0.26)
 export const NZ = 660 + Math.ceil((ADDED + ARENA_ADD) / CS); // columns along the route
 export const X0 = -(NX * CS) / 2;
 export const Z0 = -600;

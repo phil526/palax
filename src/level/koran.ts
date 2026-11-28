@@ -320,7 +320,7 @@ export class Koran extends Scenery {
 
   // A pipe bridge from wall to wall, well above the lane: it sweeps overhead as the ship goes under.
   private crossing(m: VoxModel, z: number, col = C.rust2, lamp = C.amber): void {
-    const y = routeAt(z).floor + 158, xl = this.wallX(z, 1, y + 4), xr = this.wallX(z, -1, y + 4), w = xl - xr + 8, cx = (xl + xr) / 2;
+    const y = routeAt(z).floor + 192, xl = this.wallX(z, 1, y + 4), xr = this.wallX(z, -1, y + 4), w = xl - xr + 8, cx = (xl + xr) / 2;
     m.box(cx, y, z, w, 4.4, 4.4, col, false, false); m.box(cx, y + 9, z, w, 1.4, 1.4, C.gunmetal, false, false);
     for (let x = xr + 8, k = 0; x < xl; x += 20, k++) {
       m.box(x, y, z, 5.6, 5.6, 5.6, C.graphite, false, false); m.box(x, y + 4.8, z, 1.2, 8, 1.2, C.gunmetal, false, false);

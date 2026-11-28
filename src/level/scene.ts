@@ -9,6 +9,7 @@ import { LANE, PAD, Terrain, riverX as riverNow, routeAt as routeNow } from './t
 // look-ups below and the base class move them to where they lie on the route as it is flown.
 let NOW = false;
 const Z = (z: number) => (NOW ? z : far(z));
+const CLEAR = 184; // the least height over the floor of anything that crosses the lane for looks (the ship flies up to 166)
 export function routeAt(z: number): { cx: number; hw: number; floor: number } { return routeNow(Z(z)); }
 export function riverX(z: number): number { return riverNow(Z(z)); }
 // The place on the first layout for z (z itself outside now()): for rules written against that layout.
@@ -153,7 +154,8 @@ export class Scenery {
   // Lines of small craft going the ship's way high over the route, well above where it can fly.
   protected lifeTraffic(z0: number, z1: number, body: number[], lights: number[]): void {
     const LOOP = 360;
-    [[52, 0.5, 150], [84, -0.42, 168], [118, 0.18, 186]].forEach(([speed, lane, up], g) => {
+    // (0.26: the ship can fly up to 166 over the floor now, so the lines are 34 higher than they were)
+    [[52, 0.5, 184], [84, -0.42, 202], [118, 0.18, 220]].forEach(([speed, lane, up], g) => {
       const m = new VoxModel();
       for (let z = z0 + g * 110; z < z1; z += LOOP) for (const s of [1, -1]) {
         const p = routeAt(z), x = p.cx + s * lane * p.hw + (s > 0 ? 0 : 14), y = p.floor + up + (s > 0 ? 0 : 9), zz = z + (s > 0 ? 0 : LOOP / 2);
@@ -228,13 +230,15 @@ export class Scenery {
     return null;
   }
 
+  // (0.26: what crosses over the lane for looks keeps CLEAR above the floor at the least. That was 150 while the
+  // ship could fly 132 over the floor; it can fly 166 over it now.)
   // An arch from wall to wall over the lane (a root, a rib, a span of ice): nearly flat across the
   // middle, where the ship flies under it, and dropping steeply to the walls. `top` is its height
   // above the floor at the middle; it is raised if it would not clear the lane. Looks only.
   protected arch(m: VoxModel, z: number, top: number, thick: number, col: number, cap = -1, pow = 4, depth = thick, under = -1): void {
     const p = routeAt(z), f = p.floor, half = p.hw + 16, n = Math.max(14, Math.round(half / 8));
     const kk = Math.pow(Math.min(0.9, (LANE + 26) / half), pow);
-    top = Math.max(top, 34 + (116 + thick) / (1 - kk));
+    top = Math.max(top, 34 + (CLEAR - 34 + thick) / (1 - kk));
     const yAt = (k: number) => f + 34 + (top - 34) * (1 - Math.pow(Math.abs(k), pow));
     for (let i = 0; i < n; i++) {
       const k0 = (i / n) * 2 - 1, k1 = ((i + 1) / n) * 2 - 1, ya = yAt(k0), yb = yAt(k1), y = (ya + yb) / 2, h = thick + Math.abs(ya - yb);
@@ -247,13 +251,13 @@ export class Scenery {
   // Height of the underside of such an arch above the floor at k (-1 wall, 0 middle, 1 wall).
   protected archY(z: number, top: number, thick: number, k: number, pow = 4): number {
     const p = routeAt(z), half = p.hw + 16, kk = Math.pow(Math.min(0.9, (LANE + 26) / half), pow);
-    top = Math.max(top, 34 + (116 + thick) / (1 - kk));
+    top = Math.max(top, 34 + (CLEAR - 34 + thick) / (1 - kk));
     return p.floor + 34 + (top - 34) * (1 - Math.pow(Math.abs(k), pow)) - thick / 2;
   }
 
   // A straight span from wall to wall, high over the lane (a pipe run, a gantry, a skybridge).
   protected span(m: VoxModel, z: number, lift: number, thick: number, depth: number, col: number, trim = -1, lamp = -1): void {
-    const y = routeAt(z).floor + Math.max(lift, 150 + thick / 2), xl = this.wallX(z, 1, y + 4), xr = this.wallX(z, -1, y + 4), w = xl - xr + 10, cx = (xl + xr) / 2;
+    const y = routeAt(z).floor + Math.max(lift + CLEAR - 150, CLEAR + thick / 2), xl = this.wallX(z, 1, y + 4), xr = this.wallX(z, -1, y + 4), w = xl - xr + 10, cx = (xl + xr) / 2;
     m.box(cx, y, z, w, thick, depth, col, false, false);
     if (trim >= 0) { m.box(cx, y + thick / 2 + 0.8, z, w, 1.6, depth + 2, trim, false, false); m.box(cx, y - thick / 2 - 0.8, z, w, 1.6, depth * 0.6, trim, false, false); }
     if (lamp >= 0) for (let x = xr + 14, k = 0; x < xl; x += 28, k++) (k % 2 ? this.blinkA : this.blinkB).box(x, y - thick / 2 - 2.6, z, 2.6, 2.6, 2.6, lamp, true, false);

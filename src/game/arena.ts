@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ARENA, TUNE } from '../config';
 import { C, D, L, N, V } from '../palette';
 import { ARENAS, ArenaDef } from '../level/arenas';
+import { ROOM } from '../level/far';
 import type { AABB, LevelId } from '../level/level';
 import { routeAt } from '../level/terrain';
 import { liquidMaterial, voxMaterial } from '../render/materials';
@@ -195,7 +196,7 @@ export class Arena {
       this.devices.push(d);
     });
     if (def.sea !== undefined && w.def.theme.liquid) {
-      const lq = w.def.theme.liquid, g = new THREE.PlaneGeometry(1240, 1360);
+      const lq = w.def.theme.liquid, g = new THREE.PlaneGeometry(1240 * ROOM, 1360 * ROOM);
       g.rotateX(-Math.PI / 2);
       this.seaMesh = new THREE.Mesh(g, liquidMaterial(lq.a, lq.b, lq.glow));
       this.seaMesh.frustumCulled = false;
@@ -389,7 +390,7 @@ export class Arena {
     this.extras(dt, fighting);
     // lava and water: not to be flown in
     this.seaHit = Math.max(0, this.seaHit - dt);
-    if (this.seaMesh && !w.rails && w.playerAlive && !w.cine && P.y < this.seaY + 3 && w.ground(P.x, P.z) < this.seaY && Math.abs(P.z - this.cz - 20) < 680) {
+    if (this.seaMesh && !w.rails && w.playerAlive && !w.cine && P.y < this.seaY + 3 && w.ground(P.x, P.z) < this.seaY && Math.abs(P.z - this.cz - 20 * ROOM) < 680 * ROOM) {
       P.y = this.seaY + 3;
       if (this.seaHit <= 0) { this.seaHit = 0.6; w.damagePlayer(9); w.particles.sparks(P.x, P.y - 2, P.z, LOOKS[this.id].glow, 10, 60); w.audio.clank(); }
     }

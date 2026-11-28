@@ -42,6 +42,7 @@ node scripts/e2e-combat.mjs http://localhost:5173/ [world ...]  # 92 checks on t
 node scripts/e2e-graphics.mjs http://localhost:5173/ [world ...]  # 140 checks on the 0.23 graphics: glow, cast shadows, heat haze and shock rings, reflections, the far battle, living worlds, scars, impact frames, weather, camera work, and the Settings switches
 node scripts/e2e-ship.mjs http://localhost:5173/ [world ...]  # 72 checks on the 0.24 ship: battle damage, weapons and upgrades you can see, afterburner and dust, lights, moving parts, the finer model, power on the hull, paint and markings, Nero in the cockpit, the pad and the paint screen
 node scripts/e2e-weapons.mjs http://localhost:5173/  # 68 checks on the 0.25 weapons: hit marker, flinch and freeze, a gun for each cannon level, two-stage blast, torpedo, the aimed bomb and its patch, scatter gun and lance, the second weapon, weapon mods, drone orders, weapon ranks
+node scripts/e2e-stage.mjs http://localhost:5173/    # 99 checks on the 0.26 stages: the wider lane and taller window, the larger arenas, every way a wave can come in, that nothing closes in or fires on the way in, fighters changing places, and the floor guns with their radio calls
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran; GUN=0..2 and ALT=0..2 fit a cannon and a second weapon)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -244,6 +245,38 @@ All ten of the weapon ideas, W1 to W10. All of it is a suggestion until confirme
 - **W9. Wing drone orders.** With drones out, one button changes them between ATTACK (they fire with the ship, as before) and GUARD (they hold their fire, and each shoots down one enemy shot or missile within 150 units of the ship every 0.3 seconds).
 - **W10. Weapons that grow with use.** Kills are counted for the cannons, missiles, plasma bombs, charged blast and second weapon. A weapon gains a rank at 10, 25, 50, 100 and 200 kills (three times as many for the cannons), and each rank adds 3% to its damage for good, 15% at most. The ranks are on the weapons screen, a new rank is announced in flight, and the counts are saved when a mission ends.
 
+### More room, new ways in and floor guns (0.26)
+
+Three things Philip asked for on 28 November 2026: enemies that come in from different directions instead of always flying past from behind, gun turrets on the floor with warnings from a teammate, and stages and arenas at least 30% bigger because they felt cramped. How each was read is set out here, and all of it is a suggestion until confirmed. The numbers are in `src/config.ts` (`WINDOW`, `ARENA`, `ENTRY`, `MOVE`, `FLOOR`) and `src/level/far.ts` (`ROOM`). Nothing was bought.
+
+**More room.** "30% bigger" was read as room to fly in, not as longer missions.
+
+- The lane the ship flies in is 182 units either side of the route, from 140, and the canyon floor and walls are 30% further apart with it.
+- The window the ship can move in is 146 units tall, from 112: it flies from 20 to 166 above the floor (it was 20 to 132).
+- Every boss arena is 30% longer and wider again: 561 units either side of its middle (431 before), 1,877 long (1,444), with its ceiling at 384 (300). Each arena's own plan was stretched with it, so its cover, devices, hazards, spans, rings and wrecks stand in the same pattern, further apart. The boss stands 967 past the arena's mouth (744).
+- The missions are no longer. The rails end where they did, the waves come where they did, and the rail speed is unchanged.
+- Bridges, pipe runs, hoops, roof beams and lines of traffic that crossed over the lane for looks were lifted by 34, so that they are as far above the ship's ceiling as they were. On Koran two rock arches and the masts and huts of the outpost now stand in the edge of the wider window: they are solid, as they always were, and can be flown round.
+
+**New ways in.** Before 0.26 every flier of a kind came in the same way (fighters past the ship's shoulder from behind, drones up from below, the big ones down from above). Now each wave draws its way in:
+
+- circling in from the left or right (30 in 100), from above (22) or from below (14): the enemy starts out at the range it will hold, well out to the side, above or below, and sweeps round to its place;
+- straight down (12) or straight up (12), starting at range instead of close to;
+- the old pass from behind the shoulder (10), kept as one way among six.
+- In 45 waves in 100 the whole wave comes the same way together; in the rest each enemy draws its own. The places they take in the picture are drawn too, so two waves of the same kind do not look alike. A shield drone comes in the way the enemy it guards does.
+- Whatever the way in, the end is the same: the enemy turns to face the ship, takes its attack posture flying backwards ahead of it, and only then fires.
+- Fighters (Razorwing, Sandsting, Hunter Drone) no longer hold one place: every 5 to 9 seconds each slides across to another part of the picture, clear of the others, and two that cross part up and down instead of passing through each other.
+- The hard rule holds: nothing closes in. No enemy's distance ahead of the ship shrinks faster than 10 units a second on any way in, the nearest any of them comes is 100 ahead, and none comes in beside or behind the ship at its own range.
+
+**Floor guns.** Groups of gun turrets come up out of the canyon floor: 4 groups on Koran, 5 on Velta, 6 on Draxis and Lyria, 7 on Nexus, spread evenly along the route, two or three guns to a group (to the left, to the right, one each side, or three across).
+
+- 900 units before a group the wingman calls it on the radio and names the side ("GUNS IN THE FLOOR, LEFT SIDE, N-01!"), and the screen says FLOOR GUNS AHEAD with the side.
+- 660 units before it the guns come up through the floor in a burst of dust. They cannot fire or be locked while they rise.
+- Each has 50 armour and fires a slow shot every 1.7 seconds, only at a ship in front of it. Like every ground gun it is out of the fight once passed, and it is weak to missiles.
+- They are extra: they do not belong to a wave, so an area clears without them, but each one shot down counts as a kill.
+- The radio calls have no recorded voice. They are shown as text with the wingman's portrait; recording them would cost credits, which has not been done.
+
+**Also fixed.** A Razorwing that was hit and lived could be left in a state that only has meaning in free flight: on the rails it then never fired or moved again. That goes back to when the rails were introduced, and may be part of why enemies seemed to "stay there".
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -254,6 +287,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
 - The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
+- Everything in the 0.26 section above: how much larger the stages are and what that was taken to mean, every way in and how often each is drawn, how often fighters change places, and the floor guns with their numbers, places and radio lines.
 - Everything in the 0.21 section above: every moving part, the plates and wounds, the three shapes of each boss, the eyes, the heartbeat, the camps, drones, birds and shuttles, the tridents, tallies, hull number, dead probe and frozen fighter, and each death. The Scrap-Hauler and the Dreadnought follow their paintings only as far as described there; the Thorn Spine and the Signal Core have no painting.
 - Everything in the 0.20 section above: the hazards and their names, the spans and rings, the supply drops, the fence, the changes of light, the wrecks of the lost squadron (the brief says nothing of what became of it), and every number in the boss rules.
 - Everything in the 0.19 section above: the arena names and layouts, the cover and devices, how the ground changes, which weapons can be shot off, the stagger rules and every set-piece attack with its name and numbers.
@@ -369,7 +403,7 @@ src/game/bosskit.ts    what every later boss is built from: parts to shoot off, 
 src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses (0.21: redrawn, with their moving parts and their deaths)
 src/game/wingman.ts    the friendly fighter of each mission: chased, saved or lost, then alongside
 src/game/grade.ts, upgrades.ts   mission grades, medals and salvage; the six ship upgrades
-src/level/far.ts       where the three new stretches of each route lie
+src/level/far.ts       where the three new stretches of each route lie, and ROOM: how much larger every stage is than it was drawn (0.26)
 src/level/arenas.ts    0.19: the five boss arenas: ground shape, cover, devices and the three changes of each
 src/game/arena.ts      0.19: cover that breaks, arena devices, the ground changing during a fight, lava and water
 src/game/patterns.ts   0.19: stagger, charge points and the set-piece attacks (shockwave, swung beam, wall of shots, mortar row); 0.20: the weak-point marker
@@ -531,10 +565,21 @@ These were decided to keep the build moving. None is fixed.
 139. **W8: weapon mods are on the ship's cannon bolts only**, not the wing drones' shots, the missiles or the blast. Their names, colours and where they lie on each route are suggestions.
 140. **W9: drones on guard clear a lot of fire** (up to about seven shots a second between them), which is the price of their own 80 damage a second. The order goes back to ATTACK when the drones run out.
 141. **W10: ranks are small on purpose** (3% each, 15% at most) so that upgrades and power-ups still matter more. Only kills count, and only kills by the ship's own weapons: not the wingman's, nor a shot sent back.
+142. **"At least 30% bigger" was read as room, not length.** The lane, the canyon, the flight window and the arenas are 30% larger in each direction that the ship moves in. Missions are no longer, because a longer mission is not a less cramped one. If longer was meant as well, that is a separate piece of work.
+143. **The arenas grew by stretching their plans**, so nothing in them was laid out again: every piece stands where it did in proportion. Cover, devices and the bosses themselves are the size they were, which is where the extra room comes from.
+144. **The enemies' new ways in keep the hard rule.** "Circle in from different directions" was built as arcs flown at the range the enemy will hold, never as a pass close to the ship. One wave in ten still comes the old way.
+145. **"Turn and face me while still moving backwards, and fire" is the attack posture every enemy already took**; what is new is that it is reached from six directions, and that fighters keep moving once there.
+146. **Floor guns are extra to the waves**, so a wave's size and an area's clear are as they were. Their number rises with the worlds (4, 5, 6, 6, 7). They use the fixed gun's model, made larger, and rise as the arena's ground turrets do.
+147. **The warning is given by whichever wingman flies that mission, as text.** There is no recording for it, so the line is not spoken aloud. It is the only radio line in the game without a voice.
+148. **Overhead scenery was lifted, not removed.** Two Koran rock arches and its outpost's masts and huts were left where they are, in the edge of the new space, as obstacles.
 
 ## Not built yet
 
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
+- A recorded voice for the floor gun warnings (text only now; recording them would cost credits).
+- A look at the larger stages, the new ways in and the floor guns by a person: tested by number and seen in test pictures, not played by hand.
+- Longer missions, if "bigger" was meant that way too.
+- A look at the difficulty: with more room the scripted pilot takes much less damage (0 to 26 armour a mission, against 29 to 110 in 0.25). Enemy fire was not turned up to match.
 - A look at the new weapons by a person: they have been tested by number and seen in test pictures, not played by hand.
 - Recorded sounds for the new weapons (they reuse sounds the game has; new recordings would cost credits).
 - A cockpit close-up cutscene that shows Nero's visor and head properly (they are built; no scene points a camera at them yet).

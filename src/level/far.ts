@@ -5,9 +5,15 @@
 export const CUTS = [2340, 3340, 4440]; // old places where the new stretches begin
 export const LEN = 1500;                 // how long each one is
 export const ADDED = CUTS.length * LEN;
-// The boss arena at the end of every route is a quarter larger than it was first laid out, in
-// length and in width. It grows from its mouth, so the rails still end where they did.
-export const ARENA_K = 1.25;
+// 0.26: every stage has this much more room than it was laid out with. The canyon and the lane the
+// ship flies in are this much wider, the window it can move in this much taller, and the boss arena
+// this much longer and wider again. The missions are no longer: only the room to fly in grew.
+export const ROOM = 1.3;
+// The boss arena at the end of every route was already a quarter larger than it was first laid
+// out, in length and in width (0.19 drew its plans at that size: src/level/arenas.ts). It grows
+// from its mouth, so the rails still end where they did.
+export const ARENA_PLAN = 1.25;
+export const ARENA_K = ARENA_PLAN * ROOM;
 export const ARENA_OLD: [number, number] = [5835, 6990]; // old places of the arena's mouth and far end
 export const ARENA_ADD = (ARENA_OLD[1] - ARENA_OLD[0]) * (ARENA_K - 1);
 // How far across an old place in the arena lies now (anything before the mouth is where it was).

@@ -227,7 +227,8 @@ for (const id of WORLDS) {
     o.off = { tex: px.rt.textures.length, shadow: px.passes.shadow, mirror: px.passes.mirror, impact: w.fx.impactOn, moves: G.chase.moves, calls: px.calls };
     for (const k of keys) s[k] = true; G.applySettings(); T.pix(); o.on = { tex: px.rt.textures.length, impact: w.fx.impactOn, moves: G.chase.moves };
     return o; });
-  check(id + ' cost: a frame on the rail stays within 190 draws, the shadow picture within 40, the mirror within 190', cost.calls <= 190 && cost.shadow <= 40 && cost.mirror <= 190, J(cost));
+  // 0.26: a group of floor guns can be standing in the picture as well (three guns, two draws each), so the shadow picture's limit went from 40 to 48
+  check(id + ' cost: a frame on the rail stays within 190 draws, the shadow picture within 48, the mirror within 190', cost.calls <= 190 && cost.shadow <= 48 && cost.mirror <= 190, J(cost));
   check(id + ' Settings: glow, shadows, reflections, impact frames and camera moves are on at first and each can be switched off', cost.defaults && cost.off.tex === 1 && cost.off.shadow === 0 && cost.off.mirror === 0 && cost.off.impact === false && cost.off.moves === false && cost.on.tex === 2 && cost.on.impact && cost.on.moves, J(cost));
 
   await p.close();
