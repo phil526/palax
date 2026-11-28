@@ -310,7 +310,7 @@ export function modelByName(name: string): THREE.Object3D | null {
   const mat = voxMaterial({ ink: true });
   const one = (m: VoxModel, sc: number) => m.mesh(mat, sc);
   switch (name) {
-    case 'sunlance': return buildSunlance().root;
+    case 'sunlance': { const r = buildSunlance(); for (const m of r.fine) m.visible = true; return r.root; } // the close-up detail is shown (0.24)
     case 'razorwing': return one(razorwing(), RAZOR_SCALE);
     case 'drone': return one(hunterDrone(), DRONE_SCALE);
     case 'sandsting': return one(sandsting(), SANDSTING_SCALE);

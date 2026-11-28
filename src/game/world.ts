@@ -3,7 +3,8 @@ import { ARENA, ARENA_WAVES, CHAIN, FIGHT, LEADER, MULTI, PLAYER, POWER, TUNE, W
 import { C } from '../palette';
 import { Audio } from '../audio';
 import { nero } from '../entities/models';
-import { GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, turntableModel } from '../entities/sunlance';
+import { Fit, GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, turntableModel } from '../entities/sunlance';
+import { ShipLook } from './shiplook';
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
 import { far, ins } from '../level/far';
 import { MOMENTS, RADIO } from '../story';
@@ -45,6 +46,7 @@ export interface Stats { kills: number; sent: number; time: number; damage: numb
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), nrm = new THREE.Vector3();
 const UPV = new THREE.Vector3(0, 1, 0);
 const PROBES = [new THREE.Vector3(0, -0.4, 9), new THREE.Vector3(0, 0, -6), new THREE.Vector3(6, -0.3, -4), new THREE.Vector3(-6, -0.3, -4), new THREE.Vector3(0, -1.4, 0)];
+const PAD_REST = 5.1; // the ship's middle above the pad when it stands on its gear (0.24: it stood 4.6 on its belly)
 const FOG_CLEAR = new THREE.Color(C.sandHi), FOG_STORM = new THREE.Color(C.desert2); // set from the level's theme
 const MENU_LIGHT = 2.5; // the menu camera stands on this bearing from the pad
 
@@ -60,6 +62,8 @@ export class World {
   boltR = new BoltRenderer(700);
   fx: Fx;
   amb: Ambient; // 0.23: weather, the far battle, and what blasts leave on the ground
+  look: ShipLook; // 0.24: the ship ideas S1 to S10 (looks only)
+  want = { art: 0, marks: 0, bosses: 0 }; // 0.24 (S9): nose art, kill marks and boss marks, from the saved campaign
   boss!: Boss;
   arena!: Arena; // the boss arena's cover, devices and changing ground (0.19)
   pw!: Powers;
@@ -115,7 +119,7 @@ export class World {
   private trailL = new THREE.Vector3(); private trailR = new THREE.Vector3(); trailInit = false;
   private dustT = 0; private wasBoost = false; private msgZone = -1;
   // the ship's looks
-  private bankVis = 0; private bankV = 0; private noseVis = 0; private sweepVis = 0; private flameLen = 1; private boostFlare = 0;
+  private bankVis = 0; private bankV = 0; private noseVis = 0; private sweepVis = 0; private flameLen = 1; boostFlare = 0;
   private headYaw = 0; private headPitch = 0;
   private tipL = new THREE.Vector3(); private tipR = new THREE.Vector3(); private tipInit = false;
   // menu turntable, launch from the pad, victory lap
@@ -142,7 +146,8 @@ export class World {
     this.pw = new Powers(this);
     this.fx = new Fx(this);
     this.amb = new Ambient(this); this.scene.add(this.amb.dull.mesh, this.amb.scarMesh);
-    this.particles.onBoom = (x, y, z, size, col) => this.fx.boom(x, y, z, size, col);
+    this.look = new ShipLook(this);
+    this.particles.onBoom = (x, y, z, size, col) => { this.fx.boom(x, y, z, size, col); this.look.boom(x, y, z, size, col); };
     this.reset(false);
   }
 
@@ -259,6 +264,7 @@ export class World {
     for (const b of this.bolts) b.active = false;
     for (const m of this.missiles) m.active = false;
     this.particles.clear(); this.fx.reset(); this.amb.reset(); this.arenaPart = -1;
+    this.look.reset(); this.refit();
     const keep = fromCheckpoint && this.checkpoint;
     const labels = this.def.labels, trig = TRIG_Z, WAVES = this.waveList;
     const old = this.encounters;
@@ -667,8 +673,10 @@ export class World {
   hurtDir = { x: 0, y: 0, t: 0 };
   damagePlayer(dmg: number, from?: THREE.Vector3): void {
     if (!this.playerAlive || this.god || this.completeT >= 0 || this.complete) return;
-    if (this.pw.invuln > 0 || this.pw.absorb()) return;
+    if (this.pw.invuln > 0) return;
+    if (this.pw.absorb()) { this.look.shieldHit(from); return; } // 0.24 (S8): the shield ripples from where it was hit
     dmg *= [0.6, 1, 1.35][this.difficulty] ?? 1;
+    this.look.hurt();
     this.hp -= dmg; this.stats.damage += dmg; this.hurtFlash = 1; if (this.fight.on) this.fight.hurt += dmg;
     this.chainEnd(true);
     if (from) {
@@ -1415,7 +1423,7 @@ export class World {
     this.headYaw += (clamp(-yi, -1, 1) * 0.75 - this.headYaw) * e(0.12); this.headPitch += (clamp(-pi, -1, 1) * 0.3 - this.headPitch) * e(0.12);
     r.head.rotation.set(this.headPitch, this.headYaw, 0);
     // cannons for the level carried, and where their muzzles are
-    r.guns.forEach((g, i) => { g.visible = i === pw.cannon - 1; });
+    r.guns.forEach((g, i) => { for (const m of g) m.visible = i === pw.cannon - 1; });
     r.gunL.z = r.gunR.z = GUN_MUZZLE[pw.cannon - 1] * s;
     // micro missiles sit on the racks while a salvo is ready
     const ready = this.missileCd <= 0, slide = clamp(this.missileCd / 0.35, 0, 1);
@@ -1449,18 +1457,27 @@ export class World {
       r.shellMat.uniforms.uFlash.value = hit ? 1 : 0;
     }
     shared.uShip.value.copy(this.playerAlive ? fl.pos : v1.set(0, -9999, 0));
+    this.look.update(dt);
   }
 
   // Swap the ship for one in another paint scheme.
-  setPaint(p: Paint): void {
-    if (p === this.rig.paint) return;
-    const old = this.rig;
+  setPaint(p: Paint): void { if (p !== this.rig.paint) this.rebuild(p, this.fitNow()); }
+  // 0.24: what the ship carries beyond its paint: the upgrades that can be seen, nose art and marks.
+  private fitNow(): Fit { const u = this.up, L = (id: string) => level(u, id); return { ...this.want, armour: L('armour'), tank: L('tank'), coils: L('coils'), cooling: L('cooling'), racks: L('racks'), bay: L('bay') }; }
+  // The ship is built again when what it carries has changed (an upgrade bought, another nose art, more kill marks).
+  refit(): void {
+    const f = this.fitNow(), g = this.rig.fit;
+    if ((Object.keys(f) as (keyof Fit)[]).every((k) => f[k] === g[k])) return;
+    this.rebuild(this.rig.paint, f);
+  }
+  private rebuild(p: Paint, f: Fit): void {
+    const old = this.rig, head = old.head.visible;
     this.scene.remove(old.root);
     old.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
-    this.rig = buildSunlance(p);
-    this.rig.root.visible = old.root.visible;
+    this.rig = buildSunlance(p, f);
+    this.rig.root.visible = old.root.visible; this.rig.head.visible = head;
     this.scene.add(this.rig.root);
-    this.pw.repaint(p);
+    if (p !== old.paint) this.pw.repaint(p);
     this.syncShip(0);
   }
 
@@ -1468,7 +1485,8 @@ export class World {
   menuPose(): void {
     const pad = this.level.padPos;
     this.launch = null;
-    this.flight.place(pad.x, pad.y + 4.6, pad.z, this.turn, 0, 0, 0);
+    this.refit();
+    this.flight.place(pad.x, pad.y + PAD_REST, pad.z, this.turn, 0, 0, 0);
     this.rig.root.visible = true; this.turntable.rotation.y = this.turn;
     this.neroMesh.visible = true; this.rig.head.visible = false; // he is standing by the pad, not sitting in it
     this.syncShip(0);
@@ -1476,6 +1494,7 @@ export class World {
     this.rig.shell.visible = false; this.rig.chargeL.visible = this.rig.chargeR.visible = false;
     for (const sc of this.rig.scorch) for (const m of sc) m.visible = false;
     this.rig.tipL.visible = true; this.rig.stubL.visible = false; this.rig.missiles.forEach((m, i) => { m.visible = i % 3 === 0; });
+    this.look.pad(); // 0.24: gear down, canopy open
     shared.uStorm.value = 0; shared.uFogNear.value = this.def.theme.fogNear; shared.uFogFar.value = this.def.theme.fogFar; shared.uFogCol.value.copy(FOG_CLEAR);
   }
   menuSpin(dt: number): void {
@@ -1529,6 +1548,7 @@ export class World {
   startLaunch(): void {
     if (this.skipLaunch) return;
     this.launch = { t: 0, dur: 4.0 };
+    this.look.gear = 1; this.look.canopy = 1; // 0.24: off the pad with the gear down and the canopy coming shut
     this.turntable.rotation.y = this.turn;
     this.particles.clear();
     this.radioDone.delete('launch');
@@ -1550,7 +1570,7 @@ export class World {
     // the pad sits under the mesa wall, so the nose comes up and the burn goes over the rim
     const CL = 0.72, pitch = sm((t - 1.3) / 0.8) * 0.14 + sm((t - 2.0) / 0.6) * (CL - 0.14);
     const sp = t < 1.3 ? 0.5 : t < 2.6 ? 12 : 60 + burn * 300;
-    fl.place(pad.x + Math.sin(yaw) * run * Math.cos(CL), pad.y + 4.6 + lift + run * Math.sin(CL), pad.z + Math.cos(yaw) * run * Math.cos(CL), yaw, pitch, 0, sp);
+    fl.place(pad.x + Math.sin(yaw) * run * Math.cos(CL), pad.y + PAD_REST + lift + run * Math.sin(CL), pad.z + Math.cos(yaw) * run * Math.cos(CL), yaw, pitch, 0, sp);
     fl.boosting = t >= 2.6; fl.braking = t > 1.3 && t < 2.5; fl.throttleIn = 1; fl.speed = t < 2.6 ? 40 + sm(t / 1.3) * 110 : 300;
     if (t >= 2.6 && t - dt < 2.6) { this.boostFlare = 1; this.audio.boostStart(); this.shake(0.6); }
     // dust blown off the pad while the ship is close to it

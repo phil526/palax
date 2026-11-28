@@ -40,6 +40,7 @@ node scripts/e2e-fight.mjs http://localhost:5173/ [world ...]   # 67 checks on t
 node scripts/e2e-models.mjs http://localhost:5173/ [world ...]  # 89 checks on the 0.21 boss models: moving parts, damage that shows, a shape for each phase, paint and marks, detail, eyes, heartbeat and floor light, things that circle, each boss's own death
 node scripts/e2e-combat.mjs http://localhost:5173/ [world ...]  # 92 checks on the 0.22 combat: the kill chain, flight leaders, multi-lock missiles, scenery you can use, and that a broken flight never closes in
 node scripts/e2e-graphics.mjs http://localhost:5173/ [world ...]  # 140 checks on the 0.23 graphics: glow, cast shadows, heat haze and shock rings, reflections, the far battle, living worlds, scars, impact frames, weather, camera work, and the Settings switches
+node scripts/e2e-ship.mjs http://localhost:5173/ [world ...]  # 72 checks on the 0.24 ship: battle damage, weapons and upgrades you can see, afterburner and dust, lights, moving parts, the finer model, power on the hull, paint and markings, Nero in the cockpit, the pad and the paint screen
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -210,6 +211,21 @@ All ten of the graphics ideas, G1 to G10. All of it is a suggestion until confir
 - **Weather** (`WEATHER` in `src/game/ambient.ts`): 80 to 190 pieces in a box of air round the ship.
 - **Camera work** (`CAM_MOVES` in `src/game/camera.ts`): lean 4.5 degrees, 5 units further back under boost, a close-up of 0.8 seconds with 12 degrees less field of view and 0.3 seconds of slow motion.
 
+### The ship (0.24)
+
+All ten of the ship ideas, S1 to S10. All of it is a suggestion until confirmed. It is looks only: nothing here changes how the ship flies, what it can take or what it does to anything else (`src/game/shiplook.ts` says what happens when; the parts are in `src/entities/sunlance.ts`).
+
+- **Battle damage**: the canopy cracks under 50% armour, panels are missing under 45% (`SHIP_LOOK.crack`, `.holes`). A repair taken after the armour has been under 60% patches the ship.
+- **Weapons you can see**: a pair of guns for each cannon fit; recoil 1.1 voxels over 0.1 seconds; barrels glow above 30% heat (a shot adds 11%, 42% is lost a second); bombs under the belly drawn by count.
+- **Upgrades you can see** (`sunlanceKit`): the ship is built again only when what it carries has changed (`World.refit`).
+- **Engine and air**: afterburner cones under boost; dust below 24 units (`SHIP_LOOK.dustBelow`), never on the pad.
+- **Lights**: landing lights in `SHIP_LOOK.dark` worlds; the underside takes the colour in `SHIP_LOOK.under` (a new `uUnder` in the voxel material).
+- **Moving parts**: air brakes, thrust vanes, canards, landing gear (`GEAR`), a hinged canopy.
+- **Finer model**: `sunlanceFine()` is drawn only when `ShipLook.close` is set (menus, archive, intro, launch).
+- **Power on the hull**: `nosePower()` strips drawn by charge; the shield shell's panels are pushed out as the ripple passes (`ShipLook.rippleStep`).
+- **Paint and markings**: seven schemes in `PAINTS`; `ART_NAMES`; kill marks from `settings.kills` (one for every 25, up to 20); boss marks from the missions finished (up to 5).
+- **Nero**: head look, flinch (0.32 seconds) and a visor that shows blasts of size 4 or more within 560 units ahead.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -329,6 +345,7 @@ src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, r
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/game/props.ts      0.22: scenery beside the route that can be shot to take out what is near it
 src/game/ambient.ts    0.23: weather, the far battle in the sky, scorch marks and burning wrecks
+src/game/shiplook.ts   0.24: how the ship looks from moment to moment: damage, recoil and hot barrels, dust, lights, moving parts, the shield ripple, Nero
 src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines; 0.21: plates, cracks, shape steps, eyes, heartbeat, floor light
 src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses (0.21: redrawn, with their moving parts and their deaths)
 src/game/wingman.ts    the friendly fighter of each mission: chased, saved or lost, then alongside
@@ -475,11 +492,22 @@ These were decided to keep the build moving. None is fixed.
 119. **G9: Nexus has battle smoke and sparks for weather**, after the name its storm already had.
 120. **G10: the close-up comes with 0.3 seconds of slow motion**, and both go with the CAMERA MOVES switch. The close-up is for the last enemy alive of a wave on the rail, not in a boss fight.
 121. **All five graphics switches start on**, on every device. The game does not yet turn any off by itself on a slow machine.
+122. **Ship idea S1: the damage that shows follows the armour as it is now**, so a repair mends the look at once; the patches stay until the ship is hurt badly again or the mission ends.
+123. **S2: hot barrels are a look, not a rule.** The cannons never overheat or slow down.
+124. **S3: every upgrade level shows**, including the two that had nothing to see before (cannon cooling, bomb bay).
+125. **S4: the dust is for flying low anywhere on the route**, not only at set places. Over water it is spray, over lava embers.
+126. **S5: "the dark worlds" are read as Draxis and Nexus.** Lyria and Velta fly in daylight and Koran at dusk; none of those three has landing lights in flight.
+127. **S6: the landing gear is seen only on the pad and at launch**, since the ship never lands in a mission. The ship now rests 0.5 units higher on the pad, on its wheels.
+128. **S7: the sharper close-up version is an extra layer on the same model**, not a second model, so the ship in the hangar is the ship that flies.
+129. **S9: the three new schemes, their names and how they are earned are suggestions**: CRIMSON ACE (a x5 kill chain), FROST BLUE (finish Lyria), MIDNIGHT VIOLET (an S grade). So are the four nose arts and their names.
+130. **S9: one kill mark for every 25 kills, at most 20; one boss mark for each mission finished, at most 5.** Kills are counted from 0.24 on; earlier ones were not recorded.
+131. **S10: Nero is seen from behind in the chase view**, so there his head turning is what shows; the visor is for the cockpit view from outside, the intro and any later cutscene.
 
 ## Not built yet
 
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
-- The ten ship ideas: next. The ten weapon ideas wait to be picked from.
+- The ten weapon ideas wait to be picked from.
+- A cockpit close-up cutscene that shows Nero's visor and head properly (they are built; no scene points a camera at them yet).
 - Turning the costly graphics off by itself on a slow phone (there are switches in Settings).
 - Tuning the graphics by eye on real screens: they have been looked at in test pictures, not on a phone.
 - The six combat ideas not picked: shots sent back on the rails, weak spots on big enemies, a wave bonus, an ace in each world, a set piece in each world, overcharge.

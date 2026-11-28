@@ -127,6 +127,7 @@ export class Powers {
     }
     if (this.wingT > 0 && this.wingInit) for (const p of this.wingPos) { shot(p, 0, POWER.wingDamage, C.pale, 5, 0.7); }
     w.stats.shots += n;
+    w.look.shot(heavy || lvl === 2 ? 0 : this.gunSide); // 0.24 (S2): the barrels kick
     if (heavy) w.audio.heavy(); else w.audio.laser();
     w.shake(heavy ? 0.09 : 0.05);
   }

@@ -53,7 +53,7 @@ export class Wingman {
       const r = this.rig = buildSunlance(paint);
       r.shell.visible = false; r.chargeL.visible = r.chargeR.visible = false; r.stubL.visible = false;
       for (const sc of r.scorch) for (const m of sc) m.visible = false;
-      r.guns.forEach((g, i) => { g.visible = i === 0; });
+      r.guns.forEach((g, i) => { for (const m of g) m.visible = i === 0; });
       for (const m of r.missiles) m.visible = false;
       w.scene.add(r.root);
     }

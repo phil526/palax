@@ -13,7 +13,8 @@ import { Controls, Input } from './game/input';
 import { World } from './game/world';
 import type { Phase } from './game/briefing';
 import { modelByName } from './entities/models';
-import { PAINTS, PAINT_LOCKS, PAINT_NAMES, Paint } from './entities/sunlance';
+import { ART_NAMES, PAINTS, PAINT_LOCKS, PAINT_NAMES, Paint } from './entities/sunlance';
+import { SHIP_LOOK } from './game/shiplook';
 import { CAMPAIGN, LevelId } from './level/level';
 import { LEVELS, built, nextLevel } from './level/levels';
 import { C, KORAN_PALETTE, css } from './palette';
@@ -31,7 +32,7 @@ const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, f
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.23';
+export const VERSION = '0.24';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -202,6 +203,7 @@ class Game {
     this.world.loadLevel('koran'); // the hangar pad is on Koran
     this.level = (CAMPAIGN.includes(this.settings.level as LevelId) && this.isOpen(this.settings.level as LevelId)) ? this.settings.level as LevelId : 'koran';
     this.paintView = this.settings.paint as Paint;
+    this.fitShip();
     this.world.setPaint(this.paintView);
     this.world.menuReset();
     const paint = (d: number) => {
@@ -239,14 +241,17 @@ class Game {
     const s = this.settings;
     const show = (p: Paint) => { if (this.paintView !== p) { this.paintView = p; this.world.setPaint(p); this.world.menuPose(); } };
     const leave = () => { this.paintView = s.paint as Paint; this.world.setPaint(this.paintView); this.world.menuPose(); this.back(); };
+    const art = (d: number) => { s.art = (s.art + d + ART_NAMES.length) % ART_NAMES.length; saveSettings(s); this.audio.select(); }; // 0.24 (S9)
     const m: Menu = new Menu('PAINT', [
       ...PAINTS.map((p) => ({ label: () => PAINT_NAMES[p] + '  ' + (!this.hasPaint(p) ? 'LOCKED' : s.paint === p ? 'FITTED' : 'EARNED'), act: () => { if (!this.hasPaint(p)) { this.audio.deny(); return; } s.paint = p; saveSettings(s); this.audio.select(); }, quiet: true })),
+      { label: () => 'NOSE ART  ' + ART_NAMES[s.art], act: () => art(1), left: () => art(-1), right: () => art(1), quiet: true },
       { label: () => 'BACK', act: leave },
     ], {
       screen: 'paint', w: 170, back: leave,
-      tick: () => { const p = PAINTS[m.sel]; if (p) show(p); },
+      tick: () => show(PAINTS[m.sel] ?? (s.paint as Paint)), // the nose art and BACK rows show the scheme that is fitted
       lines: (): [string, string][] => {
         const p = PAINTS[m.sel];
+        if (m.sel === PAINTS.length) return [['NOSE ART: LEFT / RIGHT TO CHANGE. ' + ART_NAMES[s.art] + '.', COL.pale], [Math.min(20, Math.floor(s.kills / SHIP_LOOK.marksPer)) + ' KILL MARKS UNDER THE CANOPY (ONE FOR EVERY ' + SHIP_LOOK.marksPer + ')', COL.steel]];
         return [[!p ? 'THE SUNLANCE FLIES IN THE LAST SCHEME FITTED.' : this.hasPaint(p) ? (p === 'white' ? 'RESISTANCE WHITE AND GRAPHITE, ORANGE TRIM. THE SUNLANCE AS BUILT.' : s.paint === p ? 'FITTED.' : 'EARNED. PRESS TO FIT IT.') : 'LOCKED: ' + PAINT_LOCKS[p], p && !this.hasPaint(p) ? COL.red : COL.pale],
           [s.paints.length + ' OF ' + PAINTS.length + ' PAINT SCHEMES EARNED', COL.steel]];
       },
@@ -312,6 +317,12 @@ class Game {
   private prologueFrames(): SceneFrame[] { return PROLOGUE.map((page, i) => ({ art: PROLOGUE_ART[i % PROLOGUE_ART.length], text: page.filter((l) => l !== ''), hold: 11, who: 'narrator' })); }
 
   hasPaint(p: Paint): boolean { return this.settings.paints.includes(p); }
+  // 0.24: what the ship carries is taken from the saved campaign: upgrades, nose art, a mark for every so many kills, one for each mission flown.
+  private fitShip(): void {
+    const s = this.settings, w = this.world;
+    w.up = s.upgrades;
+    w.want.art = s.art; w.want.marks = Math.min(20, Math.floor(s.kills / SHIP_LOOK.marksPer)); w.want.bosses = Math.min(5, s.cleared.length);
+  }
 
   // ---- the hangar: salvage from missions buys upgrades for the Sunlance (a suggestion: the brief leaves upgrades open) ----
   private hangarMenu(): Menu {
@@ -649,7 +660,7 @@ class Game {
     this.world.setPaint(this.settings.paint as Paint); // a locked scheme can be looked at on the turntable, not flown
     if (this.settings.level !== this.level) { this.settings.level = this.level; saveSettings(this.settings); }
     this.world.difficulty = this.settings.difficulty;
-    this.world.up = this.settings.upgrades;
+    this.fitShip();
     const other = this.world.def.id !== this.level;
     if (other) this.world.loadLevel(this.level);
     this.musicTest = null;
@@ -706,7 +717,7 @@ class Game {
 
     if (this.mode === 'menu') {
       // the hangar pad: the Sunlance turns on its turntable, Nero waits beside it, the camera drifts
-      w.menuSpin(dt);
+      this.fitShip(); w.menuSpin(dt);
       this.menuCamera();
       this.audio.engine(0, false, false); this.audio.quiet(); this.audio.ambience(0, 0.8); // wind over the pad
     } else {
@@ -729,6 +740,7 @@ class Game {
       if (!this.endShown && (w.complete || w.failed) && !this.menu) {
         this.endShown = true; w.freezePlayer = true;
         this.newPaints = this.earnPaints();
+        this.settings.kills += w.stats.kills; saveSettings(this.settings); // 0.24 (S9): every kill counts toward the marks under the canopy
         if (w.complete) this.record();
         this.open(this.endMenu(w.complete), false);
       }
@@ -784,6 +796,7 @@ class Game {
     else if (w.rails) { px.shadowFocus = this.shFocus.set(w.route(P.z + 150).cx, P.y - 20, P.z + 150); px.shadowR = 300; }
     else { const o = w.boss.origin; px.shadowFocus = this.shFocus.set((P.x + o.x) / 2, (P.y + o.y) / 2, (P.z + o.z) / 2); px.shadowR = 440; }
     w.amb.quiet = this.mode !== 'play';
+    w.look.close = this.mode !== 'play' || !!w.brief || !!w.cine || !!w.launch; // 0.24 (S7): the fine detail is for close-ups
     const mi = this.mode === 'play' ? w.mirror() : null;
     px.mirrorY = mi ? mi.y : null; px.mirrorTer = !!mi && mi.ter;
     shared.uSkyFar.value = this.mode === 'play' ? P.z : 0;
@@ -835,6 +848,7 @@ class Game {
   }
 
   private menuCamera(): void {
+    if (this.camOverride) { const o = this.camOverride, c = this.cam; c.clearViewOffset(); c.position.set(o.pos[0], o.pos[1], o.pos[2]); c.up.set(0, 1, 0); c.lookAt(o.look[0], o.look[1], o.look[2]); if (c.fov !== o.fov) { c.fov = o.fov; c.updateProjectionMatrix(); } return; } // developer view
     const pad = this.world.level.padPos, a = MENU_CAM.a + Math.sin(this.t * 0.11) * 0.16, c = this.cam;
     // the paint screen's list is wider than the old menu was: the camera stands further back and looks further aside
     const wide = this.ui.shown && this.menu?.o.screen === 'paint', r = MENU_CAM.r + (wide ? 5 : 0), side = MENU_CAM.side - (wide ? 6.5 : 0);
@@ -861,6 +875,10 @@ class Game {
     earn('graphite', w.complete);
     earn('gold', st.score - w.chain.bonus >= PAINT_GOALS.score);
     earn('camo', st.kills >= PAINT_GOALS.kills);
+    // 0.24 (S9): three more schemes (suggestions)
+    earn('crimson', w.chain.best >= 5);
+    earn('frost', w.complete && this.level === 'lyria');
+    earn('midnight', w.complete && rankOf(points(st, this.settings.difficulty)) === 'S');
     if (got.length) saveSettings(this.settings);
     return got;
   }

@@ -18,6 +18,7 @@ export interface Settings {
   sharp: boolean; // one-time flag: a saved 456 x 248 from before the sharper picture became the default is moved up once
   glow: boolean; shadows: boolean; mirrors: boolean; // 0.23: glow and heat haze, cast shadows, reflections (each costs some frame rate)
   impact: boolean; camMoves: boolean; // 0.23: impact frames; the camera's bank and its close-up when a wave is cleared
+  art: number; kills: number; // 0.24 (S9): the nose art chosen (0: none), and every kill of the campaign, for the marks under the canopy
   upIsUp: boolean; // one-time flag: saved settings from before 'up is up' became the default are switched over once
 }
 
@@ -44,7 +45,7 @@ export function defaults(): Settings {
     deadzone: 0.15, volume: 0.7, mouseMode: 0, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), shake: true,
     invertX: false, invertRoll: false, upIsUp: true, paint: 'white', paints: ['white'],
     cleared: [], best: {}, grades: {}, salvage: 0, upgrades: {}, music: 0.7, voice: 0.9, recorded: true, view: 0, ink: true, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
-    glow: true, shadows: true, mirrors: true, impact: true, camMoves: true,
+    glow: true, shadows: true, mirrors: true, impact: true, camMoves: true, art: 0, kills: 0,
   };
 }
 
@@ -70,6 +71,8 @@ export function loadSettings(): Settings {
       if (s.view !== 1 && s.view !== 2) s.view = 0;
       s.ink = s.ink !== false;
       for (const k of ['glow', 'shadows', 'mirrors', 'impact', 'camMoves'] as const) s[k] = s[k] !== false;
+      if (![0, 1, 2, 3, 4].includes(s.art)) s.art = 0;
+      if (typeof s.kills !== 'number' || !(s.kills >= 0)) s.kills = 0;
       if (typeof s.level !== 'string') s.level = 'koran';
       if (![0, 1, 2].includes(s.difficulty)) s.difficulty = 1;
       s.intros = s.intros !== false; s.prologueSeen = !!s.prologueSeen;

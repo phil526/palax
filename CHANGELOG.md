@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.24, 28 November 2026
+
+The ship: all ten of the ship ideas (S1 to S10). None of this is in the brief, so all of it is a suggestion until it is confirmed. Nothing was bought. It is looks only: the ship flies, shoots, takes damage and is hit exactly as it did in 0.23.
+
+- **S1. Battle damage.** The scorch marks were already there. Now, under half armour the canopy cracks; under 45% panels are missing from the body and both wings, with ribs and a cable showing through, and the hole in the right wing spits sparks. A repair patches the ship: the holes and the crack go and bare metal plates cover the scars. Hurt again, the plates give way.
+- **S2. Weapons you can see.** Each cannon fit (single, twin, heavy) is its own pair of guns. Barrels kick back when they fire, one side at a time on the first fit, and glow orange to white when they have been firing for a while, then cool. The plasma bombs carried hang under the belly, up to three, and one leaves when it is dropped. The missiles on the rails were already there and still leave when fired.
+- **S3. Upgrades you can see.** Every level of all six hangar upgrades adds parts: armour plates on the nose, then the engines and back, then the wing roots and belly; bigger nozzles, a tank beside each engine and a wider flame for the boost tank; a ring round the nose for each level of charge coils, with lights that brighten as a blast charges; cooling fins by the guns; plates and rails under the wings for the missile racks; bomb bay doors.
+- **S4. Engine and air effects.** A white-hot cone in each exhaust under boost. Dust kicked up beside and behind the ship when it flies within 24 units of the ground (pale puffs that settle to the colour of each world's ground; spray over water, glowing embers over lava). The wisps off the wing tips in hard turns were already there.
+- **S5. Lights.** Landing lights are on in the two dark worlds, Draxis and Nexus, and throw a pool of light on the ground ahead when the ship is within 110 units of it. The instrument panel lights Nero. The underside of the hull picks up the colour of what is below: lava glow on Draxis, ice light on Lyria, less on the others, and more the lower the ship flies. The navigation lights and the strobe were already there.
+- **S6. More moving parts.** Air brakes open on the engine cheeks when braking. Vanes at the nozzles and small canards by the nose follow the stick. On the hangar pad the ship stands on landing gear with the canopy open; at launch the canopy shuts first and the gear folds away once the ship is clear.
+- **S7. Finer model.** Panel lines, intake mouths with slats, warning marks, rescue arrows, a fuel cap, a pitot tube and an aerial on the ship at all times. A further layer of fine detail (rivets, vents, stencils, walkway lines, hinge pins, panel lamps) is drawn only when the camera is close: on the pad, in the paint screen, in the archive, in the intro and at launch.
+- **S8. Power on the hull.** While a blast charges, seven strips light one after another along the nose, and pulse when it is full. A hit on the shield bubble sends a ripple round the shell from the side it landed on.
+- **S9. Paint and markings.** Three more schemes: CRIMSON ACE (reach a x5 kill chain), FROST BLUE (finish the Lyria mission) and MIDNIGHT VIOLET (earn an S grade). Nose art, chosen on the paint screen: NONE, SHARK TEETH, SUNBURST, CHEQUERS or FLAMES. Kill marks under the canopy: one for every 25 kills across all missions, up to 20, counted from now on. A boss mark on the left intake for each mission finished, up to 5.
+- **S10. Nero in the cockpit.** He turns his head to what is locked (or to what a full blast will go for), ducks when the armour is hit, and big blasts ahead flash in his visor and light his helmet.
+
+**Menus**
+
+- The paint screen has the seven schemes, then NOSE ART (left and right change it), then BACK. On the NOSE ART row the pad shows the scheme that is fitted.
+- The ship stands 0.5 units higher on the pad than before, on its wheels.
+
+**Kept**
+
+- Nothing closes in on the ship, and nothing here can be hit or hurts anything. The dust, the sparks and the lights are pictures only.
+- A shield hit still costs no armour, and Nero does not flinch at it.
+
+**Checks**
+
+- New: `scripts/e2e-ship.mjs`, 72 checks. With the older nine suites that is 805.
+- Two older checks were brought up to date: the one that reads the guns (they are pairs now), and the one that counts speed lines under boost, which since 0.23 had been counting the wrong set of lines and passed or failed by chance.
+- The scripted pilot (skill 0.8) flew Koran, Velta, Draxis and Lyria to the end and won each. On Nexus it lost the boss fight once, then won it three times running; in 0.23 it also lost that fight once in three.
+- No Higgsfield credits were spent.
+
 ## 0.23, 28 November 2026
 
 Graphics: all ten of the graphics ideas (G1 to G10), on all five worlds. None of this is in the brief, so all of it is a suggestion until it is confirmed. Nothing was bought: every effect is worked out by the game as it draws.

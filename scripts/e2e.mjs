@@ -375,7 +375,7 @@ check('Sunlance: banks on a spring, the nose leads a climb or dive and Nero turn
 check('Sunlance: a barrel roll draws ribbons off both wing tips', an.ribbons > 20 && an.idle === 0, JSON.stringify({ ribbons: an.ribbons, idle: an.idle }));
 await fresh();
 const hp9 = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, r = w.rig; w.god = true; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); P.sim(0.5, {});
-  const guns = []; for (const l of [1, 2, 3]) { w.pw.cannon = l; P.sim(0.1, {}); guns.push(r.guns.map((g) => +g.visible).join('') + '@' + r.gunL.z.toFixed(2)); }
+  const guns = []; for (const l of [1, 2, 3]) { w.pw.cannon = l; P.sim(0.1, {}); guns.push(r.guns.map((g) => +g.every((m) => m.visible)).join('') + '@' + r.gunL.z.toFixed(2)); }
   w.pw.cannon = 1; w.missileLevel = 3; w.missileCd = 0; P.sim(0.1, {}); const racked = r.missiles.filter((m) => m.visible).length;
   P.sim(0.9, { fire: true }); const glow = r.chargeL.visible && r.chargeR.visible, gs = r.chargeL.scale.x; P.sim(1.2, { fire: true }); let full = 0; for (let i = 0; i < 20; i++) { P.sim(1 / 60, { fire: true }); full = Math.max(full, r.chargeL.scale.x); }
   return { guns, racked, glow, gs, full, charge: w.pw.charge }; });
@@ -448,7 +448,7 @@ check('blasts: a white flash, a shock ring, tumbling debris and smoke that linge
 await fresh();
 const gl = await ev(() => { const P = window.__palax, w = P.world, fx = w.fx; w.god = true; P.sim(1.2, {}); const idle = w.boltR.mesh.count, l0 = fx.lightCount;
   P.sim(0.6, { fire: true }); const bolts = w.bolts.filter((b) => b.active).length, drawn = w.boltR.mesh.count, l1 = fx.lightCount;
-  P.sim(1.5, {}); P.sim(1.2, { boost: true }); const k = fx.speedK, lines = w.boltR.mesh.count, lb = fx.lightCount; P.sim(2.5, {}); return { idle, l0, bolts, drawn, l1, k, lines, lb, k2: fx.speedK }; });
+  P.sim(1.5, {}); P.sim(1.2, { boost: true }); const k = fx.speedK, lines = w.amb.dull.mesh.count - w.amb.drawn.weather - w.amb.drawn.far, lb = fx.lightCount; /* since 0.23 the speed lines are drawn with the weather, by the renderer that throws no halo */ P.sim(2.5, {}); return { idle, l0, bolts, drawn, l1, k, lines, lb, k2: fx.speedK }; });
 check('weapons and speed: bolts carry a hot core and a tail and light what they pass; boost brings speed lines and engine glow, and a few lines stay at cruise', gl.l0 === 0 && gl.bolts >= 3 && gl.drawn >= gl.bolts * 2.5 && gl.l1 >= 1 && gl.k > 0.9 && gl.lines >= 20 && gl.lb >= 1 && gl.k2 > 0.1 && gl.k2 < 0.2, JSON.stringify(gl));
 await fresh();
 const gg = await ev(() => { const P = window.__palax, w = P.world, fx = w.fx; w.god = true; const out = [];

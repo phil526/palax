@@ -156,7 +156,7 @@ void main(){
 
 const VOX_FRAG = /* glsl */ `
 ${COMMON}
-uniform float uFlash; uniform vec3 uFlashCol; uniform float uUnlit; uniform float uDither; uniform float uFogAmt; uniform float uRim; uniform float uInk; uniform float uGlowAmt; uniform float uHeat;
+uniform float uFlash; uniform vec3 uFlashCol; uniform float uUnlit; uniform float uDither; uniform float uFogAmt; uniform float uRim; uniform float uInk; uniform float uGlowAmt; uniform float uHeat; uniform vec4 uUnder;
 varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi;
 void main(){
   if (uDither < 0.999 && bayer4(gl_FragCoord.xy) > uDither) discard;
@@ -169,6 +169,8 @@ void main(){
   float rim = 1.0 - abs(dot(n, vd)); rim = rim * rim * rim * uRim * (1.0 - emi) * (0.4 + 0.6 * max(dot(n, uLight), 0.0));
   col += vec3(1.0, 0.86, 0.6) * rim * 0.5;
   col += vCol * glow(vW, n) * (1.0 - emi) + glow(vW, n) * 0.12 * (1.0 - emi);
+  // 0.24 (S5): faces turned to the ground pick up its light (lava, ice, a lit deck)
+  col += uUnder.rgb * uUnder.a * (max(-n.y, 0.0) + (1.0 - abs(n.y)) * 0.22) * (1.0 - emi);
   col = mix(col, uFlashCol, uFlash);
   col = applyFog(col, vW, mix(uFogAmt, uFogAmt * 0.55, emi));
   gl_FragColor = vec4(col, inkA(vW, uInk));
@@ -191,6 +193,7 @@ export function voxMaterial(o: VoxMatOpts = {}): THREE.ShaderMaterial {
       uInk: { value: o.ink ? 1 : 0 },
       uGlowAmt: { value: o.glow ?? 1 },
       uHeat: { value: o.heat ?? 0 },
+      uUnder: { value: new THREE.Vector4(0, 0, 0, 0) },
     },
     vertexShader: VOX_VERT,
     fragmentShader: VOX_FRAG,
