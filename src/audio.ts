@@ -130,6 +130,7 @@ export class Audio {
     let a = this.bank.get(name);
     if (!a) this.bank.set(name, (a = []));
     a[take] = b;
+    if (name.startsWith('tune')) this.raw.get(name)![take] = new Float32Array(0); // the loops are long: keep one copy
   }
   // make sure a sound exists right now (the loops need their beds at once)
   private need(name: string): AudioBuffer { if (!this.raw.get(name)?.[0]) this.keep(name, 0, render(name, 0)); return this.bank.get(name)![0]; }
@@ -220,23 +221,27 @@ export class Audio {
     src.start(now + delay);
   }
   // One piece of music at a time: a new one, or none, fades the last one out.
-  private mus: { src: AudioBufferSourceNode; g: GainNode; name: string } | null = null;
+  private mus: { src: AudioBufferSourceNode; g: GainNode; name: string; vol: number } | null = null;
   get playing(): string | null { return this.mus ? this.mus.name : null; }
-  music(name: string | null, vol = 0.6): void {
+  musicVol = 0.7;
+  setMusic(v: number): void { this.musicVol = v; if (this.ctx && this.mus) this.mus.g.gain.setTargetAtTime(this.mus.vol * v, this.ctx.currentTime, 0.05); }
+  has(name: string): boolean { return !!this.bank.get(name)?.[0]; }
+  music(name: string | null, vol = 0.6, loop = false): void {
     this.played['music:' + name] = (this.played['music:' + name] ?? 0) + 1;
     const ctx = this.ctx;
     if (!ctx) return;
     const now = ctx.currentTime;
     if (this.mus) {
       const m = this.mus; this.mus = null;
-      try { m.g.gain.cancelScheduledValues(now); m.g.gain.setValueAtTime(m.g.gain.value, now); m.g.gain.linearRampToValueAtTime(0, now + 0.4); m.src.stop(now + 0.45); } catch { /* already over */ }
+      try { m.g.gain.cancelScheduledValues(now); m.g.gain.setValueAtTime(m.g.gain.value, now); m.g.gain.linearRampToValueAtTime(0, now + 0.6); m.src.stop(now + 0.65); } catch { /* already over */ }
     }
     const b = name ? this.bank.get(name)?.[0] : null;
     if (!name || !b) return;
     const src = ctx.createBufferSource(), g = ctx.createGain(), send = ctx.createGain();
-    src.buffer = b; g.gain.value = vol; send.gain.value = 0.22;
+    src.buffer = b; src.loop = loop; send.gain.value = loop ? 0.08 : 0.22;
+    if (loop) { g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(vol * this.musicVol, now + 0.5); } else g.gain.value = vol * this.musicVol;
     src.connect(g); g.connect(this.bus); g.connect(send); send.connect(this.verb);
-    const me = { src, g, name };
+    const me = { src, g, name, vol };
     src.onended = () => { if (this.mus === me) this.mus = null; };
     src.start(now + 0.02);
     this.mus = me;

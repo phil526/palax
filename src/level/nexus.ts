@@ -3,8 +3,9 @@ import { C, N, NEXUS_PALETTE } from '../palette';
 import { LEGION } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
 import type { EnemyKind, LevelDef } from './level';
-import { Scenery, rnd } from './scene';
-import { LANE, TerrainDef, routeAt } from './terrain';
+import { Scenery, riverX, rnd, routeAt, was } from './scene';
+import { LEN, far, ins } from './far';
+import { LANE, TerrainDef, routeAt as routeNow } from './terrain';
 
 // Nexus: Ringfall Assault. The capital's orbital ring, with the planet turning below: through the
 // defence ring's guns, down a corridor still full of civilian traffic, under the ring spine the
@@ -40,6 +41,9 @@ export const NEXUS: LevelDef = {
     [{ z: 3400, k: [BU, DT, DT, DT, DT], shield: 0 }, { z: 3900, k: [BU, RZ, RZ, RZ] }],
     [{ z: 4450, k: [PH, RZ, RZ, RZ] }, { z: 4720, k: [SC, SE, SE, SE, SE] }, { z: 4990, k: [PH, DT, DT, DT] }],
   ],
+  farWaves: [[0, 780, [SE, SE, SE, SE]], [0, 1220, [SC, RZ, RZ, RZ]], [1, 220, [DT, DT, DT, DT]], [1, 700, [SK, SK, SE, SE, SE]], [1, 1160, [SC, SC, RZ, RZ]],
+    [2, 220, [RZ, RZ, RZ, RZ]], [2, 700, [SE, SE, SE, SE, SE], 0], [2, 1160, [SC, DT, DT, DT]]],
+  farPickups: [['repair', 0, 1000, 30, 6], ['missile', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
   railPickups: [['cannon', 620, 30, 0], ['wing', 1300, -34, 6], ['repair', 2200, 36, 6], ['rapid', 2900, -30, 8], ['missile', 3550, 32, 8], ['overdrive', 4250, -32, 4], ['repairL', 4900, 34, 6], ['shield', 5300, -30, 4], ['bomb', 5560, 30, 4]],
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
   // off the main line: low on the left in the dockyard, under the hull in the second cradle
@@ -86,21 +90,30 @@ export class Nexus extends Scenery {
   constructor() {
     super();
     const c = this.chunks();
-    this.city(c.at);
-    this.deck(c.at);
+    this.now(() => { this.city(c.at); this.deck(c.at); });
     this.defence(c.at);
     this.corridor(c.at);
     this.spine(c.at);
     this.docks(c.at);
     this.skyline(c.at);
     this.arena(c.at);
+    // the new stretches: the corridor runs on through the trade quarter, the spine through its
+    // outer ring, and the dockyard has a second basin
+    this.now(() => {
+      const at = c.at;
+      this.corridorRun(at, ins(0, 40), ins(0, LEN - 40), 15);
+      this.spineRun(at, ins(1, 40), ins(1, LEN - 20), 1);
+      for (const [d, off, h] of [[240, 196, 42], [760, -190, 44], [1260, 190, 40]]) this.standard(at(ins(1, d)), routeAt(ins(1, d)).cx + off, ins(1, d), h);
+      for (const [d, side, len] of [[220, -1, 150], [520, 1, 170], [860, -1, 160], [1200, 1, 140]] as [number, number, number][]) this.hull(at(ins(2, d)), ins(2, d), side, len);
+      this.dockRun(at, ins(2, 40), ins(2, LEN - 40));
+    });
     c.done();
     this.finish();
   }
 
   animate(t: number): void {
     super.animate(t);
-    for (const m of this.traffic ?? []) { const u = m.userData; m.position.z = u.z0 + ((((t * u.v + u.ph) % u.span) + u.span) % u.span); }
+    for (const m of this.traffic ?? []) { const u = m.userData; m.position.z = u.z0 + ((((t * u.v + u.ph) % u.span) + u.span) % u.span); m.position.x = routeNow(m.position.z).cx + u.off; } // each follows the bends of the route
   }
 
   // ---- pieces --------------------------------------------------------------------------------------
@@ -135,7 +148,7 @@ export class Nexus extends Scenery {
       else { m.box(0, 0, 0, 9 * s, 2.4 * s, 9 * s, col, false, false); m.box(0, 1.6 * s, 0, 4 * s, 1.6 * s, 4 * s, N.violetHi, true, false); }
       m.box(0, 0, -dir * (kind === 1 ? 11.4 : 6.2) * s, 3 * s, 1.6 * s, 0.8, dir > 0 ? C.orange : C.pale, true, false); // tail lamps, or head lamps coming the other way
       const zc = z0 + span / 2, mesh = this.mover(m, routeAt(zc).cx + off, routeAt(zc).floor + y, z0, 'bob', 0.8, 1.2, i + seed);
-      mesh.userData = { z0, span, v, ph: (i / n) * span + rnd(seed + i * 9) * 30 };
+      mesh.userData = { z0: this.Z(z0), span, v, off, ph: (i / n) * span + rnd(seed + i * 9) * 30 };
       this.traffic.push(mesh);
     }
   }
@@ -149,12 +162,12 @@ export class Nexus extends Scenery {
 
   // ---- the city on the ring, either side of the route the whole way ----------------------------------------
   private city(at: At): void {
-    for (let z = -400, i = 0; z < 7250; z += 74, i++) {
+    for (let z = -400, i = 0; z < far(7250); z += 74, i++) {
       for (const side of [-1, 1]) {
         const p = routeAt(z), seed = i * 2.3 + side;
         if (rnd(seed) < 0.25) continue;
         const x = (p.hw > 60 ? this.wallX(z, side, 200) : side * 80) + side * (46 + rnd(seed + 2) * 130);
-        const tall = z > 4350 && z < 5800 ? 1.7 : 1;
+        const zo = was(z), tall = zo > 4450 && zo < 5800 ? 1.7 : 1;
         this.block(at(z), x, z, 30 + rnd(seed + 3) * 26, 30 + rnd(seed + 4) * 30, (50 + rnd(seed + 5) * 130) * tall, side, seed);
       }
     }
@@ -162,7 +175,7 @@ export class Nexus extends Scenery {
 
   // ---- the deck under the ship: guide lights down the middle, hatches, pipes ----------------------------------
   private deck(at: At): void {
-    for (let z = 380, i = 0; z < 5780; z += 12, i++) {
+    for (let z = 380, i = 0; z < far(5780); z += 12, i++) {
       const m = at(z), p = routeAt(z), y = this.g(p.cx, z);
       if (i % 2 === 0) m.box(p.cx, y + 0.5, z, 2.4, 1, 6, i % 8 === 0 ? C.amber : C.cyan, true, false);
       for (const s of [-1, 1]) if (i % 4 === 1) m.box(p.cx + s * (LANE - 8), this.g(p.cx + s * (LANE - 8), z) + 0.5, z, 1.6, 1, 8, N.violetHi, true, false);
@@ -191,10 +204,14 @@ export class Nexus extends Scenery {
 
   // ---- 2. traffic corridor: lines of civilian craft, signs, walkways -----------------------------------------------
   private corridor(at: At): void {
-    this.lane(LANE + 46, 60, 900, 1500, 9, 60, 1); this.lane(-(LANE + 50), 96, 900, 1500, 9, -70, 2);
-    this.lane(LANE + 80, 130, 900, 1500, 7, 90, 3); this.lane(-(LANE + 84), 40, 900, 1500, 8, -50, 4);
-    this.lane(40, 196, 900, 1500, 7, 80, 5); this.lane(-50, 214, 900, 1500, 7, -64, 6);
-    for (let z = 960, i = 0; z < 2330; z += 96, i++) {
+    const L = 1500 + LEN; // the lines of traffic run on through the new stretch
+    this.lane(LANE + 46, 60, 900, L, 17, 60, 1); this.lane(-(LANE + 50), 96, 900, L, 17, -70, 2);
+    this.lane(LANE + 80, 130, 900, L, 13, 90, 3); this.lane(-(LANE + 84), 40, 900, L, 15, -50, 4);
+    this.lane(40, 196, 900, L, 13, 80, 5); this.lane(-50, 214, 900, L, 13, -64, 6);
+    this.corridorRun(at, 960, 2330, 0);
+  }
+  private corridorRun(at: At, z0: number, z1: number, i0: number): void {
+    for (let z = z0, i = i0; z < z1; z += 96, i++) {
       this.sign(at(z), z, i % 2 ? 1 : -1, 60 + (i % 3) * 30, 30 + (i % 4) * 8, 12 + (i % 2) * 8, [C.cyan, N.violetHi, C.amber, C.red][i % 4]);
       if (i % 2 === 0) this.span(at(z + 40), z + 40, 168 + (i % 3) * 16, 5, 12, N.hull2, N.hull3, i % 4 ? C.cyan : N.violetHi);
     }
@@ -202,21 +219,29 @@ export class Nexus extends Scenery {
 
   // ---- 3. the ring spine: one great beam overhead, ribs down to the walls, and the Legion's colours on it --------
   private spine(at: At): void {
-    for (let z = 2370, i = 0; z < 3340; z += 40, i++) {
+    this.spineRun(at, 2370, 3340, 0);
+    this.gun(at(2640), 2640, 1, 2, 60, N.hull2, C.graphite); this.gun(at(3080), 3080, -1, 2, 60, N.hull2, C.graphite);
+    for (const [z, off, h] of [[2460, -196, 42], [2760, 190, 44], [2980, -186, 40], [3240, 192, 44]]) this.standard(at(z), routeAt(z).cx + off, z, h);
+  }
+  private spineRun(at: At, z0: number, z1: number, i0: number): void {
+    for (let z = z0, i = i0; z < z1; z += 40, i++) {
       const m = at(z), p = routeAt(z), yt = p.floor + 184;
       m.box(p.cx, yt, z + 20, 44, 16, 40.6, i % 2 ? N.hull1 : N.hull2, false, false); m.box(p.cx, yt - 9, z + 20, 14, 2, 40.6, N.hull0, false, false);
       (i % 2 ? this.blinkA : this.blinkB).box(p.cx, yt - 10.4, z + 20, 4, 1.4, 16, C.red, true, false);
       if (i % 3 === 0) this.arch(m, z, 172, 10, N.hull2, N.hull3, 6, 12, i % 2 ? C.red : -1);
       if (i % 6 === 2) m.box(p.cx, yt - 22, z + 20, 9, 24, 0.8, C.darkred, false, false); // a banner hung from the beam
     }
-    this.gun(at(2640), 2640, 1, 2, 60, N.hull2, C.graphite); this.gun(at(3080), 3080, -1, 2, 60, N.hull2, C.graphite);
-    for (const [z, off, h] of [[2460, -196, 42], [2760, 190, 44], [2980, -186, 40], [3240, 192, 44]]) this.standard(at(z), routeAt(z).cx + off, z, h);
   }
 
   // ---- 4. dockyard: hulls in their cradles, gantry cranes, stacks of containers -------------------------------------
   private docks(at: At): void {
-    for (const [z, side, len] of [[3560, 1, 150], [3960, 1, 170], [3760, -1, 160], [4180, -1, 140]] as [number, number, number][]) {
-      const m = at(z), p = routeAt(z), x = p.cx + side * (LANE + 82), y = this.g(x, z) + 38;
+    for (const [z, side, len] of [[3560, 1, 150], [3960, 1, 170], [3760, -1, 160], [4180, -1, 140]] as [number, number, number][]) this.hull(at(z), z, side, len);
+    this.dockRun(at, 3460, 4400);
+  }
+  // A hull under construction in its cradle, with a gantry crane astride it.
+  private hull(m: VoxModel, z: number, side: number, len: number): void {
+    {
+      const p = routeAt(z), x = p.cx + side * (LANE + 82), y = this.g(x, z) + 38;
       // a hull under construction: frames at the bow, plated toward the stern
       for (let k = 0; k < len; k += 14) {
         const q = k / len, w = 44 * Math.sin(Math.PI * (0.15 + q * 0.75));
@@ -229,11 +254,13 @@ export class Nexus extends Scenery {
       m.box(x, y + 76, z, 74, 6, 8, C.amber, false, false); m.box(x - side * 12, y + 62, z, 2, 24, 2, C.steel, false, false); m.box(x - side * 12, y + 48, z, 8, 5, 8, N.hull3, false, false);
       (side > 0 ? this.blinkA : this.blinkB).box(x, y + 81, z, 3, 3, 3, C.red, true, false);
     }
-    for (let z = 3460, i = 0; z < 4400; z += 52, i++) { // containers stacked along the foot of the walls
+  }
+  private dockRun(at: At, z0: number, z1: number): void {
+    for (let z = z0, i = 0; z < z1; z += 52, i++) { // containers stacked along the foot of the walls
       const side = i % 2 ? 1 : -1, p = routeAt(z), x = this.wallX(z, side, p.floor + 30) - side * 16, y = this.g(x, z), m = at(z);
       for (let k = 0; k < 1 + (i % 3); k++) m.box(x + (k % 2) * 3, y + 5 + k * 10, z, 12, 10, 28, [C.orange, N.hull3, C.blue, C.darkred, C.teal][(i + k) % 5], false, false);
     }
-    for (let z = 3480, i = 0; z < 4400; z += 150, i++) this.span(at(z), z, 186 + (i % 2) * 16, 6, 8, C.amber, N.hull3, C.amber);
+    for (let z = z0 + 20, i = 0; z < z1; z += 150, i++) this.span(at(z), z, 186 + (i % 2) * 16, 6, 8, C.amber, N.hull3, C.amber);
   }
 
   // ---- 5. capital skybridges: the tallest towers, and bridges between them over the ship ---------------------------

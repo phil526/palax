@@ -172,10 +172,7 @@ export function rigHull(): VoxModel {
   m.sym(22, 68.5, 84, 5, 5, 22, C.steel, false, false);
   m.box(0, 69, 84, 26, 6, 14, C.graphite);
   for (const i of [-1, 0, 1]) for (const j of [-1, 1]) m.box(i * 8, 72.6, 84 + j * 3.5, 4, 1.2, 4, C.red, false, false);
-  m.sym(40, 76, 86, 13, 52, 13, C.rustDeep);
-  m.sym(40, 66, 86, 15, 3, 15, C.graphite, false, false);
-  m.sym(40, 90, 86, 15, 3, 15, C.graphite, false, false);
-  m.sym(40, 103, 86, 16, 3, 16, C.gunmetal, false, false);
+  // (the two tall vent stacks are parts of their own, rigStack(), so that they can be shot down)
   m.sym(54, 66, 86, 8, 32, 8, C.rust);
   m.sym(54, 81, 86, 10, 2.4, 10, C.graphite, false, false);
   m.sym(47, 60, 86, 6, 4, 4, C.steel, false, false);
@@ -302,6 +299,29 @@ export function rigPlinth(): VoxModel {
   return m;
 }
 
+// One of the two tall vent stacks at the stern (sx 1 or -1), its glowing mouth, and what is left
+// standing when it has been shot down.
+export function rigStack(sx: number): VoxModel {
+  const m = new VoxModel(), x = sx * 40;
+  m.box(x, 76, 86, 13, 52, 13, C.rustDeep, false, false);
+  m.box(x, 66, 86, 15, 3, 15, C.graphite, false, false);
+  m.box(x, 90, 86, 15, 3, 15, C.graphite, false, false);
+  m.box(x, 103, 86, 16, 3, 16, C.gunmetal, false, false);
+  m.box(x, 80, 79.2, 6, 14, 0.8, C.amber, false, false); // a warning panel, so it reads as something to shoot
+  m.box(x, 80, 79, 3, 9, 0.6, C.shadow, false, false);
+  return m;
+}
+export function rigStackGlow(sx: number): VoxModel { return new VoxModel().box(sx * 40, 104.9, 86, 9, 1, 9, C.orange, true, false); }
+export function rigStackStub(sx: number): VoxModel {
+  const m = new VoxModel(), x = sx * 40;
+  m.box(x, 58, 86, 13, 16, 13, C.shadow, false, false);
+  m.box(x, 66, 86, 15, 3, 15, C.graphite, false, false);
+  m.box(x - 3, 70, 84, 5, 6, 6, C.rustDeep, false, false);
+  m.box(x + 4, 69, 89, 4, 4, 4, C.graphite, false, false);
+  m.box(x, 67.8, 86, 8, 0.8, 8, C.magma, true, false);
+  return m;
+}
+
 // Everything else that glows once the rig wakes: windows, stacks, engines.
 export function rigLights(): VoxModel {
   const m = new VoxModel();
@@ -309,7 +329,6 @@ export function rigLights(): VoxModel {
   m.box(20, 92, 29.1, 44, 5, 0.8, C.amber, true, false);
   m.box(46.9, 92, 52, 0.8, 3.5, 28, C.amber, true, false);
   m.sym(42.6, 64, -60, 0.8, 4, 14, C.amber, true, false);
-  m.sym(40, 104.9, 86, 9, 1, 9, C.orange, true, false);
   m.sym(54, 82.4, 86, 5, 0.8, 5, C.orange, true, false);
   m.sym(12, 58, 95.2, 7, 8, 0.8, C.magma, true, false);
   m.sym(27.4, 52.5, 6, 0.8, 2, 26, C.orange, true, false);

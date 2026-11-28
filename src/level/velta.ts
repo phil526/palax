@@ -2,8 +2,9 @@ import { C, V, VELTA_PALETTE } from '../palette';
 import { VERDANT } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
 import type { EnemyKind, LevelDef } from './level';
-import { Scenery, rnd } from './scene';
-import { LANE, TerrainDef, riverX, routeAt } from './terrain';
+import { Scenery, riverX, rnd, routeAt, was } from './scene';
+import { LEN, far, ins } from './far';
+import { LANE, TerrainDef } from './terrain';
 
 // Velta: Skyroot Pursuit. A jungle valley under trees the size of mountains: the upper canopy,
 // tunnels of root, a field of floating islands and spores, the flank of a Living Ark, the
@@ -46,6 +47,9 @@ export const VELTA: LevelDef = {
     [{ z: 3400, k: [TH, TH, TH, TH, BW] }, { z: 3900, k: [BC, BW, BW, BW, BW], shield: 0 }],
     [{ z: 4450, k: [SP, SP, SP, SP, TH] }, { z: 4720, k: [BW, BW, BW, TH, TH] }, { z: 4990, k: [SP, SP, SP, SP, SP], shield: 0 }],
   ],
+  farWaves: [[0, 780, [BW, BW, SP, SP]], [0, 1220, [TH, TH, TH, TH]], [1, 220, [SP, SP, SP, SP]], [1, 700, [BW, BW, BW, SP, SP]], [1, 1160, [TH, TH, TH, TH], 0],
+    [2, 220, [BW, BW, BW, BW]], [2, 700, [BC, TH, TH, TH]], [2, 1160, [SP, SP, SP, TH, TH]]],
+  farPickups: [['repair', 0, 1000, 30, 6], ['rapid', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
   // the first of the stronger power-ups: wing drones in the tunnels and the shield bubble before the sanctum
   railPickups: [['cannon', 620, 30, 0], ['wing', 1700, -34, 8], ['repair', 2560, 36, 6], ['missile', 3300, -30, 10], ['shield', 4350, 32, 4], ['repairL', 5050, -34, 6], ['bomb', 5540, 30, 4]],
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
@@ -93,15 +97,23 @@ export class Velta extends Scenery {
     super();
     const c = this.chunks(), r = this.chunks();
     this.river(VELTA.theme.liquid!, VELTA_TERRAIN.channel!.depth);
-    this.forest(c.at);
+    this.now(() => this.forest(c.at));
     this.canopy(c.at);
     this.tunnels(c.at);
     this.sporeField(c.at);
-    this.ark(c.at);
+    this.ark(c.at, 3470, 4350, true);
     this.sanctum(c.at);
     this.arena(c.at);
-    this.falls(c.at);
-    this.floor(c.at, r.at);
+    this.falls(c.at, [[330, -1], [860, 1], [1180, -1], [2460, 1], [2740, -1], [3050, 1], [3600, -1], [4040, -1], [4420, 1], [5800, -1], [6200, 1], [6700, -1]]);
+    // the new stretches: the tunnels open into a root hollow, the spore field runs on, and a second Ark lies behind the first
+    this.now(() => {
+      this.tunnelRun(c.at, ins(0, 60), ins(0, LEN - 40), 90, 1.25);
+      for (const [d, off] of [[420, -70], [980, 78]]) this.rootColumn(c.at(ins(0, d)), ins(0, d), off, 196);
+      this.sporeRun(c.at, ins(1, 30), ins(1, LEN - 30), 40);
+      this.ark(c.at, ins(2, 260), ins(2, 1180), false);
+      this.falls(c.at, [[ins(0, 330), 1], [ins(0, 1120), -1], [ins(1, 260), -1], [ins(1, 900), 1], [ins(2, 120), -1], [ins(2, 1340), -1]]);
+      this.floor(c.at, r.at);
+    });
     c.done(); r.done(true);
     this.finish();
   }
@@ -192,9 +204,9 @@ export class Velta extends Scenery {
 
   // ---- the forest that walls the valley -------------------------------------------------------
   private forest(at: At): void {
-    for (let z = -420, i = 0; z < 7250; z += 96, i++) {
-      const side = i % 2 ? 1 : -1, p = routeAt(z);
-      if (z > 3440 && z < 4380 && side > 0) continue; // the Ark lies along that side
+    for (let z = -420, i = 0; z < far(7250); z += 96, i++) {
+      const side = i % 2 ? 1 : -1, p = routeAt(z), zo = was(z);
+      if (side > 0 && ((zo > 3440 && zo < 4380) || (z > ins(2, 230) && z < ins(2, 1210)))) continue; // the Arks lie along that side
       const x = (p.hw > 60 ? this.wallX(z, side, p.floor + 150) : side * 80) + side * (54 + rnd(i * 1.7) * 150);
       this.tree(at(z), x, z, 15 + rnd(i * 2.3) * 16, 250 + rnd(i * 4.1) * 230, i * 1.37);
       if (i % 3 === 0) { const x2 = x + side * (150 + rnd(i) * 100); this.tree(at(z), x2, z + 40, 20 + rnd(i * 5.3) * 14, 330 + rnd(i * 6.1) * 200, i * 2.9); }
@@ -217,7 +229,20 @@ export class Velta extends Scenery {
 
   // ---- 2. root tunnels -------------------------------------------------------------------------------------
   private tunnels(at: At): void {
-    for (let z = 940, i = 0; z < 2330; z += 52 + rnd(i) * 22, i++) {
+    this.tunnelRun(at, 940, 2330, 0, 1);
+    for (const [z, off] of [[1240, 72], [1560, -84], [2200, 66]]) this.rootColumn(at(z), z, off, 196);
+    // roots along the walls, like pipes
+    for (const [z0, z1, side, lift] of [[980, 1500, 1, 40], [1300, 1900, -1, 56], [1760, 2300, 1, 34]]) {
+      for (let z = z0, i = 0; z < z1; z += 14, i++) {
+        const y = routeAt(z).floor + lift + Math.sin(z / 70) * 9, x = this.wallX(z, side, y + 6) - side * 5;
+        at(z).box(x, y, z + 7, 7, 7, 14.6, i % 5 === 2 ? V.earth1 : V.root, false, false);
+        if (i % 9 === 4) this.bulb(at(z), x, z + 7, 6, C.teal, y + 3);
+      }
+    }
+  }
+  // Arches of root over the lane from z0 to z1 (gap: how much wider apart than in the tunnels proper).
+  private tunnelRun(at: At, z0: number, z1: number, i0: number, gap: number): void {
+    for (let z = z0, i = i0; z < z1; z += (52 + rnd(i) * 22) * gap, i++) {
       const m = at(z), top = 186 + rnd(i * 3.7) * 40, th = 11 + rnd(i * 2.1) * 9;
       this.arch(m, z, top, th, i % 3 ? V.root : V.earth1, V.moss, 4, th * (0.9 + rnd(i * 9.1) * 0.8), i % 4 === 0 ? V.earth0 : -1);
       const p = routeAt(z), half = p.hw + 16;
@@ -231,15 +256,6 @@ export class Velta extends Scenery {
       // moss curtains under the crown of every other arch, high over the ship
       if (i % 2 === 0) for (let q = -2; q <= 2; q++) { const l = 6 + rnd(i * 3 + q) * 12; m.box(p.cx + q * 34, this.archY(z, top, th, (q * 34) / half) - l / 2, z, 9, l, 1.2, q % 2 ? V.moss : V.leaf, false, false); }
     }
-    for (const [z, off] of [[1240, 72], [1560, -84], [2200, 66]]) this.rootColumn(at(z), z, off, 196);
-    // roots along the walls, like pipes
-    for (const [z0, z1, side, lift] of [[980, 1500, 1, 40], [1300, 1900, -1, 56], [1760, 2300, 1, 34]]) {
-      for (let z = z0, i = 0; z < z1; z += 14, i++) {
-        const y = routeAt(z).floor + lift + Math.sin(z / 70) * 9, x = this.wallX(z, side, y + 6) - side * 5;
-        at(z).box(x, y, z + 7, 7, 7, 14.6, i % 5 === 2 ? V.earth1 : V.root, false, false);
-        if (i % 9 === 4) this.bulb(at(z), x, z + 7, 6, C.teal, y + 3);
-      }
-    }
   }
 
   // ---- 3. spore field: floating islands ---------------------------------------------------------------------------
@@ -249,19 +265,31 @@ export class Velta extends Scenery {
       [2950, 232, 132, 38], [3040, -246, 84, 34], [3110, 96, 240, 30], [3200, -236, 170, 32], [3290, 240, 70, 30],
     ];
     isl.forEach(([z, off, y, r], i) => { const p = routeAt(z); this.island(p.cx + off, p.floor + y, z, r, i * 3.3 + 1); });
-    for (let z = 2380, i = 0; z < 3360; z += 44, i++) {
-      const p = routeAt(z), side = i % 2 ? 1 : -1, hi = i % 3 === 0;
-      this.spores(p.cx + (hi ? (rnd(i) - 0.5) * 200 : side * (LANE + 36 + rnd(i * 2) * 60)), p.floor + (hi ? 176 + rnd(i * 3) * 40 : 36 + rnd(i * 4) * 100), z, 5, 40, i * 1.9 + 4);
-    }
+    this.sporeDrift(2380, 3360, 0);
     // the hollow stump that hides the extra life, low on the left
     const hl = VELTA.hiddenLife!, m = at(hl.z), y = this.g(hl.x, hl.z);
     for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283; if (k === 6) continue; m.box(hl.x + Math.cos(a) * 21, y + 26 + (k % 3) * 9, hl.z + Math.sin(a) * 21, 15, 62 + (k % 3) * 18, 15, k % 2 ? V.root : V.earth1, false, false); }
     this.bulb(m, hl.x + 6, hl.z + 14, 20, V.violetHi); this.bulb(m, hl.x - 12, hl.z - 30, 12, C.teal);
   }
 
+  private sporeDrift(z0: number, z1: number, i0: number): void {
+    for (let z = z0, i = i0; z < z1; z += 44, i++) {
+      const p = routeAt(z), side = i % 2 ? 1 : -1, hi = i % 3 === 0;
+      this.spores(p.cx + (hi ? (rnd(i) - 0.5) * 200 : side * (LANE + 36 + rnd(i * 2) * 60)), p.floor + (hi ? 176 + rnd(i * 3) * 40 : 36 + rnd(i * 4) * 100), z, 5, 40, i * 1.9 + 4);
+    }
+  }
+  // More of the spore field: islands either side of the lane and over it, and the drifts between them.
+  private sporeRun(at: At, z0: number, z1: number, i0: number): void {
+    for (let z = z0 + 40, i = i0; z < z1; z += 88, i++) {
+      const p = routeAt(z), k = i % 3, off = k === 2 ? (rnd(i * 3.1) - 0.5) * 160 : (k ? 1 : -1) * (228 + rnd(i * 2.3) * 24);
+      this.island(p.cx + off, p.floor + (k === 2 ? 226 + rnd(i) * 26 : 52 + rnd(i * 1.7) * 120), z, 28 + rnd(i * 5.9) * 12, i * 3.3 + 1);
+    }
+    this.sporeDrift(z0, z1, i0);
+    void at;
+  }
+
   // ---- 4. the Living Ark: a grown vessel the size of a hill, lying along the left of the valley ----
-  private ark(at: At): void {
-    const z0 = 3470, z1 = 4350;
+  private ark(at: At, z0: number, z1: number, guns: boolean): void {
     for (let z = z0, i = 0; z < z1; z += 40, i++) {
       const m = at(z), p = routeAt(z), k = (z - z0) / (z1 - z0), swell = Math.sin(k * Math.PI), r = 70 + swell * 66, x = p.cx + LANE + 60 + r * 0.82, y = p.floor - 10;
       const plate = i % 2 ? C.pale : V.leafHi;
@@ -286,7 +314,7 @@ export class Velta extends Scenery {
       at(z).box(x, p.floor - 10 + 30 + q * 6, z + s * q * 26, r * 1.9, r * 0.9, 26.6, q % 2 ? C.pale : V.leafHi, false, false);
     }
     // its guns stand out from the hull on stalks, beside the lane
-    this.gun(at(3780), 3780, 1, 3, 64, V.emerald, C.pale); this.gun(at(4160), 4160, 1, 3, 52, V.emerald, C.pale);
+    if (guns) { this.gun(at(3780), 3780, 1, 3, 64, V.emerald, C.pale); this.gun(at(4160), 4160, 1, 3, 52, V.emerald, C.pale); }
   }
 
   // ---- 5. bio-sanctum: a rib cage of ivory, hung with lamps, thick with spores -----------------------------------------
@@ -332,8 +360,8 @@ export class Velta extends Scenery {
   }
 
   // ---- waterfalls down the valley walls -----------------------------------------------------------------------
-  private falls(at: At): void {
-    for (const [z, side] of [[330, -1], [860, 1], [1180, -1], [2460, 1], [2740, -1], [3050, 1], [3600, -1], [4040, -1], [4420, 1], [5800, -1], [6200, 1], [6700, -1]] as [number, number][]) {
+  private falls(at: At, list: number[][]): void {
+    for (const [z, side] of list) {
       const m = at(z), p = routeAt(z), xt = this.wallX(z, side, 200), top = this.g(xt + side * 8, z), xb = this.wallX(z, side, p.floor + 30), w = 16 + rnd(z) * 12, steps = 6;
       for (let s = 0; s < steps; s++) {
         const q0 = s / steps, x = xb + (xt - xb) * q0 - side * 3, ya = p.floor + (top - p.floor) * q0, yb = p.floor + (top - p.floor) * (q0 + 1 / steps);
@@ -346,7 +374,7 @@ export class Velta extends Scenery {
 
   // ---- the valley floor ----------------------------------------------------------------------------------------
   private floor(at: At, rock: At): void {
-    for (let z = 60, i = 0; z < 5790; z += 9, i++) {
+    for (let z = 60, i = 0; z < far(5790); z += 9, i++) {
       const p = routeAt(z), u = rnd(i * 7.13 + 1), v = rnd(i * 3.71 + 5), x = p.cx + (u * 2 - 1) * (p.hw - 14);
       if (Math.abs(x - riverX(z)) < 52) { // on the banks: reeds and lilies
         if (i % 5 === 0) { const rx = riverX(z) + (i % 10 ? 1 : -1) * (40 + v * 10), y = this.g(rx, z); at(z).box(rx, y + 5, z, 1.2, 10, 1.2, V.leaf, false, false); at(z).box(rx, y + 10.6, z, 1.8, 3, 1.8, i % 3 ? V.root : C.pale, false, false); }

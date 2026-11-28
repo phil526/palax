@@ -30,6 +30,7 @@ export class Flight {
   braking = false;
   boostLock = false; // tank ran dry; release to re-arm
   freeBoost = false; // overdrive: boosting costs nothing
+  useK = 1; regenK = 1; // the boost tank upgrade: how fast boost is used and comes back
   stalled = false;
   stallK = 1; // control authority 0.3..1
   barrel = 0; barrelDir = 0; barrelCd = 0;
@@ -146,8 +147,8 @@ export class Flight {
     const wantBoost = !!c && c.boost && !this.boostLock && this.boost > 0;
     if (!c || !c.boost) this.boostLock = false;
     this.boosting = wantBoost;
-    if (this.boosting) { if (!this.freeBoost) this.boost -= T.boostUse * dt; if (this.boost <= 0) { this.boost = 0; this.boostLock = true; } }
-    else this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * dt);
+    if (this.boosting) { if (!this.freeBoost) this.boost -= T.boostUse * this.useK * dt; if (this.boost <= 0) { this.boost = 0; this.boostLock = true; } }
+    else this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * this.regenK * dt);
     this.braking = !this.boosting && thr < -0.3;
     this.throttleIn = thr;
     const want = this.boosting ? T.railBoost : this.braking ? T.railBrake : T.railCruise * (thr > 0.3 ? 1.2 : 1);
@@ -212,7 +213,7 @@ export class Flight {
     const T = TUNE;
     this.autoT -= dt;
     this.stalled = false; this.stallK = 1; this.boosting = false; this.braking = false;
-    this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * dt);
+    this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * this.regenK * dt);
     tv.copy(this.autoTarget).sub(this.pos).normalize();
     tv2.copy(this.fwd);
     const left = turnToward(tv2, tv, 150 * D2R * dt);
@@ -292,10 +293,10 @@ export class Flight {
     const limit = this.boosting ? T.boostSpeed : T.maxSpeed + 45 * Math.max(0, -this.fwd.y);
     if (this.boosting) {
       acc = T.boostAccel;
-      if (!this.freeBoost) this.boost -= T.boostUse * dt;
+      if (!this.freeBoost) this.boost -= T.boostUse * this.useK * dt;
       if (this.boost <= 0) { this.boost = 0; this.boostLock = true; }
     } else {
-      this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * dt);
+      this.boost = Math.min(T.boostMax, this.boost + T.boostRegen * this.regenK * dt);
       if (c.throttle > 0.05) acc = T.accel * c.throttle;
       else if (c.throttle < -0.05) acc = this.speed > T.freeBrakeMin ? T.brake * c.throttle : clamp((T.freeBrakeMin - this.speed) * 0.6, 0, T.cruiseAccel);
       else acc = clamp((T.cruise - this.speed) * 0.6, -10, T.cruiseAccel);

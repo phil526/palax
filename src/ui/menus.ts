@@ -7,6 +7,8 @@ export interface Item { label: () => string; act?: () => void; left?: () => void
 export interface MenuOpts {
   w?: number; x?: number; y?: number; plain?: boolean; border?: string; titleCol?: string;
   lines?: () => [string, string?][]; back?: () => void; cols?: number; lineH?: number;
+  view?: () => string | null; // a model for the viewer to turn behind this menu (no dither over it)
+  viewFull?: boolean;         // the model has the middle of the picture, not the right-hand side
 }
 
 export class Menu {

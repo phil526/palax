@@ -61,7 +61,7 @@ if (!only.length || only.includes('frame')) {
       if (c.tour.length !== 4 || c.debrief.length !== 2 || c.debrief.some((l) => l.length > 36)) bad.push(id + ' tour/debrief'); }
     let n = 0, draft = 0; for (const sh of S.ARCHIVE) for (const e of sh.entries) { n++; if (e.lines.length > 5 || e.lines.some((l) => l.t.length > 50)) bad.push(e.name); if (e.lines.some((l) => l.draft)) draft++; }
     return { bad, n, draft, pages: S.PROLOGUE.length }; });
-  check('every mission has its story, briefing, fly-over lines and debrief, and they fit the screen', text.bad.length === 0 && text.n === 26 && text.pages === 4 && text.draft > 0, JSON.stringify(text));
+  check('every mission has its story, briefing, fly-over lines and debrief, and they fit the screen', text.bad.length === 0 && text.n === 28 && text.pages === 4 && text.draft > 0, JSON.stringify(text));
   const intro = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world, o = {}; const run = () => { let n = 0; while (w.brief && n++ < 9000) P.sim(0.05); };
     w.skipLaunch = false; g.level = 'koran'; g.startMission(false, true); g.frozen = true;
     o.first = w.brief ? w.brief.phases.join() : 'none'; o.total = w.brief ? Math.round(w.brief.total) : 0; o.seen = g.settings.prologueSeen; o.hidden = !w.rig.root.visible; o.themeA = w.audio.played['music:themeA'] || 0;
@@ -90,13 +90,58 @@ if (!only.length || only.includes('frame')) {
     g.openMain(); g.settings.cleared = []; o.fresh = count(); g.settings.cleared = ['koran']; o.one = count(); g.settings.cleared = ['koran', 'velta', 'draxis', 'nexus', 'lyria']; o.all = count(); g.settings.cleared = [];
     g.level = 'velta'; g.world.skipBrief = true; g.startMission(false); g.frozen = true; o.won = g.endMenu(true).o.lines().map((l) => l[0]).slice(0, 3).join('|'); o.lost = g.endMenu(false).o.lines().map((l) => l[0]).slice(0, 2).join('|');
     return o; });
-  check('the archive opens entry by entry as missions are flown, and a won mission shows what was found', /WORLDS 2 OF 6/.test(lore.fresh) && /GIANTS 1 OF 5/.test(lore.fresh) && /WORLDS 3 OF 6/.test(lore.one) && /WORLDS 6 OF 6\|FACTIONS 4 OF 4\|PEOPLE 4 OF 4\|SHIPS 7 OF 7\|GIANTS 5 OF 5/.test(lore.all) && /CRATED FOR DRAXIS/.test(lore.won) && !/CRATED/.test(lore.lost), JSON.stringify(lore));
+  check('the archive opens entry by entry as missions are flown, and a won mission shows what was found', /WORLDS 2 OF 6/.test(lore.fresh) && /GIANTS 1 OF 5/.test(lore.fresh) && /WORLDS 3 OF 6/.test(lore.one) && /WORLDS 6 OF 6\|FACTIONS 4 OF 4\|PEOPLE 6 OF 6\|SHIPS 7 OF 7\|GIANTS 5 OF 5/.test(lore.all) && /CRATED FOR DRAXIS/.test(lore.won) && !/CRATED/.test(lore.lost), JSON.stringify(lore));
   // the 2D pages are drawn at every render size without an error
   for (const res of [1, 2, 0]) {
     await p.evaluate((res) => { const g = window.__palax.game; g.frozen = false; g.openMain(); g.world.skipBrief = false; g.setRes(res); g.settings.prologueSeen = false; g.level = 'koran'; g.startMission(false, true); }, res);
     for (let i = 0; i < 4; i++) { await p.waitForTimeout(260); await p.evaluate(() => window.__palax.world.brief && window.__palax.world.brief.next()); }
   }
   check('the intro draws at all three render sizes', errors.length === 0, errors.slice(0, 2).join(' | '));
+  await p.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
+  await p.close();
+
+  // ---- 0.16: grades and salvage, the hangar, the model viewer, the tunes -----------------------
+  p = await open('?test');
+  const grade = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world, s = g.settings, o = {};
+    s.grades = {}; s.salvage = 0; s.upgrades = {}; s.cleared = [];
+    const fly = (st) => { g.level = 'koran'; g.startMission(false); g.frozen = true; Object.assign(w.stats, st); g.record(); return { ...g.lastGrade, saved: s.grades.koran, bank: s.salvage }; };
+    o.ace = fly({ kills: 60, sent: 60, damage: 0, objectives: 6, shots: 400, hits: 200, retries: 0, score: 9000, ally: 1 });
+    o.lines = g.endMenu(true).o.lines().map((l) => l[0]).join('|');
+    o.poor = fly({ kills: 10, sent: 60, damage: 200, objectives: 2, shots: 400, hits: 20, retries: 2, score: 1000, ally: -1 });
+    o.mid = fly({ kills: 45, sent: 60, damage: 80, objectives: 5, shots: 400, hits: 100, retries: 0, score: 5000, ally: 0 });
+    o.select = g.selectMenu ? g.selectMenu().items[0].label().replace(/\s+/g, ' ') : '';
+    return o; });
+  check('0.16 grades: a clean run earns the ace medal and salvage, a poor one earns none, and the best grade is the one kept', grade.ace.rank === 'S' && grade.ace.pts >= 88 && grade.ace.best && grade.ace.salvage === 1700 && /GRADE S\s+ACE MEDAL\s+NEW BEST/.test(grade.lines) && /SALVAGE \+1700/.test(grade.lines) && /WINGMAN SAVED/.test(grade.lines) && grade.poor.rank === 'D' && !grade.poor.best && grade.poor.salvage === 100 && grade.poor.saved === 'S' && ['A', 'B'].includes(grade.mid.rank) && grade.mid.saved === 'S' && grade.mid.bank === grade.ace.salvage + grade.poor.salvage + grade.mid.salvage, JSON.stringify(grade));
+  const hangar = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world, s = g.settings, o = {};
+    const start = () => { g.level = 'koran'; g.startMission(false); g.frozen = true; w.god = true; for (const e of w.enemies) e.escape(); return { hp: w.hp, max: w.pw.maxHp, bombs: w.bombs }; };
+    const rate = () => { start(); w.debugFree(0, 300, 200); for (const e of w.enemies) e.escape(); P.sim(5, { fire: true }); return w.stats.shots; };
+    s.upgrades = {}; s.salvage = 150; o.plain = start(); o.shots0 = rate();
+    const m = g.hangarMenu(); o.rows = m.items.map((i) => i.label().replace(/\s+/g, ' ')).join('|');
+    m.items[0].act(); o.poor = { armour: s.upgrades.armour || 0, bank: s.salvage };
+    s.salvage = 2000; m.items[0].act(); m.items[0].act(); m.items[5].act(); m.items[1].act(); o.fitted = { ...s.upgrades }; o.bank = s.salvage; o.row = m.items[0].label().replace(/\s+/g, ' ');
+    o.ship = start(); o.shots1 = rate();
+    m.items[6].act(); o.stripped = { n: Object.keys(s.upgrades).length, bank: s.salvage }; o.back = start();
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('palax-settings-v1')); } catch { /* ignore */ } o.saved = saved ? saved.salvage : -1;
+    return o; });
+  check('0.16 hangar: salvage buys upgrades level by level, the ship flies with them, and stripping it gives the salvage back', hangar.poor.armour === 0 && hangar.poor.bank === 150 && hangar.fitted.armour === 2 && hangar.fitted.bay === 1 && hangar.fitted.cooling === 1 && hangar.bank === 2000 - 200 - 400 - 200 - 200 && hangar.plain.max === 100 && hangar.ship.max === 120 && hangar.ship.hp === 120 && hangar.ship.bombs === hangar.plain.bombs + 1 && hangar.shots1 > hangar.shots0 && hangar.stripped.n === 0 && hangar.stripped.bank === 2000 && hangar.back.max === 100 && hangar.saved === 2000, JSON.stringify(hangar));
+  const view = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world, S = P.story, o = { keys: [], bad: [] }; g.frozen = false; g.openMain();
+    for (const sh of S.ARCHIVE) for (const e of sh.entries) if (e.model) { o.keys.push(e.model); try { g.viewer.show(e.model, w); const h = g.viewer.scene.children[1]; let n = 0; h.traverse((q) => { if (q.isMesh) n++; }); if (!n) o.bad.push(e.model + ' empty'); } catch (err) { o.bad.push(e.model + ' ' + err.message); } }
+    g.viewer.clear(); const e = S.ARCHIVE.flatMap((sh) => sh.entries).find((q) => q.model && q.model.startsWith('boss:')); g.settings.cleared = ['koran', 'velta', 'draxis', 'nexus', 'lyria']; g.open(g.viewMenu(e)); o.want = e.model; return o; });
+  await p.waitForTimeout(700);
+  const view2 = await p.evaluate(() => { const g = window.__palax.game, v = g.viewer; const o = { key: v.key, rot0: v.scene.children[1].rotation.y, camY: Math.round(v.cam.position.y) }; return o; });
+  await p.waitForTimeout(500);
+  const view3 = await p.evaluate(() => { const g = window.__palax.game, v = g.viewer; const o = { rot1: v.scene.children[1].rotation.y }; g.back(); return o; });
+  await p.waitForTimeout(400);
+  const view4 = await p.evaluate(() => { const g = window.__palax.game; const o = { key: g.viewer.key, n: g.viewer.scene.children[1].children.length }; g.settings.cleared = []; return o; });
+  check('0.16 archive viewer: every ship and giant in the archive can be looked at on its own, turning, and leaving puts the game picture back', view.keys.length >= 10 && view.bad.length === 0 && view2.key === view.want && view3.rot1 !== view2.rot0 && view2.camY > 3000 && view4.key === '' && view4.n === 0 && errors.length === 0, JSON.stringify({ models: view.keys.length, bad: view.bad, shown: view2.key, rot: [view2.rot0, view3.rot1], after: view4 }));
+  const words = await p.evaluate(() => { const S = window.__palax.story, bad = [], ids = ['koran', 'velta', 'draxis', 'nexus', 'lyria']; const fit = (name, lines) => { if (!lines || lines.length < 1 || lines.length > 3 || lines.some((l) => l.length > 22)) bad.push(name); };
+    for (const id of ids) { const wg = S.WINGMEN[id]; if (!wg) { bad.push(id + ' wingman'); continue; } for (const k of ['call', 'hurt', 'thanks', 'lost', 'leave']) fit(id + ' ' + k, wg[k]); const ms = S.MOMENTS[id] || []; if (ms.length !== 2) bad.push(id + ' moments'); ms.forEach((m, i) => { fit(id + ' moment ' + i, m.lines); if (m.reply) fit(id + ' reply ' + i, m.reply); }); }
+    return { bad, who: [...new Set(ids.map((id) => S.WINGMEN[id].who))].join() }; });
+  check('0.16 radio: every wingman call and story moment fits the radio box', words.bad.length === 0, JSON.stringify(words));
+  await p.waitForFunction(() => window.__palax.game.audio.progress >= 1, null, { timeout: 90000 });
+  const tunes = await p.evaluate(() => { const P = window.__palax, g = P.game, a = g.audio, o = {}; o.has = ['tuneKoran', 'tuneVelta', 'tuneDraxis', 'tuneNexus', 'tuneLyria', 'tuneBoss'].map((n) => a.has(n) ? Math.round(a.bank.get(n)[0].duration) : 0);
+    g.settings.music = 0.4; g.applySettings ? g.applySettings() : a.setMusic(0.4); o.vol = a.musicVol; a.setMusic(0.7); return o; });
+  check('0.16 music: six tunes are built with the sound bank, each a loop of half a minute or so, and the music has its own volume', tunes.has.every((d) => d >= 20 && d <= 60) && Math.abs(tunes.vol - 0.4) < 1e-6, JSON.stringify(tunes));
   await p.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
   await p.close();
 }
@@ -114,18 +159,18 @@ for (const [id, W] of Object.entries(WORLDS)) {
 
   // nothing to shoot at and nothing shooting: the lane itself must be clear, and every pick-up and ring in open air
   const lane = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); w.spawnBolt = () => {};
-    let t = 0, under = 0; const hp0 = w.hp; while (w.rails && t < 130) { P.sim(0.1, {}); t += 0.1; if (f.pos.y < w.ground(f.pos.x, f.pos.z)) under++; }
-    const blocked = w.pickups.filter((q) => q.pos.z < 5800 && (w.level.solidAt(q.pos.x, q.pos.y, q.pos.z, 5) || q.pos.y < w.ground(q.pos.x, q.pos.z) + 6)).map((q) => q.kind + '@' + Math.round(q.pos.z));
+    let t = 0, under = 0; const hp0 = w.hp; while (w.rails && t < 160) { P.sim(0.1, {}); t += 0.1; if (f.pos.y < w.ground(f.pos.x, f.pos.z)) under++; }
+    const blocked = w.pickups.filter((q) => q.pos.z < P.far.far(5800) && (w.level.solidAt(q.pos.x, q.pos.y, q.pos.z, 5) || q.pos.y < w.ground(q.pos.x, q.pos.z) + 6)).map((q) => q.kind + '@' + Math.round(q.pos.z));
     delete w.spawnBolt;
     return { t, under, lost: hp0 - w.hp, damage: w.stats.damage, mode: f.mode, alive: w.playerAlive, blocked, picks: w.pickups.length }; });
-  check(`${id}: with no input the ship is carried to the arena without touching anything`, lane.mode !== 'rail' && lane.under === 0 && lane.damage === 0 && lane.alive && lane.t < 125, JSON.stringify(lane));
+  check(`${id}: with no input the ship is carried to the arena without touching anything, in a little over two minutes`, lane.mode !== 'rail' && lane.under === 0 && lane.damage === 0 && lane.alive && lane.t > 110 && lane.t < 140, JSON.stringify(lane));
   check(`${id}: every pick-up sits in open air`, lane.blocked.length === 0 && lane.picks >= 6, lane.blocked.join() + ' of ' + lane.picks);
 
   // the whole run with the stick moving: where the enemy is, and where its fire comes from
   await fresh();
   const run = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, cam = P.game.cam; w.god = true; let t = 0, rearBolts = 0, rearMissiles = 0, fired = 0, minAhead = 1e9, back = 0, held = 0, inView = 0, close = 0, most = 0;
     const seen = new Set(), last = new Map(), lastD = new Map(), all = new Set(), heldFor = new Map(), guns = new Map();
-    while (w.rails && t < 140) { P.sim(1 / 30, { yaw: Math.sin(t * 1.1), pitch: Math.sin(t * 0.7 + 1) * 0.8 }); t += 1 / 30;
+    while (w.rails && t < 170) { P.sim(1 / 30, { yaw: Math.sin(t * 1.1), pitch: Math.sin(t * 0.7 + 1) * 0.8 }); t += 1 / 30;
       for (const e of w.enemies) if (e.alive && e.kind !== 'turret' && e.settled) { const h = (heldFor.get(e) ?? 0) + 1 / 30; heldFor.set(e, h); if (h > 5) { w.god = false; e.shieldedBy = null; e.hit(9999, e.pos); w.god = true; } }
       P.game.chase.update(1 / 30, f, null); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
       for (const q of w.bolts) if (q.active && q.owner === 1) { fired++; if (q.z < f.pos.z - 8 && q.vz > f.vel.z) rearBolts++; }
@@ -165,6 +210,58 @@ for (const [id, W] of Object.entries(WORLDS)) {
     return { states: states.join('>'), objs, pips, open, hp0, rage, moved, rear, fired, firedFacing, minD, away, blind, complete: w.complete, done: bs.doneText, name: w.def.bossName }; }, W.stages);
   check(`${id}: the boss is broken stage by stage, then its core, and the mission completes`, /turrets>.*core>dying>dead/.test(boss.states) && boss.objs.length >= W.stages + 1 && boss.open && boss.rage && boss.complete, JSON.stringify({ states: boss.states, objs: boss.objs, rage: boss.rage, complete: boss.complete }));
   check(`${id}: the boss never leaves its place, and fires only at a pilot who is facing it`, boss.moved < 0.01 && boss.firedFacing > 0 && boss.fired > 100 && boss.rear === 0 && boss.away === 0 && boss.blind, JSON.stringify({ moved: boss.moved, firedFacing: boss.firedFacing, fired: boss.fired, rear: boss.rear, away: boss.away, blind: boss.blind }));
+  // 0.16: nothing solid on the boss stands between the guns and the open core, from level, from above or from the side
+  await fresh();
+  const reach = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, B = w.boss, V = f.pos.constructor, out = {}; w.god = true; w.skipIntro = true; w.warp(5); P.sim(1.5, {});
+    for (let s = 0; s < 6; s++) { const live = B.nodes.filter((q) => q.alive && q.targetable); if (!live.length) break; for (const q of live) q.hit(9999, q.pos); P.sim(5, {}); }
+    for (const [dx, dy] of [[0, 0], [0, 60], [0, 120], [80, 60], [-80, 0]]) { const c = B.core.pos; B.core.hp = B.core.maxHp; const hp0 = B.core.hp;
+      for (let i = 0; i < 120; i++) { for (const e of w.enemies) if (e.alive) e.escape(); f.pos.set(c.x + dx, c.y + dy, c.z - 300); f.q.setFromUnitVectors(new V(0, 0, 1), new V().copy(c).sub(f.pos).normalize()); f.vel.set(0, 0, 0); w.step(1 / 60, { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: true, lock: false, missile: false, bomb: false, dodge: 0 }); }
+      out[dx + ',' + dy] = Math.round(hp0 - B.core.hp); }
+    return { state: B.state, out }; });
+  check(`${id}: cannon fire reaches the open core from level, from above and from either side`, reach.state === 'core' && Object.values(reach.out).every((v) => v >= 100), JSON.stringify(reach));
+  await p.close();
+}
+// ---- 0.16 on every world: its tune, the wingman, the story moments ------------------------------
+for (const id of ['koran', 'velta', 'draxis', 'nexus', 'lyria']) {
+  if (only.length && !only.includes(id) && !only.includes('wing')) continue;
+  const p = await open('?test&level=' + id);
+  const ev = (f, a) => p.evaluate(f, a);
+  const fresh = () => ev((id) => { const P = window.__palax; P.game.level = id; P.game.startMission(false); P.game.frozen = true; P.world.god = false; }, id);
+  await fresh();
+  const tune = await ev((id) => { const P = window.__palax, w = P.world, o = {}; w.god = true; P.sim(1, {}); o.rails = w.tuneWant; o.played = w.audio.played['music:' + o.rails] || 0; w.skipIntro = true; w.warp(5); P.sim(3, {}); o.arena = w.tuneWant; o.boss = w.audio.played['music:tuneBoss'] || 0; return o; }, id);
+  check(`${id}: its own tune plays on the rails and the boss tune in the arena`, tune.rails === 'tune' + id[0].toUpperCase() + id.slice(1) && tune.played > 0 && tune.arena === 'tuneBoss' && tune.boss > 0, JSON.stringify(tune));
+
+  // the wingman, saved: found under fire at the start of the first new stretch, with nothing else in the sky
+  const chase = (save) => ev(({ save }) => { const P = window.__palax, w = P.world, f = w.flight, wg = w.wing, o = {}; w.god = false; w.pw.invuln = 0;
+    for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; });
+    f.resetRail(P.far.ins(0, 60)); let t = 0; while (wg.state === 'off' && t < 6) { P.sim(1 / 30, {}); t += 1 / 30; }
+    o.met = wg.state; o.at = Math.round(f.pos.z - P.far.ins(0, 0)); o.who = wg.who; o.radio = w.radioWho; o.note = w.notice; o.n = wg.chasers.length; o.hunting = wg.chasers.every((e) => e.hunt === wg);
+    let minWing = 1e9, minFoe = 1e9, back = 0, close = 0, hp0 = w.hp, hurt = 0, foeShots = 0, low = 100; const last = new Map();
+    const watch = () => { minWing = Math.min(minWing, wg.pos.z - f.pos.z); low = Math.min(low, wg.hp);
+      for (const e of wg.chasers) if (e.alive) { const dz = e.pos.z - f.pos.z; minFoe = Math.min(minFoe, dz); const pd = last.get(e); if (pd !== undefined && e.settled) close = Math.max(close, (pd - dz) * 30); last.set(e, dz); }
+      for (const q of w.bolts) if (q.active && q.owner === 3) foeShots++; };
+    const run = (sec, c = {}) => { for (let i = 0; i < sec * 30; i++) { P.sim(1 / 30, c); watch(); } };
+    run(4); o.chased = { hp: Math.round(wg.hp), state: wg.state, settled: wg.chasers.filter((e) => e.settled).length, foeShots, lost: hp0 - w.hp };
+    if (save) { const s0 = w.stats.score, picks = w.pickups.filter((q) => q.active).length; for (const e of wg.chasers) e.hit(9999, e.pos); run(0.2);
+      o.saved = { state: wg.state, ally: w.stats.ally, score: w.stats.score - s0, note: w.notice, radio: w.radioWho, gift: w.pickups.filter((q) => q.active).length - picks, kills: w.stats.kills };
+      run(9); o.wing = { ahead: Math.round(wg.pos.z - f.pos.z), side: Math.round(Math.abs(wg.pos.x - f.pos.x)), vis: wg.rig.root.visible };
+      // something for it to shoot at
+      w.encounters.forEach((e) => { e.wave = 0; }); let mine = 0, hits = w.stats.hits; const t1 = w.time; while (w.time - t1 < 14) { P.sim(1 / 30, {}); watch(); for (const q of w.bolts) if (q.active && q.owner === 2) mine++; } o.fire = { mine, credited: w.stats.hits - hits };
+      // a story moment with the wingman alongside: the line, then the answer
+      w.encounters.forEach((e) => { e.wave = 99; }); for (const e of w.enemies) e.escape(); const M = P.story.MOMENTS[w.def.id][0]; f.resetRail(P.far.ins(M.at[0], M.at[1]) - 40); w.radioT = 0; let said = '', by = '', reply = ''; const t2 = w.time; while (w.time - t2 < 9) { P.sim(1 / 30, {}); watch(); if (!said && w.radioLines === M.lines) { said = w.radioLines.join(' '); by = w.radioWho; } if (M.reply && w.radioLines === M.reply) reply = w.radioWho; }
+      o.moment = { said: !!said, by, villain: w.def.villain, kind: M.who, reply, wants: M.reply ? wg.who : '' };
+      f.resetRail(P.far.far(5560) - 400); run(3); o.left = { state: wg.state, radio: w.radioWho };
+    } else { run(14); o.lostIt = { state: wg.state, ally: w.stats.ally, note: w.notice, hp: Math.round(wg.hp) }; run(5);
+      o.after = { hunting: wg.chasers.some((e) => e.alive && e.hunt), alive: wg.chasers.filter((e) => e.alive).length, states: wg.chasers.map((e) => e.state).join(), vis: wg.rig.root.visible, wing: wg.state }; }
+    o.minWing = Math.round(minWing); o.minFoe = Math.round(minFoe); o.close = +close.toFixed(1); o.low = Math.round(low); o.hurt = hp0 - w.hp; return o; }, { save });
+  const sv = await chase(true);
+  check(`${id}: a friendly fighter is found under attack in the first new stretch, with two fighters on its tail that fire at it and not at the Sunlance`, sv.met === 'chased' && sv.at > 90 && sv.at < 430 && sv.n === 2 && sv.hunting && sv.radio === sv.who && /FRIENDLY/.test(sv.note) && sv.chased.settled === 2 && sv.chased.foeShots > 10 && sv.chased.lost === 0 && sv.chased.hp < 100 && sv.chased.hp > 60, JSON.stringify({ met: sv.met, at: sv.at, who: sv.who, chased: sv.chased }));
+  check(`${id}: shooting both down saves the wingman: thanks on the radio, 500 points, a repair, and it flies and fires alongside until the boss`, sv.saved.state === 'wing' && sv.saved.ally === 1 && sv.saved.score >= 500 && /SAVED/.test(sv.saved.note) && sv.saved.radio === sv.who && sv.saved.gift === 1 && sv.wing.vis && sv.wing.ahead >= 55 && sv.wing.ahead <= 75 && sv.wing.side >= 15 && sv.fire.mine > 20 && sv.fire.credited === 0 && sv.left.state !== 'wing', JSON.stringify({ saved: sv.saved, wing: sv.wing, fire: sv.fire, left: sv.left }));
+  check(`${id}: a story moment is heard in the second new stretch` + (sv.moment.wants ? ', and the wingman answers it' : ''), sv.moment.said && sv.moment.by === (sv.moment.kind === 'villain' ? sv.moment.villain : 'nero') && sv.moment.reply === sv.moment.wants, JSON.stringify(sv.moment));
+  check(`${id}: the wingman and its chasers stay in front of the ship the whole time`, sv.minWing >= 55 && sv.minFoe > 100 && sv.close <= 12, JSON.stringify({ minWing: sv.minWing, minFoe: sv.minFoe, close: sv.close }));
+  await fresh();
+  const ls = await chase(false);
+  check(`${id}: left alone the wingman is lost, and its chasers turn on the Sunlance from in front`, ls.met === 'chased' && ls.lostIt.ally === -1 && ls.lostIt.state !== 'chased' && ls.lostIt.state !== 'wing' && ls.low <= 0 && ls.after.alive === 2 && !ls.after.hunting && ls.minFoe > 100 && ls.close <= 12, JSON.stringify(ls));
   await p.close();
 }
 check('no errors in the console', errors.length === 0, errors.slice(0, 4).join(' | '));

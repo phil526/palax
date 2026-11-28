@@ -2,8 +2,9 @@ import { C, L, LYRIA_PALETTE } from '../palette';
 import { FROST } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
 import type { EnemyKind, LevelDef } from './level';
-import { Scenery, rnd } from './scene';
-import { LANE, TerrainDef, riverX, routeAt } from './terrain';
+import { Scenery, riverX, rnd, routeAt, was } from './scene';
+import { LEN, far as mv, ins } from './far';
+import { LANE, TerrainDef } from './terrain';
 
 // Lyria: Icebound Signal. The brief leaves this world open: it gives the name, a frozen valley,
 // an ice cavern, an abandoned research station and an unknown boss, and marks all of it as a
@@ -44,6 +45,9 @@ export const LYRIA: LevelDef = {
     [{ z: 3400, k: [BU, DT, DT, DT, DT], shield: 0 }, { z: 3900, k: [SC, SC, RZ, RZ, RZ] }],
     [{ z: 4450, k: [SC, SG, SG, SG, SG] }, { z: 4720, k: [PH, DT, DT, DT] }, { z: 4990, k: [BU, SG, SG, SG, SG], shield: 0 }],
   ],
+  farWaves: [[0, 780, [RZ, RZ, DT, DT]], [0, 1220, [SG, SG, SG, SG, SG]], [1, 220, [SG, SG, SG, SG]], [1, 700, [SC, DT, DT, DT]], [1, 1160, [SG, SG, SG, SG, SG], 0],
+    [2, 220, [RZ, RZ, RZ, RZ]], [2, 700, [SC, SC, DT, DT]], [2, 1160, [SK, SK, RZ, RZ, RZ]]],
+  farPickups: [['repair', 0, 1000, 30, 6], ['bomb', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
   // the last world carries every kind of power-up
   railPickups: [['cannon', 600, 30, 0], ['rapid', 1200, -34, 6], ['repair', 2000, 36, 6], ['wing', 2700, -30, 8], ['missile', 3300, 32, 8], ['shield', 3800, -32, 4], ['overdrive', 4400, 34, 6], ['repairL', 5000, -30, 4], ['bomb', 5560, 30, 4]],
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
@@ -91,14 +95,28 @@ export class Lyria extends Scenery {
     super();
     const c = this.chunks(), r = this.chunks(), far = this.chunks();
     this.river(LYRIA.theme.liquid!, LYRIA_TERRAIN.channel!.depth);
-    this.peaks(c.at);
+    this.now(() => this.peaks(c.at));
     this.valley(c.at);
-    this.meltwater(c.at);
+    this.meltRun(c.at, 960, 2320, 0);
     this.cavern(c.at);
     this.station(c.at);
     this.whiteout(c.at, far.at);
     this.source(c.at);
-    this.floor(c.at, r.at);
+    // the new stretches: the meltwater runs on through a frozen lake, the cavern has a second
+    // chamber, and the station's outlying camp stands beyond it
+    this.now(() => {
+      const at = c.at;
+      this.meltRun(at, ins(0, 40), ins(0, LEN - 30), 16);
+      this.cavernRun(at, ins(1, 30), ins(1, LEN - 30), 1);
+      for (const [d, off] of [[380, -66], [900, 72]]) this.column(at(ins(1, d)), ins(1, d), off);
+      for (let d = 90, i = 0; d < LEN - 60; d += 150, i++) {
+        const z = ins(2, d), p = routeAt(z), side = i % 2 ? 1 : -1, x = p.cx + side * (200 + rnd(i * 3.1) * 50);
+        if (i % 3 === 2) this.dish(at(z), x, z, 30 + rnd(i) * 16, 12 + rnd(i * 2) * 6, i % 2 === 0);
+        else { const w = 24 + rnd(i * 5) * 10; this.module(at(z), x, z, w, 22 + rnd(i * 7) * 8, i % 2 === 0); if (i % 2 === 0) at(z).box(x - side * (w / 2 + 14), this.g(x, z) + 12, z, 26, 3, 5, C.steel, false, false); }
+      }
+      for (let z = ins(2, 60), i = 0; z < ins(2, LEN - 40); z += 230, i++) this.span(at(z), z, 180 + (i % 2) * 16, 5, 6, C.steel, C.orange, C.amber);
+      this.floor(c.at, r.at);
+    });
     c.done(); r.done(true); far.done(false, this.farMat);
     this.finish();
   }
@@ -143,7 +161,7 @@ export class Lyria extends Scenery {
 
   // ---- the mountains that wall the valley ------------------------------------------------------------
   private peaks(at: At): void {
-    for (let z = -400, i = 0; z < 7250; z += 128, i++) {
+    for (let z = -400, i = 0; z < mv(7250); z += 128, i++) {
       const side = i % 2 ? 1 : -1, p = routeAt(z);
       const x = (p.hw > 60 ? this.wallX(z, side, 215) : side * 90) + side * (50 + rnd(i * 1.9) * 140);
       this.spire(at(z), x, z, 110 + rnd(i * 2.7) * 190, 44 + rnd(i * 3.3) * 40, i * 1.1);
@@ -159,8 +177,8 @@ export class Lyria extends Scenery {
   }
 
   // ---- 2. meltwater run: the river through blue ice, falls of ice on the walls ------------------------------
-  private meltwater(at: At): void {
-    for (let z = 960, i = 0; z < 2320; z += 90, i++) {
+  private meltRun(at: At, z0: number, z1: number, i0: number): void {
+    for (let z = z0, i = i0; z < z1; z += 90, i++) {
       const m = at(z), side = i % 2 ? 1 : -1, p = routeAt(z);
       // an icefall: a frozen cascade stepping down the wall
       const xt = this.wallX(z, side, 205), xb = this.wallX(z, side, p.floor + 30), top = this.g(xt + side * 8, z), w = 20 + rnd(i) * 16;
@@ -168,15 +186,15 @@ export class Lyria extends Scenery {
       if (i % 3 === 0) this.arch(m, z + 40, 200 + rnd(i * 3) * 30, 14, L.ice2, L.snowHi, 4, 18, L.ice3);
       if (i % 2 === 0) { const x = p.cx + side * (LANE + 30 + rnd(i * 7) * 30); this.crystal(m, x, z + 20, 7 + rnd(i * 5) * 5, L.aurora); }
     }
-    for (let z = 1000, i = 0; z < 2300; z += 60, i++) { // floes on the river
+    for (let z = z0 + 40, i = i0; z < z1 - 20; z += 60, i++) { // floes on the river
       const x = riverX(z) + (rnd(i * 3) - 0.5) * 50, y = routeAt(z).floor - 4;
       at(z).box(x, y, z, 12 + rnd(i) * 14, 2, 9 + rnd(i * 2) * 10, i % 2 ? L.snowHi : L.snow, false, false);
     }
   }
 
   // ---- 3. ice cavern: a roof of blue ice over the lane, icicles, crystals that light it ---------------------------
-  private cavern(at: At): void {
-    for (let z = 2370, i = 0; z < 3350; z += 30, i++) {
+  private cavernRun(at: At, z0: number, z1: number, i0: number): void {
+    for (let z = z0, i = i0; z < z1; z += 30, i++) {
       const m = at(z), top = 178 + Math.sin(i * 0.5) * 14 + rnd(i) * 10, th = 20;
       this.arch(m, z + 15, top, th, i % 2 ? L.ice1 : L.deep, -1, 3, 30.6, i % 3 === 0 ? L.ice2 : -1);
       const p = routeAt(z), half = p.hw + 16;
@@ -188,13 +206,19 @@ export class Lyria extends Scenery {
       if (i % 4 === 1) { const side = i % 8 === 1 ? 1 : -1; this.crystal(m, p.cx + side * (LANE + 16 + rnd(i) * 30), z, 8 + rnd(i * 2) * 6, i % 3 ? L.aurora : L.violetHi); }
       if (i % 5 === 2) (i % 2 ? this.blinkA : this.blinkB).box(p.cx + (rnd(i) - 0.5) * 160, this.archY(z + 15, top, th, 0, 3) - 3, z + 15, 5, 3, 5, L.aurora, true, false);
     }
-    // columns of ice from floor to roof, standing in the lane
-    for (const [z, off] of [[2560, 60], [2820, -76], [3200, 64]]) {
-      const p = routeAt(z), x = p.cx + off, m = at(z), y0 = this.g(x, z) - 4, h = p.floor + 176 - y0;
+  }
+  // A column of ice from floor to roof, standing in the lane.
+  private column(m: VoxModel, z: number, off: number): void {
+    {
+      const p = routeAt(z), x = p.cx + off, y0 = this.g(x, z) - 4, h = p.floor + 176 - y0;
       m.box(x, y0 + h / 2, z, 15, h, 11, L.ice2); m.box(x, y0 + h / 2, z, 11, h, 15, L.ice2);
       for (let k = 0; k < 5; k++) m.box(x, y0 + h * (0.1 + k * 0.2), z, 16.6, 4, 16.6, k % 2 ? L.ice3 : L.snow, false, false);
       this.blinkA.box(x, y0 + h * 0.5, z - 8.2, 3, 12, 1.4, L.aurora, true, false);
     }
+  }
+  private cavern(at: At): void {
+    this.cavernRun(at, 2370, 3350, 0);
+    for (const [z, off] of [[2560, 60], [2820, -76], [3200, 64]]) this.column(at(z), z, off);
     // the ring of crystals round the extra life
     const hl = LYRIA.hiddenLife!;
     for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.283; this.crystal(at(hl.z), hl.x + Math.cos(a) * 22, hl.z + Math.sin(a) * 22, 9, L.violetHi); }
@@ -242,14 +266,14 @@ export class Lyria extends Scenery {
 
   // ---- the floor: drifts, blocks of ice, flags the survey left ----------------------------------------------------
   private floor(at: At, rock: At): void {
-    for (let z = 40, i = 0; z < 5790; z += 9, i++) {
+    for (let z = 40, i = 0; z < mv(5790); z += 9, i++) {
       const p = routeAt(z), u = rnd(i * 7.13 + 1), v = rnd(i * 3.71 + 5), x = p.cx + (u * 2 - 1) * (p.hw - 16);
       if (Math.abs(x - riverX(z)) < 62) continue;
       const s = 2.6 + v * v * 8, y = this.g(x, z);
       if (i % 3 === 0) at(z).box(x, y + s * 0.2, z, s * 2, s * 0.5, s * 1.5, L.snowHi, false, false);                    // a drift
       else if (i % 3 === 1 && v > 0.4) rock(z).box(x, y + s * 0.3, z, s * 1.2, s * 0.9, s, 0, false, false);          // a block of ice
       else if (i % 30 === 2) { at(z).box(x, y + 5, z, 0.8, 10, 0.8, C.gunmetal, false, false); at(z).box(x + 2, y + 8.6, z, 4, 2.6, 0.6, C.orange, false, false); } // a survey flag
-      else if (i % 30 === 17 && z > 2380) this.crystal(at(z), x, z, 3 + v * 4, L.aurora);
+      else if (i % 30 === 17 && z > mv(2380)) this.crystal(at(z), x, z, 3 + v * 4, L.aurora);
     }
   }
 }

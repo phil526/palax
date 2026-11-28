@@ -24,6 +24,10 @@ export const KORAN: LevelDef = {
     [{ z: 3400, k: [GS, SS, SS, SS, SS], shield: 0 }, { z: 3900, k: [SS, SS, SS, SS] }],
     [{ z: 4450, k: [DR, DR, DR, DR] }, { z: 4720, k: [SK, SK, DR, DR, DR] }, { z: 4990, k: [DR, DR, DR, DR] }],
   ],
+  // the new stretches (suggestions): more of the chase, more drones at the bridge, more of the outpost's own
+  farWaves: [[0, 780, [SK, SK, RZ, RZ]], [0, 1220, [RZ, RZ, RZ, RZ]], [1, 220, [DR, DR, DR, DR]], [1, 700, [SS, SS, DR, DR, DR]], [1, 1160, [DR, DR, DR, DR], 0],
+    [2, 220, [SS, SS, SS, SS]], [2, 700, [RZ, RZ, SS, SS, SS]], [2, 1160, [SK, SK, SS, SS]]],
+  farPickups: [['repair', 0, 1000, 30, 6], ['missile', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
   railPickups: [['cannon', 650, 30, 0], ['repair', 2400, -36, 8], ['missile', 3650, 38, 10], ['bomb', 4300, -32, 4], ['repairL', 5000, 34, 6], ['cannon', 5540, -30, 4]],
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
   // the extra life is off the main line: under the broken bridge, tucked behind the left-hand pylon

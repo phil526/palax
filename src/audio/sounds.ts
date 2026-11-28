@@ -1,5 +1,6 @@
 // Every sound in the game, built from layers the way a film sound is: a sharp attack, a body,
 // a low end you feel, and the loose bits that trail after. Nothing is recorded.
+import { tuneBoss, tuneDraxis, tuneKoran, tuneLyria, tuneNexus, tuneVelta } from './music';
 import { Buf, SR, amp, clang, comb, decay, drive, fade, filt, fm, grains, hump, line, mix, noise, norm, osc, pluck, reverse, rng, slide, times, wobble } from './dsp';
 
 type Make = (seed: number) => Buf;
@@ -367,6 +368,8 @@ export const RECIPES: Record<string, [Make, number]> = {
   win: [win, 1], lose: [lose, 1], sweep: [sweep, 1], type: [type, 2],
   // the music is long, so it is built last
   titleHit: [titleHit, 1], themeB: [themeB, 1], themeA: [themeA, 1],
+  // one loop for each world and one for the arena (src/audio/music.ts); the first world's comes first
+  tuneKoran: [tuneKoran, 1], tuneBoss: [tuneBoss, 1], tuneVelta: [tuneVelta, 1], tuneDraxis: [tuneDraxis, 1], tuneNexus: [tuneNexus, 1], tuneLyria: [tuneLyria, 1],
 };
 export const ORDER = Object.keys(RECIPES);
 export function render(name: string, take: number): Buf { const [make] = RECIPES[name]; let h = 7; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0; return make(h + take * 1013); }

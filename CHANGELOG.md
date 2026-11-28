@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16, 28 November 2026
+
+All ten suggestions from the 0.15 list. Everything here beyond what the brief names is a suggestion until it is confirmed.
+
+- **Music while flying.** Each world has its own tune on the rails and all five share a boss tune. They are computed like the other sounds (57 now), loop every 30 to 45 seconds, and Settings has a MUSIC volume. Nobody has listened to them yet.
+- **Longer missions.** Three new stretches of 1,500 units are let into every route, before the third, fourth and fifth areas, each with its own scenery, waves and power-ups. The rails now take a little over two minutes (it was about 70 seconds) and a whole mission about four and a half for the scripted pilot. The flying speed is unchanged.
+- **Wingmen.** In the first new stretch of every world a friendly fighter is found with two fighters on its tail: EMBER on Koran, Draxis and Lyria, ANVIL on Velta and Nexus. Shoot both down and the wingman thanks you, leaves a repair, scores 500 and flies and fires alongside until the boss. Leave it and it is lost, and its two chasers turn on the Sunlance. The names, the lines and the whole idea are a suggestion: the brief approves no wingmen.
+- **Story moments inside missions.** Two short radio moments on every world, in the second and third new stretches: Nero noticing something, or the world's leader speaking. A saved wingman answers some of them. All of it is story draft.
+- **Grades and medals.** Every mission won is graded S to D (objectives 30, armour kept 25, enemies destroyed 20, accuracy 15, the wingman 10; ten off for each checkpoint retry). The grade and its medal are on the results screen and the best one is kept on the mission screen.
+- **Ship upgrades.** A won mission pays salvage (a tenth of the score, more for a medal). HANGAR / UPGRADES on the main menu spends it on six upgrades, two or three levels each: armour plating, cannon cooling, missile racks, boost tank, charge coils, bomb bay. STRIP THE SHIP gives all of it back.
+- **A model viewer in the archive.** Every ship and giant in the archive can be opened on its own, turning; left and right turn it by hand.
+- **The full Scrap-Hauler fight.** The brief's three steps: the two turrets, then the exposed systems (the radar mast, which guides the missile rack, and the two tall vent stacks), then the command core. Which systems they are is a suggestion.
+- **The Magma Titan redrawn from its illustration**: the horned head, the trident chest core, a fist arm and a cannon arm, shoulder rocket batteries, lava seams. Its fight is the same; plasma now comes from the cannon arm. What the ship can strike is kept to about the old outline, and the chest stands clear of the core, so it is no harder to fly past or to hit.
+- **Portraits for Selaen and Vorax** taken from the factions sheet in the art pack, in place of the box-built ones. The Lyria signal keeps its box portrait (there is no art for it).
+- The scripted pilot finished every world: Koran 4:21, Velta 3:51, Draxis 3:36, Nexus 4:31, Lyria 5:24.
+- Checks: 124 on Koran and 97 on the campaign, with new ones for every item above. Nothing new closes in on the ship: the chasers hold in front like any other wave and fire at the wingman, not from behind.
+
 ## 0.15, 28 November 2026
 
 Longer mission intros, a backstory and an archive.

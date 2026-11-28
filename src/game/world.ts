@@ -5,6 +5,10 @@ import { Audio } from '../audio';
 import { nero } from '../entities/models';
 import { GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, turntableModel } from '../entities/sunlance';
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
+import { far, ins } from '../level/far';
+import { MOMENTS } from '../story';
+import { Wingman } from './wingman';
+import { Levels, level } from './upgrades';
 import { AABB, CHECKPOINT, EnemyKind, LevelDef, LevelId, START, STORM, TRIG_Z, WARP_Z, Wave, ZONE_Z } from '../level/level';
 import { KORAN, LEVELS, SCENES } from '../level/levels';
 import { Scenery } from '../level/scene';
@@ -26,12 +30,13 @@ export interface Encounter { zone: number; trigZ: number; endZ: number; label: s
 // unit a shield drone covers.
 // Nothing that flies in ever leaves: it holds in front of the ship until it is shot down. So a
 // wave waits its turn while the sky is full, and none arrives once the checkpoint is passed.
-export const FORMATION_MAX = 8, LAST_WAVE_Z = 5250;
+export const FORMATION_MAX = 8, LAST_WAVE_Z = far(5250);
 const ENEMY_BOLT_LIFE = 4.2; // long enough for a slow shot to cross the gap on the rails
 const SLOTS: [number, number, number][] = [[-0.34, 12, 0], [0.34, 18, 12], [0, 34, 26], [-0.68, 28, 18], [0.68, 6, 22], [-0.16, -10, 34], [0.5, 38, 40], [-0.52, -6, 44], [0.2, -16, 30], [0.84, 30, 50], [-0.86, 8, 52]];
 export interface Pickup { kind: PickupKind; pos: THREE.Vector3; mesh: THREE.Mesh; active: boolean; t: number; hidden: boolean }
 const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-export interface Stats { kills: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number; score: number }
+// sent: how many enemies the mission has put in front of the ship; ally: 1 the wingman was saved, -1 lost, 0 not met
+export interface Stats { kills: number; sent: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number; score: number; ally: number }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), nrm = new THREE.Vector3();
 const UPV = new THREE.Vector3(0, 1, 0);
@@ -46,6 +51,7 @@ export class World {
   onPalette: (p: number[]) => void = () => {}; // the renderer swaps its palette when the world changes
   flight = new Flight();
   rig: SunlanceRig = buildSunlance();
+  wing = new Wingman(this);
   particles = new Particles(2600);
   boltR = new BoltRenderer(700);
   fx: Fx;
@@ -60,7 +66,9 @@ export class World {
 
   hp = PLAYER.hp; playerAlive = true; god = false; freezePlayer = false;
   hitCd = 0; hurtFlash = 0; deadT = 0;
-  time = 0; stats: Stats = { kills: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0, score: 0 };
+  time = 0; stats: Stats = { kills: 0, sent: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0, score: 0, ally: 0 };
+  up: Levels = {}; // the ship's upgrades (set before a mission starts)
+  get missileCool(): number { return WEAPON.missileCooldown * (1 - 0.15 * level(this.up, 'racks')); }
   zone = 0; checkpoint = false; complete = false; completeT = -1; failed = false;
   storm = 0;
   // weapons
@@ -164,6 +172,18 @@ export class World {
       hh: 56,
     };
   }
+  // The waves of each area as they are flown: the level's own, moved to where they lie now, and
+  // the ones in the new stretches, which come at their places and never early.
+  private waveCache: { def: LevelDef | null; list: Wave[][] } = { def: null, list: [] };
+  get waveList(): Wave[][] {
+    if (this.waveCache.def !== this.def) {
+      const list = this.def.waves.map((ws) => ws.map((x) => ({ ...x, z: far(x.z) })));
+      for (const [i, d, k, shield] of this.def.farWaves ?? []) list[i + 1].push({ z: ins(i, d), k, shield, hold: true });
+      for (const l of list) l.sort((a, b) => a.z - b.z);
+      this.waveCache = { def: this.def, list };
+    }
+    return this.waveCache.list;
+  }
   encounterActive(i: number): boolean { return !!this.encounters[i] && this.encounters[i].active; }
   shake(a: number): void { this.onShake(a); }
   thunder(dist: number, pan = 0): void { this.audio.thunder(dist, pan); this.shake(dist < 300 ? 0.35 : 0.15); }
@@ -185,9 +205,9 @@ export class World {
     for (const m of this.missiles) m.active = false;
     this.particles.clear(); this.fx.reset();
     const keep = fromCheckpoint && this.checkpoint;
-    const labels = this.def.labels, trig = TRIG_Z, WAVES = this.def.waves;
+    const labels = this.def.labels, trig = TRIG_Z, WAVES = this.waveList;
     const old = this.encounters;
-    this.encounters = labels.map((label, i) => ({ zone: i, trigZ: trig[i], endZ: i === 4 ? 5620 : (trig[i + 1] ?? 99999) - 60, label, active: false, cleared: keep && i < 5 ? !!old[i]?.cleared : false, enemies: [], spawned: false, wave: 0, gapT: 0 }));
+    this.encounters = labels.map((label, i) => ({ zone: i, trigZ: trig[i], endZ: i === 4 ? far(5620) : (trig[i + 1] ?? 99999) - 60, label, active: false, cleared: keep && i < 5 ? !!old[i]?.cleared : false, enemies: [], spawned: false, wave: 0, gapT: 0 }));
     if (keep) {
       for (let i = 0; i < 5; i++) { this.encounters[i].active = true; this.encounters[i].spawned = true; this.encounters[i].wave = WAVES[i].length; }
       this.flight.resetRail(CHECKPOINT.z);
@@ -195,11 +215,12 @@ export class World {
       this.missileLevel = this.saved.missileLevel; this.bombs = Math.max(1, this.saved.bombs);
     } else {
       this.checkpoint = false;
-      this.stats = { kills: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0, score: 0 };
+      this.stats = { kills: 0, sent: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0, score: 0, ally: 0 };
       this.flight.resetRail(START.z);
       this.spawnStatic();
-      this.missileLevel = 1; this.bombs = WEAPON.bombStart;
+      this.missileLevel = 1; this.bombs = Math.min(WEAPON.bombMax, WEAPON.bombStart + level(this.up, 'bay'));
     }
+    { const tk = level(this.up, 'tank'); this.flight.useK = 1 / (1 + 0.2 * tk); this.flight.regenK = 1 + 0.15 * tk; }
     if (!keep) { this.introSeen = false; this.rolls = 0; this.deflects = 0; this.rollHints = 0; }
     this.rollHintT = 0;
     this.neroMesh.visible = false; this.rig.head.visible = true; // aboard
@@ -213,6 +234,7 @@ export class World {
     this.bomb.active = false; this.flashT = 0; this.got.t = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false;
     this.spawnPickups(keep ? CHECKPOINT.z : -1e9);
     this.radioT = 0; if (!keep) this.radioDone.clear();
+    this.wing.reset();
     this.rig.root.visible = true;
     this.syncShip(0);
   }
@@ -220,7 +242,7 @@ export class World {
   // The two fixed turrets are in place from the start. Everything that flies or drives arrives in waves.
   private spawnStatic(): void {
     const add = (e: Enemy) => { this.enemies.push(e); this.encounters[e.enc].enemies.push(e); this.scene.add(e.group); return e; };
-    for (const t of this.level.turrets) add(new Enemy('turret', t.enc, this)).place(t.pos.x, t.pos.y, t.pos.z);
+    for (const t of this.level.turrets) { add(new Enemy('turret', t.enc, this)).place(t.pos.x, t.pos.y, t.pos.z); this.stats.sent++; }
   }
 
   // A wave arrives in front of the player: over the rim from the sides, down from above, up from
@@ -232,7 +254,7 @@ export class World {
     const add = (kind: EnemyKind, i: number, slotI: number, sx: number, sy: number, row: number, entry: Entry, side: number) => {
       const e = new Enemy(kind, enc.zone, this);
       e.slot = this.enemies.length; e.slots = wave.k.length;
-      this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group);
+      this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group); this.stats.sent++;
       e.beginRail(slotI, sx, sy, row, entry, side);
       e.enterT = -i * 0.22; // one after another, not all at once
       made.push(e);
@@ -258,12 +280,12 @@ export class World {
   debugWave(zone: number): Enemy[] {
     const enc = this.encounters[zone], n = this.enemies.length;
     enc.active = true; enc.spawned = true;
-    const WAVES = this.def.waves;
+    const WAVES = this.waveList;
     if (enc.wave < WAVES[zone].length) this.spawnWave(enc, WAVES[zone][enc.wave++]);
     return this.enemies.slice(n);
   }
   private waves(enc: Encounter, dt: number): void {
-    const list = this.def.waves[enc.zone], z = this.flight.pos.z;
+    const list = this.waveList[enc.zone], z = this.flight.pos.z;
     if (enc.wave >= list.length || !this.playerAlive) return;
     if (z > LAST_WAVE_Z) { // the rig is next: no more waves
       enc.wave = list.length;
@@ -275,7 +297,31 @@ export class World {
     const wave = list[enc.wave], flying = this.flying;
     enc.gapT = flying === 0 && enc.wave > 0 ? enc.gapT + dt : 0;
     if (flying + wave.k.length + (wave.shield !== undefined ? 1 : 0) > FORMATION_MAX) return;
-    if (z > wave.z || enc.gapT > 1.4) { enc.gapT = 0; enc.wave++; this.spawnWave(enc, wave); }
+    if (z > wave.z || (!wave.hold && enc.gapT > 1.4)) { enc.gapT = 0; enc.wave++; this.spawnWave(enc, wave); }
+  }
+  room(n: number): boolean { return this.flying + n <= FORMATION_MAX; }
+  // Two fighters come in on a friendly ship's tail. They are part of the area's fight like any wave.
+  addChaser(i: number, hunt: { pos: THREE.Vector3; alive: boolean }): Enemy {
+    const enc = this.encounters[clamp(this.zone, 0, 4)];
+    const e = new Enemy('razorwing', enc.zone, this);
+    e.slot = this.enemies.length; e.slots = 2; e.hunt = hunt;
+    this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group); this.stats.sent++;
+    e.beginRail(-1, i ? 0.3 : -0.3, 16, i * 14, 'side', i ? 1 : -1);
+    e.enterT = -i * 0.3;
+    return e;
+  }
+  // Something handed to the player: put on the rail a little way ahead.
+  gift(kind: PickupKind): void { const z = this.flight.pos.z + 190, r = this.railAt(z); this.addPickup(kind, r.x, r.y, z); }
+  // What is said at set places on the way (src/story.ts, MOMENTS): a draft, like the rest of the story.
+  private moments(): void {
+    if (!this.rails || !this.playerAlive) return;
+    const z = this.flight.pos.z, list = MOMENTS[this.def.id] ?? [];
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i], at = ins(m.at[0], m.at[1]);
+      if (z > at && z < at + 240) this.radio('moment' + i, m.who === 'villain' ? this.def.villain : 'nero', m.lines, 5);
+      // the wingman answers, if there is one alongside
+      if (m.reply && this.wing.state === 'wing' && z > at + 440 && z < at + 700 && this.radioDone.has('moment' + i)) this.radio('reply' + i, this.wing.who, m.reply, 4.4);
+    }
   }
   // how many are holding in front of the ship
   get flying(): number { let n = 0; for (const e of this.enemies) if (e.alive && e.kind !== 'turret' && e.enc < 5) n++; return n; }
@@ -316,10 +362,11 @@ export class World {
   }
   private spawnPickups(afterZ: number): void {
     for (const p of this.pickups) { p.active = false; p.mesh.visible = false; }
-    for (const [kind, z, ox, oy] of this.def.railPickups) { if (z <= afterZ) continue; const r = this.railAt(z); this.addPickup(kind, r.x - ox, r.y + oy, z); }
-    for (const [kind, x, y, z] of this.def.arenaPickups) this.addPickup(kind, x, y, z);
+    for (const [kind, zo, ox, oy] of this.def.railPickups) { const z = far(zo); if (z <= afterZ) continue; const r = this.railAt(z); this.addPickup(kind, r.x - ox, r.y + oy, z); }
+    for (const [kind, i, d, ox, oy] of this.def.farPickups ?? []) { const z = ins(i, d); if (z <= afterZ) continue; const r = this.railAt(z); this.addPickup(kind, r.x - ox, r.y + oy, z); }
+    for (const [kind, x, y, z] of this.def.arenaPickups) this.addPickup(kind, x, y, far(z));
     const hl = this.def.hiddenLife;
-    if (hl && hl.z > afterZ) this.addPickup('life', hl.x, hl.y, hl.z, true);
+    if (hl && far(hl.z) > afterZ) this.addPickup('life', hl.x, hl.y, far(hl.z), true);
   }
   // A drop from a destroyed enemy, put where the ship can reach it.
   private drop(kind: PickupKind, at: THREE.Vector3): void {
@@ -366,8 +413,22 @@ export class World {
   warp(i: number): void {
     const z = WARP_Z[i] ?? 0;
     this.flight.resetRail(z);
-    for (const enc of this.encounters) if (enc.trigZ < z) { enc.active = true; enc.spawned = true; if (enc.zone < 5) enc.wave = this.def.waves[enc.zone].length; }
+    for (const enc of this.encounters) if (enc.trigZ < z) { enc.active = true; enc.spawned = true; if (enc.zone < 5) enc.wave = this.waveList[enc.zone].length; }
     this.hitCd = 1; this.trailInit = false;
+  }
+
+  // The music: the world's own tune down the rail, the arena's once the boss wakes, and nothing
+  // over the intro (which has its own), the launch, the results or a wreck.
+  tuneWant: string | null = null; private tuneOn: string | null = null;
+  private tune(): void {
+    const a = this.audio;
+    if (this.brief) { this.tuneOn = null; this.tuneWant = null; return; }
+    const id = this.def.id, want = this.launch || this.complete || this.failed || !this.playerAlive ? null
+      : this.cine || !this.rails ? 'tuneBoss' : 'tune' + id[0].toUpperCase() + id.slice(1);
+    this.tuneWant = want;
+    if (want === this.tuneOn && !(want && a.ctx && a.playing !== want && a.has(want))) return;
+    this.tuneOn = want;
+    a.music(want, want === 'tuneBoss' ? 0.55 : 0.5, true);
   }
 
   // ---- main step --------------------------------------------------------------
@@ -378,6 +439,7 @@ export class World {
     this.warn = '';
     this.audio.listen(this.flight.pos, this.flight.right);
     this.audio.ambience(this.storm, 1);
+    this.tune();
     if (this.brief) { this.stepBrief(dt, c); return; }
     if (this.launch) { this.stepLaunch(dt, c); return; }
     if (this.cine) { this.stepIntro(dt, c); return; }
@@ -406,6 +468,8 @@ export class World {
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3); this.hurtDir.t = Math.max(0, this.hurtDir.t - dt);
     this.targets.length = 0;
     for (const e of this.enemies) { e.update(dt); if (e.alive && !e.cloaked) this.targets.push(e); }
+    this.wing.update(dt);
+    this.moments();
     this.boss.update(dt);
     if (this.boss.active) { for (const t of this.boss.nodes) if (t.alive && t.targetable) this.targets.push(t); if (this.boss.core.targetable) this.targets.push(this.boss.core); if (this.boss.minor) for (const t of this.boss.minor) if (t.alive) this.targets.push(t); }
     this.updateLock(dt, c);
@@ -662,7 +726,7 @@ export class World {
     for (const b of this.bolts) {
       if (b.active) continue;
       b.active = true; b.x = x; b.y = y; b.z = z; b.vx = dir.x * speed; b.vy = dir.y * speed; b.vz = dir.z * speed;
-      b.life = owner === 0 ? WEAPON.boltLife : ENEMY_BOLT_LIFE; b.dmg = dmg; b.owner = owner; b.col = col; b.len = len; b.wid = wid;
+      b.life = owner === 0 || owner === 2 ? WEAPON.boltLife : owner === 3 ? 1.1 : ENEMY_BOLT_LIFE; b.dmg = dmg; b.owner = owner; b.col = col; b.len = len; b.wid = wid;
       return;
     }
   }
@@ -687,7 +751,7 @@ export class World {
     if (c.missile) {
       if (this.missileCd > 0) { /* still cooling */ }
       else if (this.locked && this.lockTarget && this.lockTarget.alive) {
-        this.missileCd = WEAPON.missileCooldown;
+        this.missileCd = this.missileCool;
         // one homing missile per power level, spread over what is in view
         const tg = this.salvoTargets(this.missileLevel);
         tg.forEach((t, i) => {
@@ -811,7 +875,7 @@ export class World {
         continue;
       }
       // The rig's own fire leaves through its hull: only the player's bolts stop on it.
-      if (b.owner === 0 ? this.solidHit(b.x, b.y, b.z, 0.3) : this.level.solidAt(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.orange, 4); this.audio.impact(v4.set(px, py, pz)); continue; }
+      if (b.owner === 0 || b.owner === 2 ? this.solidHit(b.x, b.y, b.z, 0.3) : this.level.solidAt(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.orange, 4); this.audio.impact(v4.set(px, py, pz)); continue; }
       const dx = b.x - px, dy = b.y - py, dz = b.z - pz, l2 = dx * dx + dy * dy + dz * dz || 1;
       const near = (c: THREE.Vector3, r: number): boolean => {
         let t = ((c.x - px) * dx + (c.y - py) * dy + (c.z - pz) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -819,12 +883,16 @@ export class World {
         if (qx * qx + qy * qy + qz * qz < r * r) { v4.set(px + dx * t, py + dy * t, pz + dz * t); return true; }
         return false;
       };
-      if (b.owner === 0) {
+      // owners: 0 the Sunlance, 1 the enemy, 2 a wingman (hits the enemy, but is not the player's shooting), 3 the enemy's fire at a wingman (hits nothing)
+      if (b.owner === 3) {
+        if (this.wing.alive && near(this.wing.pos, 7)) { b.active = false; this.particles.sparks(v4.x, v4.y, v4.z, C.orange, 3, 30); continue; }
+      } else if (b.owner === 0 || b.owner === 2) {
         let done = false;
         for (const t of this.targets) {
-          if (near(t.pos, t.radius * 1.15 + 0.8 + (b.wid > 2 ? 1.5 : 0))) { t.hit(b.dmg, v4); this.stats.hits++; done = true; break; }
+          if (b.owner === 2 && !(t instanceof Enemy)) continue;
+          if (near(t.pos, t.radius * 1.15 + 0.8 + (b.wid > 2 ? 1.5 : 0))) { t.hit(b.dmg, v4); if (b.owner === 0) this.stats.hits++; done = true; break; }
         }
-        if (!done) for (const m of this.missiles) {
+        if (!done && b.owner === 0) for (const m of this.missiles) {
           if (m.active && m.owner === 1 && near(m.pos, 4)) { m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.red]); this.audio.explosion(false, m.pos); done = true; break; }
         }
         if (done) { b.active = false; continue; }
@@ -843,10 +911,10 @@ export class World {
       if (b.wid > 2) R.add(b.x, b.y, b.z, v1, b.len * 0.6, b.wid * 0.5, C.pale);
       else R.add(b.x + v1.x * b.len * 0.2, b.y + v1.y * b.len * 0.2, b.z + v1.z * b.len * 0.2, v1, b.len * 0.5, b.wid * 0.45, C.pale); // hot core
       // a dimmer tail behind it, as long as the distance it has flown allows
-      const tl = Math.min(b.len * 2.4, ((b.owner === 0 ? WEAPON.boltLife : ENEMY_BOLT_LIFE) - b.life) * seen - b.len);
-      if (tl > 1.5) { const o = b.len * 0.5 + tl * 0.5; R.add(b.x - v1.x * o, b.y - v1.y * o, b.z - v1.z * o, v1, tl, b.wid * 0.5, b.owner === 0 ? C.blue : C.darkred); }
+      const tl = Math.min(b.len * 2.4, ((b.owner === 0 || b.owner === 2 ? WEAPON.boltLife : b.owner === 3 ? 1.1 : ENEMY_BOLT_LIFE) - b.life) * seen - b.len);
+      if (tl > 1.5) { const o = b.len * 0.5 + tl * 0.5; R.add(b.x - v1.x * o, b.y - v1.y * o, b.z - v1.z * o, v1, tl, b.wid * 0.5, b.owner === 0 ? C.blue : b.owner === 2 ? C.teal : C.darkred); }
       if (b.owner === 0) { if (!lNew || b.life > lNew.life) lNew = b; if (!lFar || b.life < lFar.life) lFar = b; }
-      else { const d2 = (b.x - fl.pos.x) ** 2 + (b.y - fl.pos.y) ** 2 + (b.z - fl.pos.z) ** 2; if (d2 < enD) { enD = d2; lEn = b; } }
+      else if (b.owner === 1) { const d2 = (b.x - fl.pos.x) ** 2 + (b.y - fl.pos.y) ** 2 + (b.z - fl.pos.z) ** 2; if (d2 < enD) { enD = d2; lEn = b; } }
     }
     if (lNew) this.fx.light(lNew.x, lNew.y, lNew.z, lNew.col, 26, 0, 0.75);
     if (lFar && lFar !== lNew) this.fx.light(lFar.x, lFar.y, lFar.z, lFar.col, 34, 0, 0.9);
@@ -916,7 +984,7 @@ export class World {
       // the gunship drops a plasma bomb where the ship can reach it
       this.drop('bomb', e.pos);
     }
-    if (enc && !enc.cleared && enc.wave >= this.def.waves[enc.zone].length && enc.enemies.every((q) => !q.alive && !q.escaped)) this.clearEncounter(enc);
+    if (enc && !enc.cleared && enc.wave >= this.waveList[enc.zone].length && enc.enemies.every((q) => !q.alive && !q.escaped)) this.clearEncounter(enc);
   }
   onEnemyEscaped(e: Enemy): void {
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
@@ -965,11 +1033,11 @@ export class World {
     for (const enc of this.encounters) {
       if (!enc.active && p.z > enc.trigZ) { enc.active = true; enc.spawned = true; }
       // one area's waves at a time, in order
-      if (enc.active && enc.zone < 5 && this.rails && !queued) { this.waves(enc, dt); queued = enc.wave < this.def.waves[enc.zone].length; }
+      if (enc.active && enc.zone < 5 && this.rails && !queued) { this.waves(enc, dt); queued = enc.wave < this.waveList[enc.zone].length; }
     }
     if (!this.checkpoint && p.z > CHECKPOINT.z && this.playerAlive) { this.checkpoint = true; this.saved = { missileLevel: this.missileLevel, bombs: this.bombs }; this.pw.save(); this.say('CHECKPOINT REACHED', C.cyan, 2.5); }
     // dust storm thickens the fog
-    const th = this.def.theme, sz = th.stormZ ?? [STORM.z0, STORM.z1];
+    const th = this.def.theme, sz = th.stormZ ? th.stormZ.map(far) : [STORM.z0, STORM.z1];
     const s = clamp((p.z - sz[0]) / 260, 0, 1) * clamp((sz[1] - p.z) / 260, 0, 1) * (th.stormDepth ?? 1);
     this.storm += (s - this.storm) * Math.min(1, dt * 2);
     shared.uStorm.value = this.storm;

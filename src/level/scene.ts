@@ -2,7 +2,18 @@ import * as THREE from 'three';
 import { VoxModel } from '../render/voxel';
 import { liquidMaterial, terrainMaterial, voxMaterial } from '../render/materials';
 import type { AABB, Theme } from './level';
-import { LANE, PAD, Terrain, riverX, routeAt } from './terrain';
+import { far, old } from './far';
+import { LANE, PAD, Terrain, riverX as riverNow, routeAt as routeNow } from './terrain';
+
+// Scenery code gives places on the first layout of the route unless it is run inside now(): the
+// look-ups below and the base class move them to where they lie on the route as it is flown.
+let NOW = false;
+const Z = (z: number) => (NOW ? z : far(z));
+export function routeAt(z: number): { cx: number; hw: number; floor: number } { return routeNow(Z(z)); }
+export function riverX(z: number): number { return riverNow(Z(z)); }
+// The place on the first layout for z (z itself outside now()): for rules written against that layout.
+export const was = (z: number): number => (NOW ? old(z) : z);
+export const isNow = (): boolean => NOW;
 
 // A fixed 0..1 number for n: scenery is scattered the same way every time.
 export function rnd(n: number): number { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); }
@@ -24,13 +35,25 @@ export class Scenery {
   protected farMat = voxMaterial({ unlit: true, rim: 0 }); // weather silhouettes: flat and dark, so only their outline reads
   protected glowMat = voxMaterial({ unlit: true, fogAmt: 0.45 }); // lamps and lit things that should carry through haze
   movers: Mover[] = [];
-  protected blinkA = new VoxModel(); protected blinkB = new VoxModel();
+  // lamps that blink together, in two sets; each set is kept apart for places given the old way and the new
+  private lamps = [new VoxModel(), new VoxModel(), new VoxModel(), new VoxModel()];
+  protected get blinkA(): VoxModel { return this.lamps[NOW ? 2 : 0]; }
+  protected get blinkB(): VoxModel { return this.lamps[NOW ? 3 : 1]; }
 
   constructor() { this.group.add(this.terrain.group); }
 
+  // Run a piece of building code with places taken as they lie on the route now (the new
+  // stretches have no place on the first layout). Models made inside are committed inside.
+  protected now<T>(fn: () => T): T { const was = NOW; NOW = true; try { return fn(); } finally { NOW = was; } }
+  protected Z(z: number): number { return Z(z); }
+
   // Call when everything is built.
   protected finish(): void {
-    for (const [m, ph] of [[this.blinkA, 0], [this.blinkB, 0.5]] as [VoxModel, number][]) if (m.boxes.length) this.mover(m, 0, 0, 0, 'blink', 0.85, 0.5, ph);
+    this.lamps.forEach((m, i) => {
+      if (!m.boxes.length) return;
+      if (i < 2) for (const b of m.boxes) b.z = far(b.z);
+      this.now(() => this.mover(m, 0, 0, 0, 'blink', 0.85, 0.5, (i % 2) * 0.5));
+    });
     this.animate(0);
   }
 
@@ -41,6 +64,8 @@ export class Scenery {
   }
 
   protected mover(m: VoxModel, x: number, y: number, z: number, kind: Mover['kind'], speed: number, amp = 0, phase = 0, mat: THREE.Material = this.mat): THREE.Mesh {
+    // a model built round its own middle is moved as a whole; one built in place, box by box
+    if (!NOW) { if (x === 0 && y === 0 && z === 0) for (const b of m.boxes) b.z = far(b.z); else z = far(z); }
     const mesh = m.mesh(mat, 1);
     mesh.position.set(x, y, z);
     this.group.add(mesh);
@@ -62,7 +87,7 @@ export class Scenery {
     }
   }
 
-  protected g(x: number, z: number): number { return this.terrain.heightAt(x, z); }
+  protected g(x: number, z: number): number { return this.terrain.heightAt(x, Z(z)); }
 
   // First x from the route centre outward where the ground rises above minH.
   protected wallX(z: number, side: number, minH: number): number {
@@ -73,26 +98,31 @@ export class Scenery {
 
   protected commit(m: VoxModel, rock = false, mat?: THREE.Material): void {
     if (!m.boxes.length) return;
+    if (!NOW) for (const b of m.boxes) b.z = far(b.z); // each box goes to where its middle lies now
     const mesh = m.mesh(mat ?? (rock ? this.rockMat : this.mat), 1);
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
     for (const b of m.boxes) {
       if (!b.solid) continue;
       const a: AABB = { x0: b.x - b.w / 2, x1: b.x + b.w / 2, y0: b.y - b.h / 2, y1: b.y + b.h / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 };
-      this.addSolid(a);
+      this.putSolid(a);
     }
   }
 
   // Scenery is built in chunks along the route, so what is behind the camera or lost in the haze is not drawn.
   protected chunks(len = 700): { at: (z: number) => VoxModel; done: (rock?: boolean, mat?: THREE.Material) => void } {
-    const store = new Map<number, VoxModel>();
+    const store = new Map<number, VoxModel>(), nowStore = new Map<number, VoxModel>();
     return {
-      at: (z: number) => { const k = Math.floor(z / len); let m = store.get(k); if (!m) { m = new VoxModel(); store.set(k, m); } return m; },
-      done: (rock = false, mat?: THREE.Material) => { for (const m of store.values()) this.commit(m, rock, mat); },
+      at: (z: number) => { const st = NOW ? nowStore : store, k = Math.floor(Z(z) / len); let m = st.get(k); if (!m) { m = new VoxModel(); st.set(k, m); } return m; },
+      done: (rock = false, mat?: THREE.Material) => { for (const m of store.values()) this.commit(m, rock, mat); this.now(() => { for (const m of nowStore.values()) this.commit(m, rock, mat); }); },
     };
   }
 
   addSolid(a: AABB): void {
+    if (!NOW) { const dz = far((a.z0 + a.z1) / 2) - (a.z0 + a.z1) / 2; a.z0 += dz; a.z1 += dz; }
+    this.putSolid(a);
+  }
+  private putSolid(a: AABB): void {
     this.solids.push(a);
     for (let k = Math.floor(a.z0 / 120); k <= Math.floor(a.z1 / 120); k++) {
       let l = this.buckets.get(k); if (!l) { l = []; this.buckets.set(k, l); } l.push(a);
@@ -147,15 +177,15 @@ export class Scenery {
     m.box(x, (y0 + y) / 2, z, 9, y - y0, 9, col);
     for (let k = 0; k < 3; k++) m.box(x, y0 + 3 + k * 4, z, 22 - k * 5, 4, 22 - k * 5, col, false, false);
     m.box(x, y, z, 26, 3, 26, top);
-    this.turrets.push({ pos: new THREE.Vector3(x, y + 1.5, z), enc });
+    this.turrets.push({ pos: new THREE.Vector3(x, y + 1.5, Z(z)), enc });
   }
 
   // The river: a ribbon lying in the bed the terrain has cut for it.
   protected river(liq: NonNullable<Theme['liquid']>, depth: number): void {
     const pos: number[] = [], idx: number[] = [];
-    const z0 = 240, z1 = 5910, step = 24, hw = liq.w + 26;
+    const z0 = 240, z1 = far(5910), step = 24, hw = liq.w + 26;
     for (let z = z0, i = 0; z <= z1; z += step, i++) {
-      const x = riverX(z), y = routeAt(z).floor - depth * 0.55;
+      const x = riverNow(z), y = routeNow(z).floor - depth * 0.55;
       pos.push(x - hw, y, z, x + hw, y, z);
       if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     }

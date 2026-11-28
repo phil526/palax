@@ -3,8 +3,9 @@ import { C, D, DRAXIS_PALETTE } from '../palette';
 import { LEGION } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
 import type { EnemyKind, LevelDef } from './level';
-import { Scenery, rnd } from './scene';
-import { LANE, TerrainDef, riverX, routeAt } from './terrain';
+import { Scenery, riverX, rnd, routeAt, was } from './scene';
+import { LEN, far, ins } from './far';
+import { LANE, TerrainDef } from './terrain';
 
 // Draxis: Forge Siege. Black basalt, a river of lava and the Obsidian Legion's foundries: in
 // through the ash, down the anti-air gauntlet, along the reactor's cooling trench, past the
@@ -45,6 +46,9 @@ export const DRAXIS: LevelDef = {
     [{ z: 3400, k: [BU, DT, DT, DT, DT], shield: 0 }, { z: 3900, k: [SC, SC, RZ, RZ, RZ] }],
     [{ z: 4450, k: [SK, SK, SE, SE, SE] }, { z: 4720, k: [SC, RZ, RZ, RZ, RZ] }, { z: 4990, k: [SE, SE, SE, SE, SE], shield: 0 }],
   ],
+  farWaves: [[0, 780, [SK, SK, RZ, RZ]], [0, 1220, [DT, DT, DT, DT]], [1, 220, [SE, SE, SE, SE]], [1, 700, [SC, RZ, RZ, RZ]], [1, 1160, [SE, SE, SE, SE, SE], 0],
+    [2, 220, [RZ, RZ, RZ, RZ]], [2, 700, [SC, DT, DT, DT]], [2, 1160, [SK, SK, SE, SE, SE]]],
+  farPickups: [['repair', 0, 1000, 30, 6], ['wing', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
   // rapid fire for the gauntlet, overdrive before the carriers, the shield bubble inside the foundry
   railPickups: [['cannon', 640, -30, 0], ['rapid', 1250, 34, 6], ['repair', 2300, -36, 6], ['missile', 3000, 30, 8], ['overdrive', 3520, -32, 6], ['repairL', 4500, 34, 4], ['shield', 5200, -30, 6], ['bomb', 5540, 30, 4]],
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
@@ -93,14 +97,29 @@ export class Draxis extends Scenery {
     super();
     const c = this.chunks(), r = this.chunks();
     this.river(DRAXIS.theme.liquid!, DRAXIS_TERRAIN.channel!.depth);
-    this.rimWorks(c.at);
+    this.now(() => this.rimWorks(c.at));
+    for (const [z, side] of [[420, 1], [1100, -1], [1680, 1], [2260, -1], [3560, 1], [4040, -1], [4420, 1], [5880, -1], [6260, 1], [6660, -1]] as [number, number][]) this.lavaFall(c.at(z), z, side);
     this.ash(c.at);
     this.gauntlet(c.at);
-    this.trench(c.at);
+    this.trenchRun(c.at, 2380, 3340, 0);
+    this.trenchTowers(c.at);
     this.carriers(c.at);
     this.foundry(c.at);
     this.platform(c.at);
-    this.floor(c.at, r.at);
+    // the new stretches: a second flak line, the reactor's outer trench, and the carriers' anchorage
+    this.now(() => {
+      const at = c.at;
+      for (const [d, side] of [[150, 1], [700, -1], [1300, 1]] as [number, number][]) this.lavaFall(at(ins(0, d)), ins(0, d), side);
+      for (const [d, side] of [[480, 1], [1020, -1]] as [number, number][]) this.battery(at(ins(0, d)), ins(0, d), side);
+      for (let z = ins(0, 70), i = 0; z < ins(0, LEN - 40); z += 150, i++) this.span(at(z), z, 174 + (i % 3) * 14, 7, 9, i % 2 ? D.bas2 : C.graphite, D.iron, C.red);
+      for (const [d, off, h] of [[220, -200, 44], [640, 204, 46], [900, -196, 42], [1240, 200, 44]]) this.standard(at(ins(0, d)), routeAt(ins(0, d)).cx + off, ins(0, d), h);
+      this.trenchRun(at, ins(1, 30), ins(1, LEN - 20), 1);
+      for (const [d, side] of [[420, 1], [1100, -1]] as [number, number][]) this.lavaFall(at(ins(1, d)), ins(1, d), side);
+      for (const [d, off, y, sc, seed] of [[160, -330, 190, 1.4, 6], [420, 320, 240, 1.7, 7], [700, -320, 170, 1.2, 8], [960, 330, 280, 1.5, 9], [1240, -300, 220, 1.3, 10]]) { const z = ins(2, d), p = routeAt(z); this.carrier(p.cx + off, p.floor + y, z, sc, seed); }
+      for (const [d, side] of [[300, 1], [820, -1], [1320, 1]] as [number, number][]) this.pad(at(ins(2, d)), ins(2, d), side);
+      for (let z = ins(2, 90), i = 0; z < ins(2, LEN - 40); z += 186, i++) this.span(at(z), z, 190 + (i % 2) * 20, 6, 8, C.graphite, D.iron, C.amber);
+      this.floor(c.at, r.at);
+    });
     c.done(); r.done(true);
     this.finish();
   }
@@ -159,7 +178,7 @@ export class Draxis extends Scenery {
 
   // ---- along the rims the whole way: stacks, towers and lava ---------------------------------------
   private rimWorks(at: At): void {
-    for (let z = -360, i = 0; z < 7200; z += 150, i++) {
+    for (let z = -360, i = 0; z < far(7200); z += 150, i++) {
       const side = i % 2 ? 1 : -1, p = routeAt(z);
       const x = (p.hw > 60 ? this.wallX(z, side, 215) : side * 90) + side * (40 + rnd(i * 1.3) * 90);
       if (i % 3 === 0) this.stack(at(z), x, z, 60 + rnd(i * 2.1) * 60, 8 + rnd(i * 3) * 6);
@@ -171,7 +190,6 @@ export class Draxis extends Scenery {
         this.stack(m, x + side * w * 0.3, z + 10, h + 34, 7, y);
       }
     }
-    for (const [z, side] of [[420, 1], [1100, -1], [1680, 1], [2260, -1], [3560, 1], [4040, -1], [4420, 1], [5880, -1], [6260, 1], [6660, -1]] as [number, number][]) this.lavaFall(at(z), z, side);
   }
 
   // ---- 1. ash clouds: dead ground, standards and searchlights ------------------------------------------
@@ -189,8 +207,13 @@ export class Draxis extends Scenery {
 
   // ---- 2. anti-air gauntlet: flak towers either side, gantries overhead ------------------------------------------
   private gauntlet(at: At): void {
-    for (const [z, side] of [[1150, -1], [1450, 1], [1800, -1], [2100, 1]] as [number, number][]) {
-      const m = at(z);
+    for (const [z, side] of [[1150, -1], [1450, 1], [1800, -1], [2100, 1]] as [number, number][]) this.battery(at(z), z, side);
+    for (let z = 960, i = 0; z < 2320; z += 118, i++) this.span(at(z), z, 170 + (i % 3) * 14, 7, 9, i % 2 ? D.bas2 : C.graphite, D.iron, C.red);
+    for (const [z, off, h] of [[1040, -196, 44], [1320, 200, 46], [1640, -190, 42], [1960, 196, 44], [2240, -190, 40]]) this.standard(at(z), routeAt(z).cx + off, z, h);
+  }
+  // A flak battery beside the lane, with its bunker and radar behind it.
+  private battery(m: VoxModel, z: number, side: number): void {
+    {
       this.gun(m, z, side, 1, 60, D.bas2, D.iron);
       const p = routeAt(z), x = p.cx + side * (LANE + 14);
       // ammunition bunker and a radar dish behind each battery
@@ -199,13 +222,11 @@ export class Draxis extends Scenery {
       m.box(x + side * 34, this.g(x + side * 34, z) + 26, z + 10, 2, 12, 2, C.graphite, false, false);
       this.mover(d, x + side * 34, this.g(x + side * 34, z) + 34, z + 10, 'turn', 0.9, 0, z);
     }
-    for (let z = 960, i = 0; z < 2320; z += 118, i++) this.span(at(z), z, 170 + (i % 3) * 14, 7, 9, i % 2 ? D.bas2 : C.graphite, D.iron, C.red);
-    for (const [z, off, h] of [[1040, -196, 44], [1320, 200, 46], [1640, -190, 42], [1960, 196, 44], [2240, -190, 40]]) this.standard(at(z), routeAt(z).cx + off, z, h);
   }
 
   // ---- 3. reactor trench: cooling fins rushing past, coolant mains, the reactor's rings overhead ----
-  private trench(at: At): void {
-    for (let z = 2380, i = 0; z < 3340; z += 30, i++) {
+  private trenchRun(at: At, z0: number, z1: number, i0: number): void {
+    for (let z = z0, i = i0; z < z1; z += 30, i++) {
       const m = at(z), p = routeAt(z);
       for (const side of [-1, 1]) {
         const x = this.wallX(z, side, p.floor + 40) - side * 6, h = 96 + (i % 4) * 8;
@@ -223,6 +244,8 @@ export class Draxis extends Scenery {
         m.box(sx, y + 2, z, 8, 4, 8, C.graphite, false, false); (i % 2 ? this.blinkA : this.blinkB).box(sx, y + 12, z, 5, 16, 5, C.pale, true, false);
       }
     }
+  }
+  private trenchTowers(at: At): void {
     // cooling towers low on the right; the extra life is behind the third
     for (const [z, off] of [[2560, -150], [2740, -156], [2930, -128], [3120, -152]]) {
       const p = routeAt(z), x = p.cx + off, m = at(z), y = this.g(x, z) - 2;
@@ -234,15 +257,18 @@ export class Draxis extends Scenery {
   // ---- 4. carrier zone: an open field of lava with the Legion's carriers standing over it ------------------
   private carriers(at: At): void {
     for (const [z, off, y, s, seed] of [[3520, 330, 210, 1.5, 1], [3760, -340, 170, 1.2, 2], [3960, 310, 250, 1.8, 3], [4180, -330, 200, 1.3, 4], [4340, 240, 290, 1.1, 5]]) { const p = routeAt(z); this.carrier(p.cx + off, p.floor + y, z, s, seed); }
-    // landing platforms on pylons beside the lane, with fighters parked on them
-    for (const [z, side] of [[3620, -1], [3860, 1], [4080, -1], [4300, 1]] as [number, number][]) {
-      const m = at(z), p = routeAt(z), x = p.cx + side * (LANE + 70), y0 = this.g(x, z), y = p.floor + 56;
+    for (const [z, side] of [[3620, -1], [3860, 1], [4080, -1], [4300, 1]] as [number, number][]) this.pad(at(z), z, side);
+    for (let z = 3470, i = 0; z < 4400; z += 186, i++) this.span(at(z), z, 190 + (i % 2) * 20, 6, 8, C.graphite, D.iron, C.amber);
+  }
+  // A landing platform on a pylon beside the lane, with a fighter parked on it.
+  private pad(m: VoxModel, z: number, side: number): void {
+    {
+      const p = routeAt(z), x = p.cx + side * (LANE + 70), y0 = this.g(x, z), y = p.floor + 56;
       m.box(x, (y0 + y) / 2, z, 12, y - y0, 12, D.bas2); m.box(x, y, z, 60, 4, 60, C.graphite); m.box(x, y + 2.4, z, 44, 0.8, 4, D.iron, false, false); m.box(x, y + 2.4, z, 4, 0.8, 44, D.iron, false, false);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) (sx * sz > 0 ? this.blinkA : this.blinkB).box(x + sx * 28, y + 3.4, z + sz * 28, 2, 2, 2, C.red, true, false);
       m.box(x + side * 8, y + 5.4, z - 6, 7, 3.4, 20, D.obsidian, false, false); m.box(x + side * 8, y + 5.6, z - 2, 24, 1.2, 8, D.iron, false, false); m.box(x + side * 8, y + 7.6, z + 2, 3, 2, 5, C.magma, true, false);
       this.standard(m, x - side * 24, z + 22, 30, y + 2);
     }
-    for (let z = 3470, i = 0; z < 4400; z += 186, i++) this.span(at(z), z, 190 + (i % 2) * 20, 6, 8, C.graphite, D.iron, C.amber);
   }
 
   // ---- 5. mech foundry: a roofed hall, crucibles pouring, war machines standing half built in their bays ----
@@ -278,7 +304,7 @@ export class Draxis extends Scenery {
     for (const side of [-1, 1]) for (let k = 0; k < 9; k++) {
       const z = 4520 + k * 140, p = routeAt(z), x = this.wallX(z, side, p.floor + 36) - side * 10;
       const c = new VoxModel(); c.box(0, 0, 0, 7, 6, 9, D.iron, false, false); c.box(0, 3.4, 0, 5, 1, 7, C.orange, true, false);
-      const mesh = this.mover(c, x, p.floor + 34, z, 'slide', 0, 0, 0); mesh.userData.z0 = z; this.castings.push(mesh);
+      const mesh = this.mover(c, x, p.floor + 34, z, 'slide', 0, 0, 0); mesh.userData.z0 = this.Z(z); this.castings.push(mesh);
     }
   }
   private castings: THREE.Mesh[] = [];
@@ -306,7 +332,7 @@ export class Draxis extends Scenery {
 
   // ---- the floor: slag, cooled crusts, vents ---------------------------------------------------------------------
   private floor(at: At, rock: At): void {
-    for (let z = 40, i = 0; z < 5790; z += 9, i++) {
+    for (let z = 40, i = 0; z < far(5790); z += 9, i++) {
       const p = routeAt(z), u = rnd(i * 7.13 + 1), v = rnd(i * 3.71 + 5), x = p.cx + (u * 2 - 1) * (p.hw - 16);
       if (Math.abs(x - riverX(z)) < 60) continue;
       const s = 2.4 + v * v * 8, y = this.g(x, z);

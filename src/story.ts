@@ -133,7 +133,7 @@ export const STORY: Record<LevelId, Chapter> = {
 // ---- the archive ------------------------------------------------------------------------------
 // An entry opens when its mission does (`after` is the mission that must be flown first, or
 // nothing). Plain lines are the brief's; draft lines are this build's story draft.
-export interface Entry { name: string; sub: string; after?: LevelId; lines: Line[] }
+export interface Entry { name: string; sub: string; after?: LevelId; lines: Line[]; model?: string } // model: what the archive's viewer turns for this entry
 export interface Shelf { name: string; entries: Entry[] }
 
 export const ARCHIVE: Shelf[] = [
@@ -156,21 +156,64 @@ export const ARCHIVE: Shelf[] = [
     { name: 'RIXA "THE JACKAL"', sub: 'DUST JACKALS', lines: [...B('MERCENARY WARLORD OF THE DUST JACKALS.'), ...D('SHE COMMANDS FROM THE SCRAP-HAULER AND FIGHTS', 'FOR WHOEVER PAYS.')] },
     { name: 'HIGH MATRON SELAEN', sub: 'VERDANT ASCENDANCY', after: 'koran', lines: [...B('LEADER OF THE VERDANT ASCENDANCY.'), ...D('SHE SPEAKS FOR THE ASCENDANCY. ITS LIVING SHIPS', 'ANSWER TO HER.')] },
     { name: 'HIGH PRAETOR VORAX', sub: 'OBSIDIAN LEGION', after: 'velta', lines: [...B('LEADER OF THE OBSIDIAN LEGION.'), ...D('HE THINKS PALAX NEEDS ONE HAND TO RULE IT, AND', 'MEANS IT TO BE HIS. HE FLIES HIS FLAG FROM THE', 'OBSIDIAN DREADNOUGHT.')] },
+    { name: 'EMBER', sub: 'RESISTANCE PILOT', lines: D('A RESISTANCE PILOT IN A GOLD SUNLANCE, MET OVER', 'KORAN WITH TWO RAIDERS BEHIND HER. PULL THEM', 'OFF AND SHE FLIES YOUR WING TO THE END OF THE', 'ROUTE. (A SUGGESTED WINGMAN: NOT YET CONFIRMED.)') },
+    { name: 'ANVIL', sub: 'RESISTANCE PILOT', after: 'koran', lines: D('A RESISTANCE PILOT IN A GRAPHITE SUNLANCE WHO', 'WORKS THE ROUTES ROUND VELTA AND THE CAPITAL.', 'SLOW TO TALK AND HARD TO SHAKE.', '(A SUGGESTED WINGMAN: NOT YET CONFIRMED.)') },
   ] },
   { name: 'SHIPS', entries: [
-    { name: 'SUNLANCE N-01', sub: 'INTERCEPTOR', lines: B('A COMPACT, AGGRESSIVE SINGLE-SEAT INTERCEPTOR.', 'LONG POINTED NOSE, SWEPT VARIABLE WINGS, TWIN', 'PULSE ENGINES BURNING CYAN, AMBER CANOPY.', 'ABOUT 15.8 METRES LONG.') },
-    { name: 'SANDSTING', sub: 'JACKAL INTERCEPTOR', lines: B('THE DUST JACKALS\' OWN FIGHTER: PATCHWORK TAN', 'AND ORANGE ARMOUR, A LONG NOSE, SWEPT WINGS', 'AND EXPOSED ENGINES.') },
-    { name: 'RAZORWING', sub: 'INTERCEPTOR', lines: B('DARK GUNMETAL, SHARP SWEPT WINGS, ANGULAR FINS', 'AND RED MARKINGS. SMALL, SHARP AND FAST.') },
-    { name: 'HUNTER COMBAT DRONE', sub: 'AUTONOMOUS', lines: B('A COMPACT DRONE WITH ONE ROUND RED SENSOR,', 'WING-LIKE STABILISERS AND GUN PODS.', 'THEY HUNT IN SWARMS.') },
-    { name: 'JACKAL HEAVY GUNSHIP', sub: 'DUST JACKALS', lines: B('A LARGE ARMOURED VESSEL IN DARK RED AND', 'GRAPHITE: A MASSIVE SLAB OF A HULL, TWIN', 'FORWARD PLASMA CANNONS, MISSILES, BIG ENGINES.') },
-    { name: 'SCYTHE ENERGY SHIP', sub: 'BEAM CRAFT', after: 'velta', lines: B('CURVED AND ALMOST INSECT-LIKE: TWO HUGE BLADE', 'WINGS ROUND A RED EMITTER. IT CHARGES, FIRES A', 'BEAM AND MOVES TO A NEW PLACE.') },
-    { name: 'PHASE HUNTER', sub: 'ELITE STEALTH', after: 'draxis', lines: B('A SINISTER ELITE STEALTH FIGHTER: HOOKED WINGS,', 'BLACK ARMOUR, THIN RED LINES OF ENERGY.', 'IT CLOAKS, AND COMES BACK SOMEWHERE ELSE.') },
+    { name: 'SUNLANCE N-01', model: 'ship:sunlance:koran', sub: 'INTERCEPTOR', lines: B('A COMPACT, AGGRESSIVE SINGLE-SEAT INTERCEPTOR.', 'LONG POINTED NOSE, SWEPT VARIABLE WINGS, TWIN', 'PULSE ENGINES BURNING CYAN, AMBER CANOPY.', 'ABOUT 15.8 METRES LONG.') },
+    { name: 'SANDSTING', model: 'ship:sandsting:koran', sub: 'JACKAL INTERCEPTOR', lines: B('THE DUST JACKALS\' OWN FIGHTER: PATCHWORK TAN', 'AND ORANGE ARMOUR, A LONG NOSE, SWEPT WINGS', 'AND EXPOSED ENGINES.') },
+    { name: 'RAZORWING', model: 'ship:razorwing:koran', sub: 'INTERCEPTOR', lines: B('DARK GUNMETAL, SHARP SWEPT WINGS, ANGULAR FINS', 'AND RED MARKINGS. SMALL, SHARP AND FAST.') },
+    { name: 'HUNTER COMBAT DRONE', model: 'ship:drone:koran', sub: 'AUTONOMOUS', lines: B('A COMPACT DRONE WITH ONE ROUND RED SENSOR,', 'WING-LIKE STABILISERS AND GUN PODS.', 'THEY HUNT IN SWARMS.') },
+    { name: 'JACKAL HEAVY GUNSHIP', model: 'ship:gunship:koran', sub: 'DUST JACKALS', lines: B('A LARGE ARMOURED VESSEL IN DARK RED AND', 'GRAPHITE: A MASSIVE SLAB OF A HULL, TWIN', 'FORWARD PLASMA CANNONS, MISSILES, BIG ENGINES.') },
+    { name: 'SCYTHE ENERGY SHIP', model: 'ship:scythe:draxis', sub: 'BEAM CRAFT', after: 'velta', lines: B('CURVED AND ALMOST INSECT-LIKE: TWO HUGE BLADE', 'WINGS ROUND A RED EMITTER. IT CHARGES, FIRES A', 'BEAM AND MOVES TO A NEW PLACE.') },
+    { name: 'PHASE HUNTER', model: 'ship:phase:nexus', sub: 'ELITE STEALTH', after: 'draxis', lines: B('A SINISTER ELITE STEALTH FIGHTER: HOOKED WINGS,', 'BLACK ARMOUR, THIN RED LINES OF ENERGY.', 'IT CLOAKS, AND COMES BACK SOMEWHERE ELSE.') },
   ] },
   { name: 'GIANTS', entries: [
-    { name: 'SCRAP-HAULER', sub: 'COMMAND RIG', lines: [...B('AN ENORMOUS ARMOURED INDUSTRIAL VEHICLE, AND', 'THE DUST JACKALS\' COMMAND PLATFORM.'), ...D('RIXA RULES THE FRONTIER FROM ITS DECK.')] },
-    { name: 'THORN SPINE', sub: 'SEED CORE KEEPER', after: 'koran', lines: [...B('A LARGE ORGANIC ENERGY CRAFT THAT GUARDS THE', 'SEED CORE ON VELTA.'), ...D('IT IS ROOTED OVER THE CORE AND HAS NEVER', 'LEFT IT.')] },
-    { name: 'MAGMA TITAN', sub: 'WAR MECH', after: 'velta', lines: [...B('A GIGANTIC INDUSTRIAL WAR MECH: THICK ANGULAR', 'ARMOUR, HUGE LIMBS, BRIGHT MAGMA CRACKS.'), ...D('THE DRAXIS FOUNDRY WAS BUILT ROUND IT.')] },
-    { name: 'OBSIDIAN DREADNOUGHT', sub: 'FLAGSHIP', after: 'draxis', lines: [...B('A MASSIVE FLAGSHIP WITH ARMOURED SECTIONS,', 'SHIELD GENERATORS, EXTERNAL TURRETS AND A', 'CENTRAL CORE.'), ...D('BUILT ON DRAXIS IN SECRET. IT NEEDED A LIVING', 'CORE TO RUN.')] },
-    { name: 'SIGNAL CORE', sub: 'ORIGIN UNKNOWN', after: 'nexus', lines: D('AN OBELISK OF OLD ICE UNDER LYRIA, WITH A', 'HEART OF LIGHT. IT WAS SENDING BEFORE THE', 'ROUTES CLOSED. NOBODY IN PALAX BUILT IT.') },
+    { name: 'SCRAP-HAULER', model: 'boss:koran', sub: 'COMMAND RIG', lines: [...B('AN ENORMOUS ARMOURED INDUSTRIAL VEHICLE, AND', 'THE DUST JACKALS\' COMMAND PLATFORM.'), ...D('RIXA RULES THE FRONTIER FROM ITS DECK.')] },
+    { name: 'THORN SPINE', model: 'boss:velta', sub: 'SEED CORE KEEPER', after: 'koran', lines: [...B('A LARGE ORGANIC ENERGY CRAFT THAT GUARDS THE', 'SEED CORE ON VELTA.'), ...D('IT IS ROOTED OVER THE CORE AND HAS NEVER', 'LEFT IT.')] },
+    { name: 'MAGMA TITAN', model: 'boss:draxis', sub: 'WAR MECH', after: 'velta', lines: [...B('A GIGANTIC INDUSTRIAL WAR MECH: THICK ANGULAR', 'ARMOUR, HUGE LIMBS, BRIGHT MAGMA CRACKS.'), ...D('THE DRAXIS FOUNDRY WAS BUILT ROUND IT.')] },
+    { name: 'OBSIDIAN DREADNOUGHT', model: 'boss:nexus', sub: 'FLAGSHIP', after: 'draxis', lines: [...B('A MASSIVE FLAGSHIP WITH ARMOURED SECTIONS,', 'SHIELD GENERATORS, EXTERNAL TURRETS AND A', 'CENTRAL CORE.'), ...D('BUILT ON DRAXIS IN SECRET. IT NEEDED A LIVING', 'CORE TO RUN.')] },
+    { name: 'SIGNAL CORE', model: 'boss:lyria', sub: 'ORIGIN UNKNOWN', after: 'nexus', lines: D('AN OBELISK OF OLD ICE UNDER LYRIA, WITH A', 'HEART OF LIGHT. IT WAS SENDING BEFORE THE', 'ROUTES CLOSED. NOBODY IN PALAX BUILT IT.') },
   ] },
 ];
+
+// ---- wingmen, and what is said in flight ---------------------------------------------------------
+// ALL OF THIS IS A DRAFT. The brief approves no wingman characters, names or behaviour, so the two
+// pilots here, their call signs and every line they speak are suggestions to be confirmed, changed
+// or thrown away. The radio box holds three lines of about twenty letters.
+export interface Wing { who: string; tag: string; paint: 'gold' | 'graphite'; call: string[]; hurt: string[]; thanks: string[]; lost: string[]; leave: string[] }
+const EMBER = { who: 'ember', tag: 'EMBER / RESISTANCE', paint: 'gold' as const, hurt: ['TAKING HITS! ANY', 'TIME NOW, N-01!'], lost: ['I AM HIT. PULLING', 'OUT WHILE I STILL', 'CAN. SORRY, NERO.'] };
+const ANVIL = { who: 'anvil', tag: 'ANVIL / RESISTANCE', paint: 'graphite' as const, hurt: ['HULL IS GOING!', 'GET THEM OFF ME!'], lost: ['ENGINE IS GONE.', 'ANVIL BREAKING OFF.'] };
+export const WINGMEN: Record<LevelId, Wing> = {
+  koran: { ...EMBER, call: ['MAYDAY! TWO ON MY', 'TAIL AND I CANNOT', 'SHAKE THEM!'], thanks: ['THEY ARE OFF ME.', 'EMBER ON YOUR WING,', 'NERO.'], leave: ['THAT RIG IS YOURS.', 'I WILL HOLD THE', 'CANYON MOUTH.'] },
+  velta: { ...ANVIL, call: ['ANVIL TO ANY LANCE!', 'TWO ON MY TAIL', 'UNDER THE CANOPY!'], thanks: ['CLEAR. I OWE YOU', 'ONE. ANVIL FORMING', 'UP ON YOU.'], leave: ['THE SPINE IS AHEAD.', 'TOO TIGHT FOR TWO.', 'GOOD HUNTING.'] },
+  draxis: { ...EMBER, call: ['NERO! EMBER! LEGION', 'RAZORS BEHIND ME', 'OVER THE FLAK LINE!'], thanks: ['THEY ARE OFF ME.', 'EMBER BACK ON', 'YOUR WING.'], leave: ['THE FOUNDRY DOORS.', 'I WILL DRAW THE', 'FLAK. GO!'] },
+  nexus: { ...ANVIL, call: ['ANVIL! THEY CAUGHT', 'ME OFF THE DOCKS!', 'TWO RAZORS!'], thanks: ['CLEAR! ANVIL WITH', 'YOU TO THE RING.'], leave: ['THE FLAGSHIP. I WILL', 'KEEP ITS FIGHTERS', 'BUSY. GO!'] },
+  lyria: { ...EMBER, call: ['EMBER! SOMETHING', 'OUT OF THE ICE', 'IS ON ME!'], thanks: ['CLEAR. I CAME TO', 'FIND THEM TOO.', 'ON YOUR WING.'], leave: ['THE SIGNAL IS LOUD', 'HERE. MY BOARD IS', 'GOING. I AM OUT.'] },
+};
+// Said at set places on the way: `at` is [which of the three new stretches, how far into it].
+// `who` is Nero or whoever commands the enemy on that world; `reply` is the wingman's answer, heard
+// only if one is flying alongside. They follow the story draft above and settle nothing it leaves open.
+export interface Moment { at: [number, number]; who: 'nero' | 'villain'; lines: string[]; reply?: string[] }
+export const MOMENTS: Record<LevelId, Moment[]> = {
+  koran: [
+    { at: [1, 260], who: 'nero', lines: ['THOSE ENGINES ARE', 'NOT JACKAL WORK.', 'TOO CLEAN.'], reply: ['THEY TURNED UP A', 'MONTH AGO. NOBODY', 'SAW THE DELIVERY.'] },
+    { at: [2, 420], who: 'villain', lines: ['YOU WANT A NAME,', 'PILOT? COME AND', 'ASK ME FOR IT.'] },
+  ],
+  velta: [
+    { at: [1, 260], who: 'nero', lines: ['THE PODS ON THOSE', 'ROOTS. THOSE ARE', 'ENGINES, GROWING.'], reply: ['ROWS OF THEM. THIS', 'IS A SHIPYARD.'] },
+    { at: [2, 420], who: 'villain', lines: ['THE SEED IS NOT', 'FOR YOU, LITTLE', 'LANCE. TURN BACK.'] },
+  ],
+  draxis: [
+    { at: [1, 260], who: 'nero', lines: ['THAT SLIPWAY IS', 'EMPTY. SOMETHING', 'BIG HAS LEFT IT.'], reply: ['A KEEL THAT LONG', 'IS NO RAIDER.'] },
+    { at: [2, 420], who: 'villain', lines: ['THE JACKALS WERE', 'NOISE. YOU CHASED', 'THE NOISE.'] },
+  ],
+  nexus: [
+    { at: [1, 260], who: 'nero', lines: ['EVERY CIVIL BAND', 'IS FULL. THE RING', 'IS CALLING FOR HELP.'], reply: ['THEN WE ARE THE', 'HELP. KEEP GOING.'] },
+    { at: [2, 420], who: 'nero', lines: ['THE FLAGSHIP IS', 'LISTENING TO', 'SOMETHING. NOT US.'] },
+  ],
+  lyria: [
+    { at: [1, 260], who: 'nero', lines: ['A SUNLANCE BEACON.', 'ONE OF OURS.', 'NOBODY ANSWERS IT.'], reply: ['THEN WE KEEP', 'LOOKING.'] },
+    { at: [2, 420], who: 'villain', lines: ['. . N-01 . .', '. . N-01 . .', '. . N-01 . .'] },
+  ],
+};

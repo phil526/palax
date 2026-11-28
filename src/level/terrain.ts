@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CS, NX, NZ, VOX, X0, Z0 } from '../config';
 import { shared, terrainMaterial } from '../render/materials';
+import { CUTS, LEN, far, ins } from './far';
 
 // ---- noise ---------------------------------------------------------------
 function h2(x: number, y: number): number {
@@ -63,23 +64,44 @@ export const KORAN_TERRAIN: TerrainDef = {
 export const LANE = 140;
 
 let T: TerrainDef = KORAN_TERRAIN;
+let ROUTE: [number, number, number, number][] = [];
 export let PILLARS: [number, number, number, number][] = [];
 export let RIM = 228;
 
-export function routeAt(z: number): { cx: number; hw: number; floor: number } {
-  const R = T.route;
+function rowAt(R: [number, number, number, number][], z: number): { cx: number; hw: number; floor: number } {
   let i = 0;
   while (i < R.length - 2 && z > R[i + 1][0]) i++;
   const a = R[i], b = R[i + 1];
   const t = sstep(a[0], b[0], z);
   return { cx: a[1] + (b[1] - a[1]) * t, hw: a[2] + (b[2] - a[2]) * t, floor: a[3] + (b[3] - a[3]) * t };
 }
+// The route as it is flown (places on the route now, not on the first layout).
+export function routeAt(z: number): { cx: number; hw: number; floor: number } { return rowAt(ROUTE, z); }
 
-// Choose the world whose ground is built next (and that routeAt answers for).
+// Choose the world whose ground is built next (and that routeAt answers for). The def's tables are
+// on the first layout: they are moved to where they lie now, and each new stretch is laid in as
+// an open basin the route swings through, with rock spires standing beside the lane.
 export function setTerrain(def: TerrainDef): void {
   T = def; RIM = def.rim;
-  PILLARS = def.pillars.map((p) => [...p] as [number, number, number, number]);
-  for (const [z, side, r, h, k] of def.beside) {
+  const seed = def.rim * 0.37 + def.wob;
+  ROUTE = [];
+  let n = 0;
+  for (const row of def.route) {
+    while (n < CUTS.length && row[0] > CUTS[n]) {
+      const c = rowAt(def.route, CUTS[n]), z0 = ins(n, 0), sg = h2(n * 7 + 3, Math.round(seed)) > 0.5 ? 1 : -1, wide = Math.min(330, c.hw + 70);
+      const bend = (k: number) => clamp(c.cx + sg * k * (70 + h2(n * 5 + 1, Math.round(seed * 3)) * 50), -130, 130);
+      ROUTE.push([z0, c.cx, c.hw, c.floor], [z0 + 300, bend(0.9), wide, c.floor], [z0 + 750, bend(-1), wide + 20, c.floor - 2], [z0 + 1180, bend(0.7), wide, c.floor], [z0 + LEN, c.cx, c.hw, c.floor]);
+      n++;
+    }
+    ROUTE.push([far(row[0]), row[1], row[2], row[3]]);
+  }
+  PILLARS = def.pillars.map((p) => [p[0], far(p[1]), p[2], p[3]] as [number, number, number, number]);
+  const beside = def.beside.map((b) => [far(b[0]), b[1], b[2], b[3], b[4]]);
+  for (let i = 0; i < CUTS.length; i++) for (let k = 0; k < 7; k++) {
+    const u = h2(i * 31 + k * 7, Math.round(seed) + 5), v = h2(i * 13 + k * 3, Math.round(seed) + 9);
+    beside.push([ins(i, 110 + k * 205 + u * 60), k % 2 ? 1 : -1, 24 + v * 14, 80 + u * 70, v > 0.5 ? 1 : 0.15 + v]);
+  }
+  for (const [z, side, r, h, k] of beside) {
     const p = routeAt(z), mid = (routeAt(z - 110).cx + 2 * p.cx + routeAt(z + 110).cx) / 4;
     const near = LANE + r + 22, wall = Math.max(near, p.hw - r * 0.4 + (p.cx - mid) * side);
     PILLARS.push([mid + side * (near + (wall - near) * k), z, r, h]);
@@ -107,7 +129,7 @@ function rawHeight(x: number, z: number): number {
     h = p.floor + (n2 * 7 + noise(x * 0.006, z * 0.009 + 9) * 8) * T.floorN;
     const tal = clamp(1 + dEdge / 28, 0, 1);
     h += tal * tal * 14 * Math.min(1, T.floorN + 0.3);
-    if (T.channel && z > 250 && z < 5900) {
+    if (T.channel && z > 250 && z < far(5900)) {
       const dr = Math.abs(x - riverX(z)), cw = T.channel.w * (0.8 + 0.4 * noise(z * 0.008, 3.3));
       if (dr < cw + 12) h = Math.min(h, p.floor - T.channel.depth * (1 - sstep(cw, cw + 12, dr)) + n2 * 3);
     }

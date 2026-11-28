@@ -6,6 +6,9 @@ export interface Settings {
   paint: string; paints: string[]; // chosen paint scheme, and the ones earned so far
   cleared: string[]; best: Record<string, number>; // missions flown to the end, and the best score on each
   level: string; difficulty: number; // the mission PLAY starts, and 0 easy / 1 normal / 2 hard
+  grades: Record<string, string>; // the best grade on each mission (S A B C D)
+  salvage: number; upgrades: Record<string, number>; // what upgrades are bought with, and the level of each
+  music: number; // how loud the music is next to everything else, 0 to 1
   intros: boolean; prologueSeen: boolean; // the mission intros are shown, and the prologue has been (it is shown once)
   upIsUp: boolean; // one-time flag: saved settings from before 'up is up' became the default are switched over once
 }
@@ -31,7 +34,7 @@ export function defaults(): Settings {
     res: 0, integer: false, sens: 1, mouseInvert: false, stickFlight: false, autoLevel: true,
     deadzone: 0.15, volume: 0.7, mouseMode: 0, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), shake: true,
     invertX: false, invertRoll: false, upIsUp: true, paint: 'white', paints: ['white'],
-    cleared: [], best: {}, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
+    cleared: [], best: {}, grades: {}, salvage: 0, upgrades: {}, music: 0.7, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
   };
 }
 
@@ -48,6 +51,10 @@ export function loadSettings(): Settings {
       if (!s.paints.includes(s.paint)) s.paint = 'white';
       if (!Array.isArray(s.cleared)) s.cleared = [];
       if (!s.best || typeof s.best !== 'object') s.best = {};
+      if (!s.grades || typeof s.grades !== 'object') s.grades = {};
+      if (!s.upgrades || typeof s.upgrades !== 'object') s.upgrades = {};
+      if (typeof s.salvage !== 'number' || !(s.salvage >= 0)) s.salvage = 0;
+      if (typeof s.music !== 'number' || !(s.music >= 0 && s.music <= 1)) s.music = 0.7;
       if (typeof s.level !== 'string') s.level = 'koran';
       if (![0, 1, 2].includes(s.difficulty)) s.difficulty = 1;
       s.intros = s.intros !== false; s.prologueSeen = !!s.prologueSeen;

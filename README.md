@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.14, the whole campaign: five worlds, each with its own boss. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 on rails in the style of Star Fox 64 down each world, then fight its boss in free flight inside an arena. Koran is the first mission and the one built in most detail; Velta, Draxis, Nexus and Lyria were added in 0.14.
+Prototype 0.16, the whole campaign: five worlds, each with its own boss, and since 0.16 music while flying, longer missions, wingmen, grades and ship upgrades. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 on rails in the style of Star Fox 64 down each world, then fight its boss in free flight inside an arena. Koran is the first mission and the one built in most detail; Velta, Draxis, Nexus and Lyria were added in 0.14.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,8 +31,8 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 122 acceptance checks on Koran
-node scripts/e2e-campaign.mjs http://localhost:5173/   # 58 checks on the campaign, the mission intros and the four later worlds
+node scripts/e2e.mjs http://localhost:5173/   # 124 acceptance checks on Koran
+node scripts/e2e-campaign.mjs http://localhost:5173/   # 97 checks on the campaign, the mission intros, the 0.16 features and the later worlds
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -73,7 +73,7 @@ Five missions, flown in this order. Winning one opens the next; progress, best s
 | 4 Ringfall Assault | Nexus, ring city | defence ring, traffic corridor, ring spine, dockyard district, capital skybridges | Obsidian Dreadnought |
 | 5 Icebound Signal | Lyria, ice | glacier valley, meltwater run, ice cavern, research station, whiteout | Signal Core |
 
-- Every world has its own terrain, 30-colour palette, sky, weather, scenery, enemy paint, radio lines and boss. All five share one skeleton: the same route length, six areas, a checkpoint before the arena, and the same rules (enemies arrive ahead, hold in front, never close in, never leave until destroyed, and fire only from in front).
+- Every world has its own terrain, 30-colour palette, sky, weather, scenery, enemy paint, radio lines and boss. All five share one skeleton: the same route length (10,300 units since 0.16, a little over two minutes on the rails), six areas, a checkpoint before the arena, and the same rules (enemies arrive ahead, hold in front, never close in, never leave until destroyed, and fire only from in front).
 - New enemies. The Scythe Energy Ship (from Draxis on) hangs ahead and draws a thin line across the lane before its beam fires along it: move off the line. The Phase Hunter (Nexus and Lyria) flickers out, cannot be hit while it is out, and comes back somewhere else ahead of the ship.
 - The stronger power-ups are out of Koran and placed on the later worlds: wing drones and the shield bubble on Velta; rapid fire, overdrive and the shield on Draxis; all four on Nexus and Lyria.
 - Fixed guns stand on pedestals inside the lane on every new world (4 on Velta, 6 on Draxis, 4 on Nexus, 2 on Lyria). They count toward the area's objective and have to be shot on the way past. The pedestals are solid.
@@ -96,8 +96,23 @@ Five missions, flown in this order. Winning one opens the next; progress, best s
   5. The drop: the Sunlance dives out of the sky, rolls and levels onto the rail under the mission card. (Koran keeps its lift-off from the hangar pad instead.)
 - The intro has its own music: a slow theme over the map and the briefing, a faster one with drums over the fly-over, and a hit under the mission card. Like every other sound it is computed, not recorded.
 - **After a mission is won, the results screen shows two lines about what was found**, which lead to the next mission.
-- **ARCHIVE on the main menu**: 26 entries on the worlds, factions, people, ships and giants, which open as the missions are flown, and the prologue to watch again.
+- **ARCHIVE on the main menu**: 28 entries on the worlds, factions, people, ships and giants, which open as the missions are flown, and the prologue to watch again.
 - The story lives in `src/story.ts`. Lines taken from the brief and lines written for this build are kept apart there, and the archive marks the second kind with a star.
+
+### Music, longer missions, wingmen, grades and upgrades (0.16)
+
+All ten items of the list offered after 0.15. Each is a suggestion until it is confirmed; the brief leaves music, wingmen, scoring, progression and upgrades open.
+
+- **Music while flying.** Each world has a tune of its own on the rails, and the five bosses share one. They are computed by the game (`src/audio/music.ts`), loop every 30 to 45 seconds, and have their own MUSIC volume in Settings. Nobody has listened to them yet.
+- **Longer missions.** Three new stretches of 1,500 units are let into every route, one before each of the third, fourth and fifth areas, so those areas are longer. Each has its own scenery (worked-out basins on Koran, a root hollow and a second Ark on Velta, an outer trench and the carriers' anchorage on Draxis, the trade quarter and docks on Nexus, a frozen lake and a second cavern on Lyria), its own waves and power-ups. The rails take a little over two minutes; the flying speed is the same as in 0.13.
+- **Wingmen.** In the first new stretch a friendly fighter is found with two fighters on its tail: EMBER (Koran, Draxis, Lyria) or ANVIL (Velta, Nexus). The two chasers hold in front like any other wave and fire at the wingman, whose armour runs down while they live. Shoot both down and the wingman is saved: 500 points, a repair, thanks on the radio, and it flies and fires alongside until just before the boss. If its armour runs out it is lost and the two chasers turn on the Sunlance. The results screen and the grade both show which it was.
+- **Story moments.** Two short radio moments in each mission, in the second and third new stretches: Nero noticing something, or the leader of the world speaking. A saved wingman answers some of them.
+- **Grades and medals.** A won mission is graded out of 100: objectives 30, armour kept 25, enemies destroyed 20, accuracy 15, the wingman 10, ten off for each checkpoint retry, five off on Easy and five on for Hard. S (ace medal) from 88, A (gold) from 76, B (silver) from 62, C (bronze) from 45. The best grade is kept beside the best score on the mission screen.
+- **Ship upgrades.** A won mission pays salvage: a tenth of the score, plus 100 to 800 for a medal. HANGAR / UPGRADES on the main menu spends it: armour plating (+10 armour a level), cannon cooling, missile racks, boost tank, charge coils (three levels each at 200, 400 and 700) and a bomb bay (two levels). STRIP THE SHIP gives all the salvage back.
+- **The archive's model viewer.** Any ship or giant that the archive has opened can be looked at on its own, turning; left and right turn it by hand.
+- **The full Scrap-Hauler fight.** Turrets, then exposed systems, then the command core, as the brief has it. The systems are the radar mast (while it turns, the missile rack keeps firing guided missiles) and the two tall vent stacks, which break off to burning stubs.
+- **The Magma Titan redrawn from its illustration**: horned head, trident core in the chest, a fist arm and a cannon arm, rocket batteries on the shoulders, lava seams. The stages are the same as before.
+- **Portraits for Selaen and Vorax** come from the factions sheet in the art pack. EMBER and ANVIL have box-built helmet portraits, and so does the Lyria signal.
 
 ### What is canon and what is a suggestion
 
@@ -106,8 +121,9 @@ The brief asks that nothing be invented as canon. These came from the brief and 
 Everything else on the four new worlds is a suggestion until it is confirmed:
 
 - All of Lyria. The brief gives only a sketch and marks it as a suggestion: the name "Icebound Signal", a frozen valley, an ice cavern, an abandoned station and an unknown boss. The Signal Core, its look, its fight and its radio lines are made up for this build.
-- The shapes of all four new bosses, their hit points, attack patterns and timings. The Magma Titan is built from the description in the brief; it has not yet been redrawn against the standalone Magma Titan illustration, which the brief names as its main reference.
-- The three radio portraits for Selaen, Vorax and the unknown signal. They are drawn by the game from boxes; there is no character art for them in the pack.
+- The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
+- The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
+- Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
 - Faction paint on the new worlds (Verdant, Legion and Frost versions of the Koran enemies), every radio line, every menu and results line, the names of fixed guns and boss parts.
 - The order of the missions after Koran, and which power-up is placed on which world.
 - **The story that joins the missions is a draft.** The brief gives the system, the worlds, the factions and their leaders, Nero and the Sunlance, each mission's job, and that Nero is looking for his missing squadron and for the hidden forces pulling Palax apart. It leaves open Nero's past, what happened to the squadron, how the factions stand with one another and who is behind it all. This build's draft: the Jackals are being armed by someone (Koran); their engines were grown on Velta, and the Seed Core was bound for Draxis (Velta); the Legion needed it for a flagship and armed the Jackals as a distraction (Draxis); the flagship goes for the capital (Nexus); and every order it was given followed a signal from Lyria, which the squadron was tracing when it vanished (Lyria). The ending leaves it open who sent the signal. Selaen's and Vorax's motives, the order of the planets from the sun, and every line in the intros, the debriefs and the starred archive lines belong to this draft.
@@ -161,7 +177,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
   - Each zone has its own colour grade, and the picture drifts from one to the next: clear warm morning at the rim, deep reds in the narrows, cold steel at the bridge, orange dusk at the outpost, washed-out storm, furnace red in the arena.
   - HUD: the lock reticle pulses with four circling ticks and fills a ring of dots while locking, pick-ups and the weapons panel show small icons, a wedge at the screen centre points at where a hit came from, and the radio portraits are 40x40.
   - The killing shot on the Scrap-Hauler and its final blast play in slow motion.
-- Sound, since 0.11. Nothing is recorded: each of the 51 sounds is computed once, in layers, and played back like a recording.
+- Sound, since 0.11. Nothing is recorded: each of the 57 sounds is computed once, in layers, and played back like a recording.
   - Cannons are a hard snap, a falling zap with a metallic ring and a thump, alternating left and right. Heavy bolts bark lower. Jackal guns rasp, so theirs never sound like yours. The charged blast tears out with a deep drop.
   - Explosions are a crack, a fireball, a low boom, an uneven rumble and debris raining after. There are four small and three big takes, and each is played at a slightly different pitch, so no two are alike.
   - The plasma bomb has its own launch thump, and its blast pulls the air in first, then booms with lightning in it and a long shimmer.
@@ -214,11 +230,15 @@ src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, r
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines
 src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses
+src/game/wingman.ts    the friendly fighter of each mission: chased, saved or lost, then alongside
+src/game/grade.ts, upgrades.ts   mission grades, medals and salvage; the six ship upgrades
+src/level/far.ts       where the three new stretches of each route lie
+src/ui/viewer.ts       the archive's turning model viewer
 src/game/briefing.ts   the mission intro: its parts, the fly-over cameras and the drop onto the rail
 src/ui/                bitmap font, HUD, menus, radio portraits
 src/ui/briefhud.ts     the intro's pictures: stars, pixel planets, the system map, the briefing, captions
 src/audio.ts           sound: the mixer, placement in space, canyon echo, engine, wind and enemy motor loops
-src/audio/             dsp.ts builds sounds as sample buffers; sounds.ts holds the 51 recipes (the intro music is among them); worker.ts builds them off the main thread
+src/audio/             dsp.ts builds sounds as sample buffers; sounds.ts holds the 57 recipes (the intro music is among them); music.ts writes the six flying tunes; worker.ts builds them off the main thread
 src/main.ts            game loop, menus and screens
 scripts/               acceptance checks, scripted pilot, screenshot helper
 ```
@@ -294,14 +314,22 @@ These were decided to keep the build moving. None is fixed.
 65. **The planets are drawn by the game** (lit, turning, dithered balls in each world's own colours), not taken from the solar system sheet in the art pack.
 66. **The intro music is computed, like the other sounds**: two short themes and a hit. There is still no music while flying.
 
+67. **"Add all your suggestions" was built as written, each as a suggestion.** Wingmen, upgrades, grades and music are all things the brief leaves open or says are not approved; they are in the game to be tried, and each can be taken out or changed without touching the rest.
+68. **The routes were lengthened by letting new stretches in**, not by slowing the ship: three stretches of 1,500 units, each making an existing area longer, so the six areas and their names are unchanged.
+69. **The wingman is a second Sunlance in another paint**, because the brief shows no other friendly ship. It is drawn larger while it is far ahead so that it can be seen, and at its true size once it is alongside.
+70. **The chasers obey the same rule as every other enemy**: they arrive ahead, hold in front and never close in. Their shots at the wingman cannot hurt the Sunlance.
+71. **A saved wingman does little damage** (5 a shot, at what is already in front) and its hits do not count toward the pilot's accuracy.
+72. **Upgrades are small and can all be taken back**, so a mission never needs one. Difficulty and grades do not change with them.
+73. **One tune per world and one for all the bosses**, about half a minute each, so that the bank still builds in a few seconds.
+
 ## Not built yet
 
 - The Hunter Drone's ECM burst.
 - Piercing rail shot, chain lightning and flak burst (offered, not picked).
-- The full Scrap-Hauler fight (this one is the simplified two-turret version).
-- The Magma Titan redrawn against its illustration, and a sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
-- Character art for Selaen, Vorax and the Lyria signal.
-- Music while flying, and voice. Story scenes inside a mission (the intros and debriefs are outside it).
+- A sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
+- Character art for the Lyria signal and for the wingmen (there is none in the pack).
+- Voice. Story scenes with pictures inside a mission (there are radio moments; the intros and debriefs are outside it).
+- Confirmation of the wingmen, the grades, the upgrades and the music, all of which are suggestions.
 - The story confirmed: what is in the game is a draft.
-- Listening by a person: the sounds have been measured (level, length, spectrum) but nobody has listened to them yet.
-- Tuning by a person: every world has been flown to the end by a scripted pilot and checked by automated tests, not hand-played. The four new worlds have had one pass each; Koran has had thirteen.
+- Listening by a person: the sounds and the tunes have been measured (level, length) but nobody has listened to them yet.
+- Tuning by a person: every world has been flown to the end by a scripted pilot and checked by automated tests, not hand-played. The four later worlds have had two passes each; Koran has had fourteen.

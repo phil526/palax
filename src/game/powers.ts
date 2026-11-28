@@ -1,3 +1,5 @@
+import { far } from '../level/far';
+import { level } from './upgrades';
 import * as THREE from 'three';
 import { PLAYER, POWER, WEAPON } from '../config';
 import { C } from '../palette';
@@ -56,7 +58,7 @@ export class Powers {
   reset(keep: boolean, afterZ: number): void {
     const w = this.w;
     if (keep) { this.cannon = this.saved.cannon; this.maxHp = this.saved.maxHp; this.lives = this.saved.lives; }
-    else { this.cannon = 1; this.maxHp = PLAYER.hp; this.lives = 0; this.chainsDone = 0; this.saved = { cannon: 1, maxHp: PLAYER.hp, lives: 0 }; }
+    else { const hp = PLAYER.hp + 10 * level(this.w.up, 'armour'); this.cannon = 1; this.maxHp = hp; this.lives = 0; this.chainsDone = 0; this.saved = { cannon: 1, maxHp: hp, lives: 0 }; }
     this.fireT = 0; this.charge = 0; this.chargeCd = 0; this.blastTarget = null; this.blast.active = false;
     this.shield = 0; this.shieldFlash = 0; this.overT = 0; this.rapidT = 0; this.wingT = 0; this.invuln = 0;
     w.flight.freeBoost = false;
@@ -64,7 +66,7 @@ export class Powers {
     this.prevZ = w.flight.pos.z;
     if (!keep) { this.chainHits = w.def.rings.map(() => 0); this.chainBroken = w.def.rings.map(() => false); }
     for (const r of this.rings) {
-      const ch = w.def.rings[r.chain], z = ch.z + r.idx * ch.step, rp = w.railAt(z), [ox, oy] = ch.at[r.idx];
+      const ch = w.def.rings[r.chain], z = far(ch.z) + r.idx * ch.step, rp = w.railAt(z), [ox, oy] = ch.at[r.idx];
       const x = rp.x - clamp(ox, -(rp.hw - 10), rp.hw - 10);
       r.pos.set(x, Math.max(rp.y + oy, w.ground(x, z) + RING_RADIUS + 4), z);
       if (!keep) r.state = 0;
@@ -86,7 +88,7 @@ export class Powers {
     this.fireT -= dt; this.chargeCd = Math.max(0, this.chargeCd - dt);
     // holding fire keeps the cannons firing and charges the blast; letting go launches it
     if (c.fire) {
-      if (this.chargeCd <= 0 && this.charge < 1) { this.charge = Math.min(1, this.charge + dt / POWER.chargeTime); if (this.charge >= 1) w.audio.charged(); }
+      if (this.chargeCd <= 0 && this.charge < 1) { this.charge = Math.min(1, this.charge + dt / (POWER.chargeTime * (1 - 0.12 * level(w.up, 'coils')))); if (this.charge >= 1) w.audio.charged(); }
     } else {
       if (this.charge >= 1) this.launchBlast();
       this.charge = 0;
@@ -95,7 +97,7 @@ export class Powers {
     if (!c.fire || this.fireT > 0) return;
     const lvl = this.cannon, heavy = lvl >= 3;
     // carry the remainder over, so the rate is exact whatever the frame rate
-    this.fireT = Math.max(this.fireT, -dt) + 1 / ((heavy ? POWER.heavyRate : WEAPON.boltRate) * (this.rapidT > 0 ? 2 : 1));
+    this.fireT = Math.max(this.fireT, -dt) + 1 / ((heavy ? POWER.heavyRate : WEAPON.boltRate) * (1 + 0.08 * level(w.up, 'cooling')) * (this.rapidT > 0 ? 2 : 1));
     this.gunSide = -this.gunSide;
     const sp = WEAPON.boltSpeed + fl.speed;
     // where the cannons converge, with gentle aim assist and lead on anything close to the crosshair
@@ -317,7 +319,7 @@ export class Powers {
     if (hits === n && !this.chainBroken[r.chain]) {
       this.chainsDone++;
       w.stats.score += POWER.chainScore;
-      const before = this.maxHp; this.maxHp = Math.min(POWER.maxHp, this.maxHp + POWER.chainArmour);
+      const before = this.maxHp; this.maxHp = Math.min(POWER.maxHp + 10 * level(this.w.up, 'armour'), this.maxHp + POWER.chainArmour);
       w.hp = Math.min(this.maxHp, w.hp + POWER.chainArmour);
       w.say(this.maxHp > before ? 'RING CHAIN COMPLETE  ARMOUR EXTENDED' : 'RING CHAIN COMPLETE  +' + POWER.chainScore, C.amber, 3);
       w.audio.clear();

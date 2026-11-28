@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENEMY, EnemyStats } from '../config';
+import { ARENA, ENEMY, EnemyStats } from '../config';
 import { C, V } from '../palette';
 import { PHASE_SCALE, SCYTHE_SCALE, phaseHunter, scythe } from '../entities/factions';
 import type { BoltRenderer } from '../render/effects';
@@ -70,6 +70,7 @@ export class Enemy implements Target {
   holdZ = -1e9; // on the rails an enemy never comes back along the route past this point
   settled = false;
   zone: { z0: number; z1: number } | null = null;
+  hunt: { pos: THREE.Vector3; alive: boolean } | null = null; // on the rails: the friendly ship it is chasing instead of the player
   ward: Enemy | null = null; // shield drone: the enemy it protects
   shieldedBy: Enemy | null = null; // and the other way round
   shieldFlash = 0;
@@ -329,12 +330,15 @@ export class Enemy implements Target {
     const enc = w.encounters[this.enc];
     const leaving = this.state === 'leave';
     if (leaving) { this.t += dt; if (this.t > 2.8) { this.escape(); return; } }
+    // what it was chasing is gone: it turns on the player like any other
+    if (this.hunt && !this.hunt.alive) { this.hunt = null; if (this.state === 'swarm') { this.state = 'turn'; this.t = 0; this.face = 0; this.pose = 0; this.settled = false; } }
+    const hunt = this.hunt;
     // phases: fly in, turn round, take the attack posture
     const Tin = big ? 2.3 : skiff ? 1.7 : 1.5, Tturn = big ? 1.1 : 0.6, Tpose = 0.4;
     if (this.state === 'enter') {
       if (this.enterT < 0.25 && this.enterT + dt >= 0.25 && k !== 'turret') w.audio.swoop(this.pos); // heard sweeping in
       this.enterT += dt;
-      if (this.enterT >= Tin) { this.state = 'turn'; this.t = skiff ? Tturn : 0; }
+      if (this.enterT >= Tin) { if (hunt) { this.state = 'swarm'; this.settled = true; this.fireT = rand(0.2, 0.6); } else { this.state = 'turn'; this.t = skiff ? Tturn : 0; } }
     } else if (this.state === 'turn') {
       this.t += dt;
       this.face = clamp(this.t / Tturn, 0, 1);
@@ -351,6 +355,7 @@ export class Enemy implements Target {
     // station: a distance ahead along the rail and a small weave round its slot in the window
     const ph = w.time + this.slot * 1.7;
     let D = (big ? 250 : k === 'scythe' ? 270 : k === 'phase' ? 225 : k === 'drone' ? 176 : k === 'sandsting' ? 190 : k === 'shielder' ? 215 : skiff ? 215 : 200) + this.row, wx = 0, wy = 0;
+    if (hunt) D = 150 + this.row; // between the ship and whoever it is after
     if (k === 'scythe' || k === 'phase') this.sx += (this.sxT - this.sx) * ease(dt, k === 'phase' ? 0.25 : 0.7); // it shifts to a new place between attacks
     if (k === 'drone') { wx = Math.cos(ph * 0.9) * 0.1; wy = Math.sin(ph * 0.9) * 9; }
     else if (k === 'sandsting') { wx = Math.sin(ph * 0.7) * 0.13; wy = Math.sin(ph * 1.3 + 1) * 8; }
@@ -418,7 +423,11 @@ export class Enemy implements Target {
     let roll = 0;
     if (skiff) { this.fwd.set((r2.x - r.x) / 12, 0, 1).normalize(); roll = clamp(-(this.vel.x - ((r2.x - r.x) / 12) * fl.vel.z) * 0.004, -0.2, 0.2); }
     else if (leaving) { v3.set(0, 0.3, 1).normalize(); turnToward(this.fwd, v3, 240 * D2R * dt); }
-    else if (this.state === 'enter') {
+    else if (hunt && this.state === 'swarm') {
+      // on its quarry's tail, its back to the player
+      v3.copy(hunt.pos).sub(this.pos).normalize(); turnToward(this.fwd, v3, 300 * D2R * dt);
+      roll = clamp((this.vel.x - ((r2.x - r.x) / 12) * fl.vel.z) * 0.012, -0.7, 0.7);
+    } else if (this.state === 'enter') {
       // nose along the path, wings banked into the curve
       v3.copy(this.vel); if (v3.lengthSq() < 25) v3.set(0, 0, 1); v3.normalize();
       turnToward(this.fwd, v3, 300 * D2R * dt);
@@ -441,6 +450,19 @@ export class Enemy implements Target {
     // attack posture: a short flare as the weapons come up
     const flare = this.state === 'turn' ? Math.sin(Math.PI * this.pose) : 0;
     this.group.scale.setScalar(this.size * (1 + flare * 0.16));
+    if (hunt) {
+      // it fires at the friendly ship, never at the player (the bolts are for show: the damage is counted by the wingman)
+      if (this.state !== 'swarm') return;
+      this.fireT -= dt;
+      if (this.fireT <= 0) {
+        this.fireT = rand(0.26, 0.5);
+        muzzle.copy(this.pos).addScaledVector(this.fwd, this.radius);
+        v1.copy(hunt.pos).sub(muzzle); v1.x += rand(-10, 10); v1.y += rand(-8, 8); v1.normalize();
+        w.spawnBolt(muzzle.x, muzzle.y, muzzle.z, v1, fl.speed + 240, 0, 3, this.shotCol ?? C.red, 6, 1);
+        w.audio.enemyLaser(this.pos);
+      }
+      return;
+    }
     if (leaving || this.state !== 'swarm' || !w.playerAlive || dist > 620 || k === 'shielder') return;
     if (k === 'scythe') this.beam(dt); else if (k === 'phase') this.phase(dt); else this.fireRail(dt, dist);
   }
@@ -661,7 +683,7 @@ export class Enemy implements Target {
       const px = this.pos.x + this.fwd.x * speed * look, pz = this.pos.z + this.fwd.z * speed * look, py = this.pos.y + this.fwd.y * speed * look;
       if (py < w.ground(px, pz) + 16) { des.y += look < 0.5 ? 2.2 : 1.1; }
     }
-    if (this.pos.y > 470 || (this.pos.y > 235 && this.pos.z > 900 && this.pos.z < 5700)) des.y -= 0.7; // stay inside the canyon
+    if (this.pos.y > 470 || (this.pos.y > 235 && this.pos.z > 900 && this.pos.z < ARENA.start - 100)) des.y -= 0.7; // stay inside the canyon
     des.normalize();
     // bank into the turn
     v3.crossVectors(this.fwd, des);

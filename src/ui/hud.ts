@@ -122,6 +122,17 @@ export class Hud {
         for (let i = 0; i < lit; i++) { const a = (i / 12) * Math.PI * 2 - Math.PI / 2 + t * 2; this.rect(p.x + Math.cos(a) * (s + 9), p.y + Math.sin(a) * (s + 9), 1, 1, COL.amber); }
       } else this.brackets(p.x, p.y, s, (e as { shielded?: boolean }).shielded ? COL.teal : COL.red, 2);
     }
+    // a friendly ship: green brackets and its call sign, and its armour while it is being chased
+    const wg = w.wing;
+    if (wg.state !== 'off' && wg.rig && wg.rig.root.visible) {
+      const p = this.project(wg.pos, cam), d = wg.pos.distanceTo(fl.pos);
+      if (p.front && p.x > 8 && p.x < W - 8 && p.y > 12 && p.y < H - 12) {
+        const s = Math.max(5, Math.min(22, (9 / d) * focal + 3));
+        this.brackets(p.x, p.y, s, wg.state === 'chased' && wg.hp < 45 && blink ? COL.white : COL.green, 2);
+        this.text(wg.name, p.x, p.y - s - 9, COL.green, 1);
+        if (wg.state === 'chased') { this.rect(p.x - 13, p.y + s + 3, 26, 3, COL.navy); this.rect(p.x - 12, p.y + s + 4, Math.round(24 * Math.max(0, wg.hp) / 100), 1, wg.hp < 45 ? COL.red : COL.green); }
+      }
+    }
     // off-screen threat arrows
     for (const e of edge) {
       v.copy(e.pos).applyMatrix4(cam.matrixWorldInverse);
@@ -228,7 +239,7 @@ export class Hud {
     const bby = touch ? wy + 24 : wy - 12;
     this.text('BOMB', wx - 78, bby, COL.teal);
     for (let i = 0; i < WEAPON.bombMax; i++) { const bx2 = wx - 8 - (WEAPON.bombMax - 1 - i) * 10; this.frame(bx2, bby, 7, 7, COL.teal); if (i < w.bombs) this.rect(bx2 + 2, bby + 2, 3, 3, w.bomb.active && blink ? COL.white : COL.teal); }
-    if (w.missileCd > 0) this.bar(wx - 36, wy + 12, 36, 7, 1 - w.missileCd / WEAPON.missileCooldown, COL.amber);
+    if (w.missileCd > 0) this.bar(wx - 36, wy + 12, 36, 7, 1 - w.missileCd / w.missileCool, COL.amber);
     else this.text(w.locked ? 'LOCKED' : 'READY', wx, wy + 12, w.locked ? (blink ? COL.white : COL.amber) : COL.amber, 2);
 
     // --- messages
@@ -276,7 +287,7 @@ export class Hud {
   private radioBox(w: World, t: number, ry: number): void {
     if (!(w.radioT > 0 && w.radioWho)) return;
       // radio box, left edge: portrait, speaker and up to three short lines
-      const rx = 6, enemy = w.radioWho !== 'nero', edge = enemy ? COL.red : COL.cyan;
+      const rx = 6, wing = w.radioWho === w.wing.who, enemy = w.radioWho !== 'nero' && !wing, edge = enemy ? COL.red : wing ? COL.green : COL.cyan;
       const open = Math.min(1, (w.radioT > 0.3 ? 1 : w.radioT / 0.3));
       const pw = PORTRAIT_SIZE;
       this.rect(rx - 1, ry - 1, pw + 2 + 126, pw + 8, COL.navy);
@@ -284,7 +295,7 @@ export class Hud {
       const img = portrait(w.radioWho);
       if (img && open === 1) this.g.drawImage(img, rx, ry);
       if (img && Math.floor(t * 12) % 9 === 0) this.rect(rx, ry + ((Math.floor(t * 31) * 7) % pw), pw, 1, COL.navy); // scan line flicker
-      this.text(enemy ? w.def.enemyTag : 'NERO / SUNLANCE N-01', rx + pw + 5, ry + 1, edge);
+      this.text(enemy ? w.def.enemyTag : wing ? w.wing.tag : 'NERO / SUNLANCE N-01', rx + pw + 5, ry + 1, edge);
       w.radioLines.forEach((l, i) => this.text(l, rx + pw + 5, ry + 11 + i * 8, COL.white));
       this.rect(rx + pw + 3, ry + pw + 6, 126, 1, edge);
   }

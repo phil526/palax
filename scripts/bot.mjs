@@ -10,10 +10,13 @@ await p.goto(URL);
 await p.waitForFunction('window.__palax', null, { timeout: 60000 });
 await p.waitForTimeout(500);
 await p.evaluate(() => { window.__palax.world.skipIntro = false; }); // the pilot sits through the boss intro like a player
+// BOSS=1 starts at the arena; HURT=1 lists what hit the ship (dev server only: it reads function names)
+if (process.env.BOSS) await p.evaluate(() => { window.__palax.world.warp(5); });
+if (process.env.HURT) await p.evaluate(() => { const w = window.__palax.world, d0 = w.damagePlayer.bind(w); window.__hurt = []; w.damagePlayer = (n, ...r) => { const hp = w.hp; d0(n, ...r); if (w.hp < hp) { const st = (new Error().stack || '').split('\n').slice(2, 5).map((l) => l.trim().split(' ')[1]).join(' < '); const o = w.boss.origin, f = w.flight.pos; window.__hurt.push(`t=${w.time.toFixed(1)} -${(hp - w.hp).toFixed(0)} ${w.boss.state} at ${Math.round(f.x - o.x)},${Math.round(f.y - o.y)},${Math.round(f.z - o.z)} ${st}`); } }; });
 await p.evaluate((skill) => {
   const P = window.__palax, w = P.world; P.game.frozen = true;
   const V = w.flight.pos.constructor;
-  const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v)), FAR = P.far ? P.far.far : (z) => z; // places are given on the first layout of the route
   let mode = 'fwd', wob = 0;
   window.__bot = { log: [], t: 0, lastZone: -1, rear: 0, bombs: 0, turns: 0, wasAuto: false };
   // ---- on rails: move the ship in line with a target, keep clear of rock, pick up power-ups
@@ -66,9 +69,9 @@ await p.evaluate((skill) => {
     let tgt = null, best = 1e9;
     for (const t of w.targets) { const d = t.pos.distanceTo(pos); const ah = t.pos.clone().sub(pos).dot(f.fwd) / d; if (d < 720 && d > 60 && ah > 0.25 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
     let aim;
-    if (mode === 'fwd' && pos.z > 6870) mode = 'back'; else if (mode === 'back' && pos.z < 5990) mode = 'fwd';
+    if (mode === 'fwd' && pos.z > FAR(6870)) mode = 'back'; else if (mode === 'back' && pos.z < FAR(5990)) mode = 'fwd';
     if (tgt && !(tgt.pos.distanceTo(pos) < 150)) { aim = tgt.pos.clone().addScaledVector(tgt.vel, best / (450 + f.speed)); const e = (1 - skill) * 40; aim.x += Math.sin(wob * 3.1) * e; aim.y += Math.cos(wob * 2.3) * e; }
-    else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, 5800);
+    else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, FAR(5800));
     else aim = new V(Math.sin(wob * 0.5) * 150, 130, pos.z + 240);
     const d = aim.clone().sub(pos).normalize();
     for (const look of [0.4, 0.8, 1.3]) { const q = pos.clone().addScaledVector(f.fwd, f.speed * look); if (w.ground(q.x, q.z) > q.y - 16 || w.solidHit(q.x, q.y, q.z, 12)) { d.y += 1.4 / look * 0.5; } }
@@ -107,6 +110,7 @@ for (let i = 0; i < 200; i++) {
   if (r.done || r.failed) break;
 }
 console.log((await p.evaluate(() => window.__bot.log)).join('\n'));
+if (process.env.HURT) console.log((await p.evaluate(() => window.__hurt)).join('\n'));
 console.log('RESULT', JSON.stringify(r), JSON.stringify(await p.evaluate(() => window.__palax.world.stats)));
 console.log('LEFT', JSON.stringify(await p.evaluate(() => window.__palax.world.encounters.filter((e) => !e.cleared).map((e) => e.label + ': ' + e.enemies.filter((q) => q.escaped).map((q) => q.kind).join(' ')))), 'POWER', JSON.stringify(await p.evaluate(() => { const pw = window.__palax.world.pw; return { cannon: pw.cannon, maxHp: pw.maxHp, lives: pw.lives, rings: pw.chainHits }; })));
 await b.close();

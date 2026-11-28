@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { C } from '../palette';
 import { JACKAL_MARK } from '../entities/models';
 import { VoxModel } from '../render/voxel';
-import { Scenery } from './scene';
-import { LANE, PAD, routeAt } from './terrain';
+import { Scenery, routeAt, was } from './scene';
+import { LEN, far as mv, ins, old } from './far';
+import { LANE, PAD } from './terrain';
 
 // Koran — Canyon Run: terrain plus box-built industrial structures.
 export class Koran extends Scenery {
@@ -242,6 +243,7 @@ export class Koran extends Scenery {
     const far = new VoxModel();
     const hulks: [number, number, number, number][] = [[4560, 1, 170, 1], [4720, -1, 150, 0], [4900, 1, 190, 2], [5080, -1, 180, 1], [5230, 1, 160, 0], [5420, -1, 200, 2], [5590, 1, 170, 1]];
     for (const [z, side, h, kind] of hulks) { const p = routeAt(z); this.hulk(far, p.cx + side * (p.hw + (kind === 2 ? 30 : 64)), z, h, kind); }
+    for (const b of far.boxes) b.z = mv(b.z);
     const fm = far.mesh(this.farMat, 1); fm.matrixAutoUpdate = false; this.group.add(fm);
   }
 
@@ -252,12 +254,13 @@ export class Koran extends Scenery {
   // The old ore railway down the canyon floor. Sleepers rushing under the ship are what make
   // the flying feel fast.
   private trackX(z: number): number {
-    const off = z < 4300 ? 34 : z > 4500 ? 4 : 34 - (30 * (z - 4300)) / 200;
-    return routeAt(z).cx + off + Math.sin(z / 260) * 10;
+    const zn = this.Z(z), zo = old(zn); // the same line whichever way the place is given
+    const off = zo < 4300 ? 34 : zo > 4500 ? 4 : 34 - (30 * (zo - 4300)) / 200;
+    return routeAt(z).cx + off + Math.sin(zn / 260) * 10;
   }
 
   private railway(at: (z: number) => VoxModel): void {
-    for (let z = 372, i = 0; z < 5730; z += 6, i++) {
+    for (let z = 372, i = 0; z < mv(5730); z += 6, i++) {
       const m = at(z), x = this.trackX(z + 3), y = this.g(x, z + 3) + 0.3;
       for (const s of [-1, 1]) m.box(x + s * 4.6, y + 1.6, z + 3, 1.3, 1.2, 6.4, C.steel, false, false);
       if (i % 2 === 0) m.box(x, y + 0.6, z + 3, 15, 1.1, 3.2, i % 10 === 0 ? C.graphite : C.rustDeep, false, false);
@@ -268,8 +271,10 @@ export class Koran extends Scenery {
         m.box(lx - sx * 3.4, ly + 10.8, z + 3, 2.2, 2.2, 2.2, i % 64 < 32 ? C.amber : C.teal, true, false);
       }
     }
-    // ore wagons left standing on the line
-    for (const [z0, n] of [[1560, 3], [3310, 4], [5080, 2]]) for (let k = 0; k < n; k++) {
+  }
+  // Ore wagons left standing on the line.
+  private wagons(at: (z: number) => VoxModel, list: number[][]): void {
+    for (const [z0, n] of list) for (let k = 0; k < n; k++) {
       const z = z0 + k * 26, x = this.trackX(z), y = this.g(x, z) + 1.8, m = at(z), col = [C.rust2, C.darkred, C.desert2, C.gunmetal][k % 4];
       m.box(x, y + 1.5, z, 9, 3, 22, C.graphite, false, false); m.box(x, y + 6.5, z, 8, 7, 20, col, false, false); m.box(x, y + 10.6, z, 6, 1.4, 17, C.desert2, false, false);
     }
@@ -278,7 +283,7 @@ export class Koran extends Scenery {
   // Loose rock on the canyon floor.
   private boulders(at: (z: number) => VoxModel): void {
     const h = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
-    for (let z = 40, i = 0; z < 5770; z += 8, i++) {
+    for (let z = 40, i = 0; z < mv(5770); z += 8, i++) {
       const p = routeAt(z), u = h(i * 7.13 + 1), v = h(i * 3.71 + 5), x = p.cx + (u * 2 - 1) * (p.hw - 16);
       if (Math.abs(x - this.trackX(z)) < 14) continue;
       const s = 2.4 + v * v * 8, y = this.g(x, z), m = at(z);
@@ -337,11 +342,10 @@ export class Koran extends Scenery {
   }
 
   private dressWide(): void {
-    const set = (store: Map<number, VoxModel>) => (z: number): VoxModel => { const k = Math.floor(z / 700); let m = store.get(k); if (!m) { m = new VoxModel(); store.set(k, m); } return m; };
-    const built = new Map<number, VoxModel>(), rock = new Map<number, VoxModel>(), at = set(built), rockAt = set(rock);
+    const built = this.chunks(), rock = this.chunks(), at = built.at, rockAt = rock.at;
     const cx = (z: number) => routeAt(z).cx;
-    this.railway(at);
-    this.boulders(rockAt);
+    this.now(() => { this.railway(at); this.boulders(rockAt); this.stretches(at); });
+    this.wagons(at, [[1560, 3], [3270, 3], [5080, 2]]);
     // on the rim, against the sky
     for (const [z, side] of [[420, 1], [980, -1], [1500, 1], [2280, -1], [2960, 1], [3460, -1], [4060, 1], [4480, -1]] as [number, number][]) this.turbine(at(z), z, side);
     for (const [z, side] of [[760, -1], [1900, 1], [3240, -1], [4330, 1]] as [number, number][]) this.refinery(at(z), z, side);
@@ -359,7 +363,7 @@ export class Koran extends Scenery {
     for (const [z, k] of [[120, -0.5], [300, 0.7], [540, -0.8], [640, -0.2], [1010, 0.5], [1500, -0.6], [1880, 0.5], [2260, -0.7], [2480, 0.6], [2740, -0.5], [3020, 0.8], [3400, -0.4], [3560, 0.7], [4120, 0.6], [4320, -0.8], [4700, 0.5], [4980, -0.6], [5260, 0.6], [5600, 0.5]]) this.pumpJack(at(z), out(z, k), z);
     for (const [z, k, col] of [[260, -0.8, C.rust2], [930, 0.6, C.gunmetal], [1700, -0.5, C.darkred], [2380, 0.4, C.rust2], [3180, 0.5, C.gunmetal], [3700, -0.9, C.rust2], [4480, 0.7, C.darkred], [5120, -0.5, C.rust2], [5460, 0.8, C.gunmetal]]) this.wreck(at(z), out(z, k), z, col);
     for (const [z, k] of [[380, 0.8], [1160, 0.7], [1980, -0.6], [2580, -0.8], [3260, -0.7], [4560, -0.7], [5360, 0.7]]) this.camp(at(z), out(z, k), z);
-    for (const [z, k, hh] of [[150, -0.6, 60], [760, 0.9, 74], [2700, 0.9, 66], [3340, 0.6, 70], [4400, -0.5, 64]]) this.derrick(at(z), out(z, k), z, hh);
+    for (const [z, k, hh] of [[150, -0.6, 60], [760, 0.9, 74], [2700, 0.9, 66], [3320, 0.6, 70], [4400, -0.5, 64]]) this.derrick(at(z), out(z, k), z, hh);
     for (const [z, k, r, hh, col] of [[470, 0.5, 9, 18, C.rust2], [500, 0.62, 7, 14, C.steel], [1320, -0.95, 8, 16, C.desert2], [2200, 0.6, 9, 20, C.steel], [3080, -0.8, 10, 22, C.rust2], [3110, -0.66, 7, 15, C.desert2], [4660, -0.8, 9, 18, C.steel], [5400, -0.7, 8, 16, C.rust2]]) this.tank(at(z), out(z, k), z, r, hh, col);
     for (const [z, k, hh] of [[700, -0.7, 40], [1620, 0.6, 38], [2120, 0.7, 42], [3460, 0.4, 44], [4260, 0.9, 40], [4900, 0.6, 38], [5540, -0.6, 42]]) this.banner(at(z), out(z, k), z, hh);
     // the outpost spreads across the wider floor
@@ -371,12 +375,44 @@ export class Koran extends Scenery {
       const r = new VoxModel(); r.box(0, 0, 0, 26, 3, 1, C.pale, false, false); r.box(0, 0, 0, 3, 26, 1, C.pale, false, false); r.box(0, 0, 0.4, 4, 4, 1.4, C.rust, false, false);
       this.mover(r, x, y + 48, z - 2.5, 'spin', 1.1 + (x % 5) * 0.08, 0, x);
     }
-    for (const m of built.values()) this.commit(m);
-    for (const m of rock.values()) this.commit(m, true);
+    built.done(); rock.done(true);
     // more of what the storm hides
     const far = new VoxModel();
     for (const [z, side, h, kind] of [[4640, -1, 160, 2], [4810, 1, 150, 0], [5000, -1, 190, 1], [5320, 1, 180, 2], [5500, -1, 170, 0], [5660, 1, 150, 1]] as [number, number, number, number][]) { const p = routeAt(z); this.hulk(far, p.cx + side * (p.hw + (kind === 2 ? 30 : 64)), z, h, kind); }
+    for (const b of far.boxes) b.z = mv(b.z);
     const fm = far.mesh(this.farMat, 1); fm.matrixAutoUpdate = false; this.group.add(fm);
+  }
+
+  // The three new stretches (places as they lie now): the canyon opens into worked-out basins the
+  // miners left full of their gear. More of what stands in the areas either side of each.
+  private stretches(at: (z: number) => VoxModel): void {
+    const cx = (z: number) => routeAt(z).cx;
+    const out = (z: number, k: number) => cx(z) + Math.sign(k) * (LANE + (routeAt(z).hw - 30 - LANE) * Math.abs(k));
+    const lamps = [C.amber, C.teal, C.cyan, C.red], cols = [C.rust2, C.desert2, C.gunmetal, C.darkred, C.steel];
+    for (let n = 0; n < 3; n++) {
+      for (let d = 70, i = n * 5; d < LEN - 50; d += 96, i++) {
+        const z = ins(n, d), side = i % 2 ? 1 : -1, k = side * (0.55 + ((i * 37) % 40) / 100), m = at(z), f = routeAt(z).floor;
+        switch (i % 8) {
+          case 0: this.crossing(m, z, cols[i % 3], lamps[(i + n) % 4]); this.pumpJack(m, out(z, k), z); break;
+          case 1: this.scaffold(m, z, side, 3 + (i % 2)); this.wreck(m, out(z, -k), z, cols[(i + 2) % 5]); break;
+          case 2: this.cable(m, z, f + (i % 3 === 0 ? 134 : 108 + (i % 4) * 4), lamps[i % 4], i % 3 === 0); this.derrick(m, out(z, k), z, 58 + (i % 4) * 8); break;
+          case 3: this.crane(m, z, side, 46 + (i % 3) * 8, 56 + (i % 2) * 8); this.camp(m, out(z, -k), z); break;
+          case 4: this.turbine(m, z, side); this.tank(m, out(z, k), z, 8 + (i % 3), 15 + (i % 4) * 2, cols[i % 5]); break;
+          case 5: this.crossing(m, z, cols[(i + 1) % 3], lamps[(i + 1) % 4]); this.banner(m, out(z, -k), z, 38 + (i % 3) * 3); break;
+          case 6: this.refinery(m, z, side); this.pumpJack(m, out(z, k), z); break;
+          default: this.scaffold(m, z, -side, 4); this.derrick(m, out(z, -k), z, 62 + (i % 3) * 6);
+        }
+      }
+      this.pipeline(at(ins(n, 200)), ins(n, 120), ins(n, 620), n % 2 ? 1 : -1, 32, n % 2 ? C.desert2 : C.rust2);
+      this.pipeline(at(ins(n, 1000)), ins(n, 800), ins(n, 1380), n % 2 ? -1 : 1, 36);
+    }
+    this.wagons(at, [[ins(0, 500), 3], [ins(1, 900), 4], [ins(2, 300), 2]]);
+    // the last stretch is the edge of the raiders' settlement: huts, banners and wind pumps out by the walls
+    for (let d = 110, i = 0; d < LEN - 80; d += 170, i++) {
+      const z = ins(2, d), side = i % 2 ? 1 : -1, x = out(z, side * (0.72 + (i % 3) * 0.1)), m = at(z);
+      this.hut(m, x, this.g(x, z), z, 20 + (i % 3) * 3, 12 + (i % 2) * 2, 18 + (i % 2) * 4, [C.sand, C.desert2, C.rust2, C.gunmetal][i % 4]);
+      this.banner(m, x - side * 18, z + 12, 30 + (i % 3) * 4);
+    }
   }
 
   private tank(m: VoxModel, x: number, z: number, r: number, h: number, col = C.steel): void {
@@ -476,7 +512,7 @@ export class Koran extends Scenery {
     this.pylon(m, tx, tz, this.g(tx, tz), ty, 16);
     m.box(tx, ty, tz, 34, 3, 34, C.graphite);
     m.box(tx - 12, ty + 6, tz - 10, 8, 9, 10, C.desert2);
-    this.turretBridge.set(tx + 4, ty + 1.5, tz + 4);
+    this.turretBridge.set(tx + 4, ty + 1.5, mv(tz + 4));
     // wall platforms, crane and lamps
     const wx = this.wallX(z - 160, 1, 70) + 6;
     m.box(wx - 12, 72, z - 160, 36, 3, 30, C.graphite);
@@ -515,7 +551,7 @@ export class Koran extends Scenery {
     const tx = cx - 150, tz = cz + 140, ty = this.g(tx, tz) + 64;
     this.pylon(m, tx, tz, this.g(tx, tz), ty, 14);
     m.box(tx, ty, tz, 30, 3, 30, C.graphite);
-    this.turretOutpost.set(tx, ty + 1.5, tz);
+    this.turretOutpost.set(tx, ty + 1.5, mv(tz));
     // fuel farm, comm mast, banners, walkway
     this.tank(m, cx + 150, cz + 120, 12, 24); this.tank(m, cx + 180, cz + 96, 10, 20, C.rust2); this.tank(m, cx + 126, cz + 150, 9, 18, C.desert2);
     const mx = cx + 40, mz = cz - 190, my = this.g(mx, mz);

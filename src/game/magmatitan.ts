@@ -5,63 +5,112 @@ import { BNode, Beam, BossBase, v1 } from './bosskit';
 import { rand } from './types';
 import type { World } from './world';
 
-// The Magma Titan: the Obsidian Legion's war mech, standing on the Draxis command platform. A
-// humanoid of black iron as tall as the foundry stacks, with molten seams, a rocket battery on
-// each shoulder, fists like forge hammers and a core burning behind its chest plate. It stands
-// its ground: it never walks at the ship. Phases follow the brief (barrages, arm strikes and
-// eruptions, the exposed core, overheating); the shape, numbers and timings are suggestions,
-// and the model should be redrawn from the Titan illustration when that art is to hand.
-const SH = { x: 52, y: 106, z: 4 }; // shoulder joint
+// The Magma Titan: the Obsidian Legion's war mech, standing on the Draxis command platform. It is
+// drawn from the Titan illustration: hunched and enormous, a small helm sunk between layered
+// pauldrons bigger than itself, a clawed fist on its right arm and a six-barrelled cannon for its
+// left, the Legion's red trident on its chest and shoulder, magma showing through every seam and
+// three glowing vents down each shin. It stands its ground: it never walks at the ship. Phases
+// follow the brief (rocket and plasma cannon barrages, arm strikes and eruptions, the exposed
+// core, overheating); the numbers and timings are suggestions.
+// (It faces -z, so its right arm, the fist, is at +x: the left of the picture, as in the art.)
+const SH = { x: 62, y: 112, z: 2 }; // shoulder joint
+const CORE = { y: 106, z: -12 };
+const MUZZLE = { y: -40, z: -70 }; // the cannon's mouth, in the arm's own space
+const TRIDENT = ['10101', '10101', '11111', '00100', '00100', '00100'];
 
 function body(): VoxModel {
   const m = new VoxModel();
-  // feet, legs, knees
-  m.sym(21, 4, -3, 27, 8, 38, C.graphite); m.sym(21, 9, -18, 22, 4, 8, D.iron, false, false);
-  m.sym(21, 24, 5, 17, 32, 21, D.bas2); m.sym(21, 42, 2, 21, 10, 25, C.graphite); m.sym(21, 55, 5, 18, 18, 22, D.bas2);
-  m.sym(21, 42, -11, 12, 6, 2, D.iron, false, false);
-  // pelvis and waist
-  m.box(0, 66, 5, 58, 12, 26, D.iron); m.box(0, 66, -9, 20, 14, 4, C.graphite, false, false); m.box(0, 75, 5, 40, 8, 22, D.bas1);
-  // torso: a barrel chest, plated, with stacks on its back
-  m.box(0, 98, 6, 78, 40, 36, D.bas2); m.box(0, 82, 5, 62, 8, 30, C.graphite);
-  m.sym(27, 100, -13, 20, 30, 4, C.graphite, false, false); m.sym(27, 112, -15, 16, 6, 2, D.iron, false, false);
-  m.box(0, 120, 6, 60, 6, 32, D.iron);
-  m.sym(22, 132, 22, 9, 30, 9, C.graphite, false, false); m.sym(22, 148, 22, 11, 3, 11, D.iron, false, false);
-  // shoulders
-  m.sym(50, 114, 4, 28, 20, 32, D.iron); m.sym(52, 125, 4, 22, 4, 26, C.graphite, false, false);
-  // head: a helm sunk between the shoulders
-  m.box(0, 129, 0, 22, 16, 22, C.graphite); m.box(0, 138, 2, 16, 4, 16, D.iron, false, false); m.sym(12, 131, 0, 3, 12, 14, D.bas2, false, false);
-  m.box(0, 124, -10, 14, 5, 3, D.bas1, false, false);
+  // feet: wide, blocky, toes forward
+  m.sym(33, 5, -4, 30, 10, 42, C.graphite); m.sym(33, 9, -21, 24, 8, 10, D.bas2, false, false); m.sym(33, 12, 12, 22, 10, 14, D.bas2, false, false);
+  m.sym(33, 14, -6, 26, 8, 20, C.gunmetal, false, false);
+  // shins, each with a plate that carries three vents; knee plates; thighs, stepping in toward the hips
+  m.sym(31, 32, 2, 22, 34, 26, D.bas2); m.sym(31, 34, -12.5, 18, 28, 3, C.graphite, false, false); m.sym(31, 33, -14.2, 12, 18, 1, D.obsidian, false, false);
+  m.sym(28, 54, -4, 26, 14, 30, C.gunmetal); m.sym(28, 55, -20, 18, 12, 4, D.ash, false, false); m.sym(28, 61.6, -18, 14, 2, 6, D.bas1, false, false);
+  m.sym(23, 68, 4, 22, 20, 26, D.bas2); m.sym(35.5, 70, 2, 5, 18, 22, C.graphite, false, false); m.sym(23, 70, -10.5, 16, 14, 3, C.gunmetal, false, false);
+  // pelvis, hip skirts, a narrow waist
+  m.box(0, 80, 5, 50, 12, 28, C.graphite); m.box(0, 76, -11, 16, 16, 6, D.bas2, false, false); m.box(0, 78, -14.4, 8, 8, 1, D.iron, false, false);
+  m.sym(28, 81, -3, 14, 16, 30, C.gunmetal, false, false); m.sym(28, 74, -18.4, 10, 3, 1, D.ash, false, false);
+  m.box(0, 91, 6, 36, 10, 24, D.bas1);
+  // torso: belly, then a barrel chest pushed forward over it, plated either side of the core
+  m.box(0, 102, 3, 64, 14, 36, D.bas2); m.box(0, 119, -1, 84, 22, 44, D.bas2);
+  m.sym(26, 119, -24, 28, 18, 3, C.graphite, false, false); m.sym(26, 128.6, -23, 24, 3, 4, C.gunmetal, false, false);
+  m.sym(24, 102, -16, 14, 12, 3, C.graphite, false, false);
+  // the Legion's trident on its left breast
+  for (let r = 0; r < TRIDENT.length; r++) for (let c = 0; c < 5; c++) if (TRIDENT[r][c] === '1') m.box(-26 + (2 - c) * 2.6, 125 - r * 2.6, -25.9, 2.6, 2.6, 0.8, C.red, false, false);
+  // a hump of reactor on its back, with stacks
+  m.box(0, 122, 25, 52, 28, 14, D.bas1); m.sym(20, 142, 26, 10, 22, 10, C.graphite, false, false); m.sym(20, 154, 26, 12, 3, 12, D.bas2, false, false);
+  // collar, and the helm sunk into it
+  m.box(0, 132, 2, 44, 8, 32, C.graphite);
+  m.box(0, 139, -4, 16, 12, 16, C.gunmetal, false, false); m.box(0, 146, -3, 12, 3, 12, C.graphite, false, false); m.sym(8.6, 139, -4, 2, 10, 12, D.bas2, false, false);
+  m.box(0, 134, -11, 10, 4, 4, D.bas1, false, false); m.box(0, 140, -12.2, 12, 4, 1, D.obsidian, false, false);
+  // pauldrons: three layers each, wider than the chest, rimmed and plated
+  m.sym(60, 123, 2, 42, 24, 46, C.graphite, false, false); m.sym(61, 137, 2, 36, 8, 40, C.gunmetal, false, false); // (what the ship can hit is set in the constructor) m.sym(61, 143, 2, 26, 6, 30, D.bas2, false, false);
+  m.sym(81.5, 121, 2, 5, 28, 38, D.bas2, false, false); m.sym(60, 109.6, 2, 38, 4, 42, D.ash, false, false);
+  m.sym(60, 124, -21.6, 30, 16, 3, D.bas2, false, false); m.sym(60, 133.6, -20, 34, 3, 4, D.ash, false, false);
+  for (let r = 0; r < TRIDENT.length; r++) for (let c = 0; c < 5; c++) if (TRIDENT[r][c] === '1') m.box(-60 + (2 - c) * 2, 129 - r * 2, -23.3, 2, 2, 0.6, C.red, false, false);
   // the socket the core sits in
-  m.box(0, 98, -10, 34, 30, 6, D.obsidian, false, false);
+  m.box(0, CORE.y, -19, 34, 28, 8, D.obsidian, false, false);
   return m;
 }
+// Everything molten: lit once it wakes.
 function seams(): VoxModel {
-  const m = new VoxModel();
-  m.box(0, 130, -11.4, 16, 3, 1, C.magma, true, false); m.box(0, 130, -11.8, 6, 1.6, 0.6, C.yellow, true, false); // visor
-  m.sym(21, 34, -6.4, 3, 16, 1, C.magma, true, false); m.sym(21, 60, -6.6, 12, 2, 1, C.orange, true, false);
-  m.sym(38.6, 100, 0, 1, 26, 3, C.magma, true, false); m.box(0, 82, -10.4, 44, 2, 1, C.orange, true, false);
-  m.sym(22, 150.4, 22, 6, 2, 6, C.orange, true, false);
-  m.sym(21, 9, -22.4, 14, 2, 1, C.magma, true, false);
+  const m = new VoxModel(), G = (x: number, y: number, z: number, w: number, h: number, col: number = C.magma) => m.box(x, y, z, w, h, 1, col, true, false);
+  m.sym(3.4, 140, -12.8, 4, 2, 1, C.amber, true, false); m.sym(3.4, 140, -13.1, 2, 1, 0.6, C.yellow, true, false); // eyes
+  // cracks running out from the core across the chest and down the belly
+  for (const sx of [1, -1]) {
+    for (let k = 0; k < 5; k++) G(sx * (19 + k * 4), 110 + k * 3, -25.8, 4, 2, k % 2 ? C.orange : C.magma);
+    for (let k = 0; k < 3; k++) G(sx * (20 + k * 5), 100 - k * 2.4, -17.8, 5, 2, C.orange);
+    G(sx * 12, 128.6, -25.4, 2, 3); G(sx * 43, 119, -23.4, 1.6, 20, C.orange);
+  }
+  G(0, 91, -6.4, 30, 2, C.orange); G(0, 83, -9.4, 2, 6);
+  // pauldrons, hips, knees, toes
+  m.sym(60, 115.4, -23.4, 26, 1.6, 1, C.magma, true, false); m.sym(47, 124, -23.4, 1.6, 12, 1, C.orange, true, false);
+  m.sym(60, 134, 23.6, 22, 2, 1, C.orange, true, false);
+  m.sym(23, 61, -9.6, 10, 2, 1, C.orange, true, false); m.sym(28, 47.4, -19.4, 14, 2, 1, C.magma, true, false); m.sym(33, 6, -26.4, 16, 2, 1, C.magma, true, false);
+  // three vents down each shin
+  for (const sx of [1, -1]) for (const dx of [-4, 0, 4]) { m.box(sx * 31 + dx, 33, -14.8, 2.2, 15, 1, C.magma, true, false); m.box(sx * 31 + dx, 33, -15.1, 1, 11, 0.6, C.yellow, true, false); }
+  m.sym(20, 156, 26, 7, 2, 7, C.orange, true, false);
   return m;
 }
 function chest(): VoxModel {
   const m = new VoxModel();
-  m.box(0, 98, -15, 38, 32, 5, C.graphite, false, false); m.box(0, 98, -18, 26, 22, 2, D.iron, false, false);
-  for (let k = 0; k < 4; k++) { m.box(-k * 2.6 - 1.3, 104 - k * 3, -19.4, 2.6, 3, 1, C.pale, false, false); m.box(k * 2.6 + 1.3, 104 - k * 3, -19.4, 2.6, 3, 1, C.pale, false, false); } // the Legion chevron
+  m.box(0, CORE.y, -24, 34, 28, 5, C.graphite, false, false); m.box(0, CORE.y, -27, 24, 20, 2, D.bas2, false, false);
+  m.box(0, CORE.y + 6, -28.2, 16, 2, 0.8, D.ash, false, false); m.box(0, CORE.y - 6, -28.2, 16, 2, 0.8, D.ash, false, false);
   return m;
 }
-function arm(): VoxModel { // built round the shoulder joint, hanging down
+// Both arms are built round the shoulder joint. The right hangs down to a fist with four claws
+// and a thumb; the left ends at the elbow in a cannon that points forward.
+function fistArm(): VoxModel {
   const m = new VoxModel();
-  m.box(0, -16, 0, 17, 34, 19, D.bas2, false, false); m.box(0, -34, 0, 21, 8, 23, C.graphite, false, false);
-  m.box(0, -52, -3, 21, 30, 24, D.iron, false, false); m.box(0, -50, -15.4, 10, 18, 1, C.magma, true, false);
-  m.box(0, -76, -5, 27, 20, 30, C.graphite, false, false); m.box(0, -84, -5, 23, 6, 26, D.bas1, false, false);
-  for (const x of [-8, 0, 8]) m.box(x, -78, -20.4, 5, 10, 1.4, C.orange, true, false);
+  m.box(0, -16, 0, 20, 30, 22, D.bas2, false, false); m.box(0, -33, 0, 24, 10, 26, C.gunmetal, false, false);
+  m.box(0, -52, -4, 28, 30, 30, C.graphite, false, false); m.box(0, -50, -19.6, 18, 20, 2, D.bas2, false, false); m.box(15, -52, -4, 3, 22, 22, D.bas2, false, false);
+  m.box(0, -50, -20.9, 3, 16, 1, C.magma, true, false); m.box(0, -36.6, -4, 22, 2, 26, D.ash, false, false);
+  m.box(0, -70, -5, 22, 6, 24, D.bas1, false, false);
+  m.box(0, -82, -7, 32, 20, 32, C.gunmetal, false, false); m.box(0, -73, -7, 28, 3, 28, D.ash, false, false);
+  for (const x of [-11.4, -3.8, 3.8, 11.4]) { m.box(x, -93, -17, 6, 12, 12, C.graphite, false, false); m.box(x, -101, -21, 4, 7, 6, D.ash, false, false); m.box(x, -88, -23.4, 4, 3, 1, C.orange, true, false); }
+  m.box(-17.5, -86, -12, 5, 14, 10, C.graphite, false, false); m.box(-17.5, -95, -15, 4, 6, 6, D.ash, false, false);
+  return m;
+}
+function cannonArm(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, -16, 0, 20, 30, 22, D.bas2, false, false); m.box(0, -34, 2, 24, 12, 26, C.gunmetal, false, false);
+  // the breech and its housing, a drum of shells on the outside
+  m.box(0, -40, -16, 32, 30, 40, C.graphite, false, false); m.box(0, -24, -16, 26, 3, 34, D.bas2, false, false); m.box(0, -40, 5, 26, 24, 4, D.bas1, false, false);
+  m.box(-18, -40, -12, 6, 22, 24, C.gunmetal, false, false); m.box(-21.4, -40, -12, 1, 14, 16, D.iron, false, false);
+  m.box(0, -31, -36.6, 20, 3, 1, C.orange, true, false);
+  // six barrels in a ring of plate, bores glowing
+  m.box(0, -40, -40, 30, 26, 8, D.bas2, false, false); m.box(0, -40, -63, 30, 24, 5, C.gunmetal, false, false);
+  for (const x of [-9, 0, 9]) for (const y of [-6.5, 6.5]) {
+    m.box(x, -40 + y, -54, 7, 7, 30, D.bas1, false, false);
+    m.box(x, -40 + y, -69.4, 5, 5, 1.2, C.magma, true, false); m.box(x, -40 + y, -70.2, 2.6, 2.6, 0.8, C.yellow, true, false);
+    m.box(x, -40 + y + Math.sign(y) * 3.8, -52, 2.4, 0.8, 16, C.orange, true, false);
+  }
   return m;
 }
 function battery(): VoxModel {
   const m = new VoxModel();
-  m.box(0, 0, 0, 24, 15, 26, C.graphite); m.box(0, 8.4, 2, 20, 2, 20, D.iron);
-  for (const x of [-7, 0, 7]) for (const y of [-3.4, 3.4]) { m.box(x, y, -13.4, 5, 5, 1.4, D.obsidian); m.box(x, y, -14, 3, 3, 1, C.red, true); }
+  m.box(0, 0, 0, 24, 13, 26, C.graphite); m.box(0, 7.4, 2, 20, 2, 20, D.bas2);
+  for (const x of [-7, 0, 7]) for (const y of [-3, 3]) { m.box(x, y, -13.4, 5, 5, 1.4, D.obsidian); m.box(x, y, -14, 3, 3, 1, C.red, true); }
   return m;
 }
 function coupling(): VoxModel {
@@ -78,7 +127,7 @@ function reactor(): VoxModel {
   return m;
 }
 
-interface Arm { mesh: THREE.Mesh; node: BNode; sx: number; phase: number; t: number; a: number }
+interface Arm { mesh: THREE.Mesh; node: BNode; sx: number; phase: number; t: number; a: number; rest: number }
 
 export class MagmaTitan extends BossBase {
   private arms: Arm[] = [];
@@ -90,18 +139,26 @@ export class MagmaTitan extends BossBase {
   constructor(w: World) {
     super(w);
     this.S = 1.7;
-    this.dims = { x: 74, y: 76, z: 30, faceY: 112, faceZ: -24 };
+    this.dims = { x: 88, y: 82, z: 36, faceY: 116, faceZ: -28 };
     this.ringR = 225; this.ringY = 150; this.lapR = 250; this.lapY = 190;
     this.hull(body()); this.lamp(seams());
-    this.cover = chest().mesh(this.hullMat, 1); this.group.add(this.cover); this.coverDrop = 44;
-    this.node('LEFT BATTERY', battery(), 50, 134, 2, 11, 120, 0, stub()); this.node('RIGHT BATTERY', battery(), -50, 134, 2, 11, 120, 0, stub());
-    for (const sx of [1, -1]) {
-      const node = this.node(sx > 0 ? 'LEFT ARM COUPLING' : 'RIGHT ARM COUPLING', coupling(), sx * SH.x, SH.y - 4, SH.z - 18, 9, 130, 1, stub());
-      const mesh = arm().mesh(this.armMat, 1); mesh.position.set(sx * (SH.x + 4), SH.y, SH.z); this.group.add(mesh);
-      this.arms.push({ mesh, node, sx, phase: 0, t: 0, a: 0 });
+    // the pauldrons are drawn wider than the Titan was before; the ship can only strike their inner half, so it is no harder to fly past
+    for (const sx of [1, -1]) this.solids.push({ x0: Math.min(sx * 39, sx * 64), x1: Math.max(sx * 39, sx * 64), y0: 111, y1: 135, z0: -17, z1: 21 });
+    // and the chest and belly stand back from the core between them, so that shots from above and from the side reach it
+    for (const a of this.solids) if (a.x0 < 0 && a.x1 > 0 && a.z0 < -10 && a.y1 > CORE.y - 12 && a.y0 < CORE.y + 26) {
+      const z0 = a.z0; a.z0 = -1;
+      for (const sx of [1, -1]) if (a.x1 > 20) this.solids.push({ x0: sx > 0 ? 20 : a.x0, x1: sx > 0 ? a.x1 : -20, y0: a.y0, y1: a.y1, z0, z1: -1 });
     }
-    this.setCore(reactor(), 0, 98, -8, 11, 680, 'TITAN CORE');
-    this.beam = this.addBeam((o) => { this.wp(0, 98, -24, o); });
+    this.cover = chest().mesh(this.hullMat, 1); this.group.add(this.cover); this.coverDrop = 44;
+    this.node('LEFT BATTERY', battery(), 61, 152, 4, 11, 120, 0, stub()); this.node('RIGHT BATTERY', battery(), -61, 152, 4, 11, 120, 0, stub());
+    for (const sx of [1, -1]) {
+      const node = this.node(sx > 0 ? 'LEFT ARM COUPLING' : 'RIGHT ARM COUPLING', coupling(), sx * (SH.x + 2), SH.y - 12, SH.z - 17, 9, 130, 1, stub());
+      const rest = sx > 0 ? -0.4 : 0; // the fist is carried forward; the cannon already points that way
+      const mesh = (sx > 0 ? fistArm() : cannonArm()).mesh(this.armMat, 1); mesh.position.set(sx * (SH.x + 4), SH.y, SH.z); mesh.rotation.set(rest, 0, sx * 0.16); this.group.add(mesh);
+      this.arms.push({ mesh, node, sx, phase: 0, t: 0, a: 0, rest });
+    }
+    this.setCore(reactor(), 0, CORE.y, CORE.z, 11, 680, 'TITAN CORE');
+    this.beam = this.addBeam((o) => { this.wp(0, CORE.y, -30, o); });
     this.stageText = [['DESTROY THE SHOULDER BATTERIES', '', ''], ['BREAK THE ARM COUPLINGS', 'BATTERIES DOWN', 'IT IS RAISING ITS ARMS']];
     this.coreText = 'DESTROY THE TITAN CORE'; this.openText = ['CHEST ARMOUR FAILING', 'HIT THE CORE'];
     this.rageText = ['THE TITAN IS OVERHEATING', 'FINISH THE CORE']; this.rageCol = C.magma;
@@ -112,7 +169,7 @@ export class MagmaTitan extends BossBase {
 
   protected onReset(): void {
     this.tShot = 2; this.burst = 0; this.tBurst = 0; this.podI = 0; this.tArm = 3; this.armI = 0; this.tBeam = 4; this.tErupt = 3; this.tFan = 3;
-    for (const a of this.arms ?? []) { a.mesh.visible = true; a.phase = 0; a.t = 0; a.a = 0; a.mesh.rotation.set(0, 0, 0); }
+    for (const a of this.arms ?? []) { a.mesh.visible = true; a.phase = 0; a.t = 0; a.a = 0; a.mesh.rotation.set(a.rest, 0, a.sx * 0.16); }
   }
 
   // An arm comes off with its coupling.
@@ -121,7 +178,7 @@ export class MagmaTitan extends BossBase {
     if (!a) return;
     a.mesh.visible = false; a.phase = 0;
     const w = this.w;
-    for (let k = 0; k < 5; k++) { this.wp(a.sx * (SH.x + 4), SH.y - 14 - k * 16, SH.z - 3); w.particles.explosion(v1.x, v1.y, v1.z, rand(9, 14), [D.bas2, C.graphite, D.iron]); }
+    for (let k = 0; k < 5; k++) { this.wp(a.sx * (SH.x + 4), SH.y - 14 - k * 16, SH.z - 6); w.particles.explosion(v1.x, v1.y, v1.z, rand(9, 14), [D.bas2, C.graphite, D.iron]); }
     this.wp(a.sx * (SH.x + 4), 6, SH.z - 6); w.audio.slam(v1); w.shake(1);
   }
 
@@ -141,9 +198,12 @@ export class MagmaTitan extends BossBase {
       this.tBurst -= dt;
       if (this.tBurst <= 0) {
         this.tBurst = 0.28; this.burst--;
-        const pods = this.nodes.filter((n) => n.alive && n.stage === 0);
-        if (pods.length) v1.copy(pods[this.podI++ % pods.length].pos); else this.wp(0, 130, -16);
-        this.aimed(v1, 165, 9, C.orange, 5, 3.2);
+        // rockets from the shoulder batteries and plasma from the arm cannon, turn about; then whatever is left
+        const pods = this.nodes.filter((n) => n.alive && n.stage === 0), gun = this.arms[1];
+        const plasma = gun.mesh.visible && gun.phase === 0 && (this.podI++ % 2 === 1 || !pods.length);
+        if (plasma) { gun.mesh.updateWorldMatrix(true, false); gun.mesh.localToWorld(v1.set(0, MUZZLE.y, MUZZLE.z)); this.w.particles.sparks(v1.x, v1.y, v1.z, C.magma, 5, 40); }
+        else if (pods.length) v1.copy(pods[this.podI % pods.length].pos); else this.wp(0, 140, -16);
+        this.aimed(v1, 165, 9, plasma ? C.magma : C.orange, plasma ? 7 : 5, plasma ? 4.2 : 3.2);
       }
     }
     if (!core && this.stage > 0) {
@@ -176,12 +236,12 @@ export class MagmaTitan extends BossBase {
         if (a.t > 0.9) { a.phase = 0; a.t = 0; }
       }
       a.a += (want - a.a) * Math.min(1, dt * (a.phase === 2 ? 16 : 3.6));
-      a.mesh.rotation.x = a.a;
+      a.mesh.rotation.x = a.a + a.rest * (1 - Math.min(1, Math.abs(a.a) / 0.45));
     }
   }
 
   protected introPose(t: number): void {
     // it lifts both fists as it wakes
-    for (const a of this.arms) { a.a = -Math.max(0, Math.min(1, (t - 2.2) / 1.2)) * (1 - Math.max(0, Math.min(1, (t - 4.6) / 1.2))) * 1.5; a.mesh.rotation.x = a.a; }
+    for (const a of this.arms) { a.a = -Math.max(0, Math.min(1, (t - 2.2) / 1.2)) * (1 - Math.max(0, Math.min(1, (t - 4.6) / 1.2))) * 1.5; a.mesh.rotation.x = a.a + a.rest * (1 - Math.min(1, Math.abs(a.a) / 0.45)); }
   }
 }

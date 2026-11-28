@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LevelId, START, ZONE_Z } from '../level/level';
+import { far } from '../level/far';
 import { PROLOGUE } from '../story';
 import type { Controls } from './input';
 import type { World } from './world';
@@ -72,7 +73,7 @@ export class Briefing {
     if (p === 'tour') {
       const s = Math.min(3, Math.floor(this.t / SHOT));
       if (s !== this.shot) { this.shot = s; w.audio.sweep(); }
-      const z = s < 3 ? TOURS[w.def.id][s] : 6000;
+      const z = s < 3 ? far(TOURS[w.def.id][s]) : far(6000);
       let zone = 0; for (let k = 0; k < ZONE_Z.length; k++) if (z >= ZONE_Z[k]) zone = k;
       w.zone = zone; // so each shot is graded like its own part of the run
     } else if (p === 'drop') {
@@ -119,7 +120,7 @@ export class Briefing {
         c.position.set(o.x + Math.sin(ang) * R, o.y + 40 + 40 * k, o.z - Math.cos(ang) * R);
         c.lookAt(o.x, o.y + w.boss.ringY * 0.55, o.z); fov = 50;
       } else {
-        const z0 = TOURS[w.def.id][s];
+        const z0 = far(TOURS[w.def.id][s]);
         if (s === 0) { // low and quick along the floor of the lane
           const z = z0 + 200 * k, r = w.railAt(z), l = w.railAt(z + 230);
           c.position.set(r.x + Math.sin(k * 3.1) * 10, r.y - 26 + 10 * k, z); c.lookAt(l.x, l.y - 14, z + 230); fov = 60;

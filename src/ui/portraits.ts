@@ -9,14 +9,24 @@ const DATA: Record<string, string> = {
   rixa: '22111222111211121112222222m222222222333334333333333333344444333433333333343344334433333334oo3rrrhnmsj334q33333333344344344o33333hjl434knfsmmsjq4ij44333344444444q4444444hhhffshf0m44hjh3nii3444444334qq45qpq4hnmgggnfm0m344j7jchdn34r4pppp4334445q54fr3rmmm0mm0444s388ee7cn4srqp4443333455q3q54033m00r4ihsf23hhhi8j3iiqq44433333q5q6q4nssmmm3k3nfr4311111mrr0f3jk54433444q4jfhnfm00mir2rm0r0m000001msfr486q444434nf0mfm3rmmrsmsf0m0000fgsgsgf0m4k8j44333rmm33msr00r0rgf0mnnffiiiikkjjs0r2hei4333m3363nm00fg1f00fsnffhkjisfsjjjs0m0ij44334n44f000mfngfnshf0ffiihiigmmijjf0mrj44444hsm00nn0smshjs00gghh00fffggijih0mfi4444qh0rnhn0fhsisf0msiskkiihgmsjkjmmf0si4444jr0jif00nnm000mrjhgijiijjijjjkighm0n4444hhigf0mrf00fm0fghfdikkiijjjjjijihfmhl443nsf000ffmmsfhhhggnjjdhijjjjjihhgfm0sil430mmmmffn0nghnijijfhdhjkjjjkkkjihsmf4ikl4mmimfnnf0sjhfjkjimdjkkjjjjjhgfgjjrnj4i43fjhfjsm00hjghsjjifjkkjjjjjjiihgfjhmh4h43mljssm0000ijkjjjihkkkjjjjjjjjhggjh0gi333fhnnmf0m000sjishjhkkjjjjjjjjjjihkn0nfh33hm0nsmmm000sgfffjhkkkjjjjjkkjjjjlm0gmg32f0nhf0mm004h00ihssjjjjjjjjjjjjjlkmmnnfs3mrif000f0rj00fljsfgggggfffggghiljffr33sinfnf000nfjiffrkijgfffmfffffffffk3nnm34hhfmfmmrgfmqim0risijhfgggffffffffhm0sf44ihm4n00n000ks00sgfjjjhshhhgfffffgs00fs34h3llffff00fis0nhhgjjjhshhhsffmmfsffm0fih34lhfnrsrfmmhriggskjjishssggf0mfisfnn0gi446hjkjkkkjikjgmfjjjjjihhsfhf0mfhsfnsmfsi3q6jgfdej77j7jjjkkkkjiihsgimf3nfhsfn3rfh334qngikjhgfdceeikkijijighi0g3rfhnfn44ms4334qjgffff0ffdecccccijihhh0frrsg3sm34ng4333i43ihhhhshchddfddheeiih0ffssfn3fn4fn4si3jin3iee777ehsffffffhejjrmnh0filrfihs4gfn333r3ighceeccejidggdcceis3nmnlkmfkjhjis0fr33nn2rrffdc77ccciecccfghhshksfsljjk',
 };
 
+// Selaen and Vorax, from the enemy factions compendium. Each carries its own list of colours
+// (the game's, Koran's and its own world's together), as their worlds are not Koran's colours.
+const OWN: Record<string, [number[], string]> = {
+  selaen: [[0x142539, 0xc7a8ee, 0xf0ce98, 0x343d49, 0xdde5e8, 0x081525, 0x56606b, 0x8068b8, 0xe5b477, 0xf3f0de, 0x8a96a0, 0xcf9560, 0xb87849, 0x1f5a3a, 0xc4d8c8, 0x7a4a2e, 0x3f7a3a, 0x9a5a38, 0xffc247, 0x65b85b, 0x5c3840, 0x2f7f8c, 0xffe27a, 0x4e8fb8, 0x86b9cc, 0x6b5232, 0x7a422c, 0x2a2418, 0x3a2430, 0x4a3a24, 0x4a2a22, 0xd6ecc4, 0x4a3f3c, 0xa6d977, 0x2f8fa8, 0x249cff], '55505555500055555555555555dllld00000030033ddllnoooo144on300300ddd0dllj6500050033l3lo9991199491a94a300dggll0d0dx6500555033n9411119911a36714o050dd0ee0000ma0055006o911e199v4940336674n63d006ma500imn00006amcc2mmgcv9163ae11a1999a300jm650jim3033ln6ommmca9914a44994111444170gj8000ii603333amiic6ae79e2111aa141117147gjj303jjj000008gj3566a94a24428a66a111719bjj303jgb00030bg3367a9971421a128hs6a11649jgb50gib50000cr377199aa1655sk67bbha14e144cgb06mj66300g57719917a2bfrff5rrc82e28749arc3gv417730c19991711124412228ta214eu5614cg3c9706160999ea641a129114411414e492bk374jgb6055770pc66794774211141121444112497674bk50053106751997a7411811221111418kbcb1516500505131a1943a6a4a1112222eee14442p57763500000761166671619881122222e1e41a19651a1o447306305w17a714482212222222c777kc977anonn00360rb412c1a44812212222222e947k147nynn353003847rhba191a12212222222e28bba9peo775003la4abuh981911222122222222228b89pr8660003ljkbhcqk219712212222222eee14e4913pm7000336c2828c844c122222222299444e9947z3iv3000035c2922e9ac1222222288bbbb8299e71nbij33330055kccu96ra4b8bcchfqqqqkfc89164lpci633303655t559ku61qkkkkkffhhfffqf9161e0tib33007655b514cc646ukkqffhffffffq2a01130bi00001356j6a188c11hcccchhhfffffqa7d64a0gi000075piimp1888718b8828bhhhffqh67651a0gg0000653iih54b81a12b88822chcfkf63aa53a0hg0000630ii0548b1aa48b8882bcp55t66a1051dgdd0003308b5512b91a18b88888bs03g7771a51gdd0500031mw551229ab128888888s03g77a34316dd05005a9c00046e4b81188888820wpi27a5111add005da97530314e6pb14888822230pi77a56471dd000g4a3036319655ra4b18888233cc676501116l330d67333364455s561tb2288263bw61a5d11a663l3076036a4910505645rc22823373074d3747633760703644416105534h30c2826376071a31466361n3'],
+  vorax: [[0x0f0b12, 0xe5b477, 0x5c5358, 0x8d8182, 0x5c3840, 0xf0ce98, 0x3a343e, 0xcf9560, 0x3a2430, 0x26222c, 0x9a5a38, 0xb87849, 0x6f4a44, 0x8a96a0, 0x56606b, 0x4c1d1d, 0x2c1a2b, 0x15121b, 0x1c1016, 0x343d49, 0x7a422c, 0x4a2a22, 0x081525, 0x4a3f3c, 0xf3f0de, 0xe54739, 0xc4d8c8, 0xff6726, 0x8e2a2a, 0x7a2026, 0x9c3b22, 0xdde5e8, 0x142539, 0xff8a24, 0xc24a1e, 0x7a4a2e], '999gh0hgg8fffffffg6906229mhhhhh99mm999mm222448844444l44lfccb133ov3cg8442222c222emg99mmmhmmmhhhhw25ooooejdd2d8h88g864464c998999gghmggg8ne55dqddd3jeevqg888l66444agg9999999mgm023dqd2jgg3460me3288688884ca8gg99888869635vd26hl75751bcj6dd866444c444886466894315d3jjj757511511189d46664ac2ct44cc898gncdd33qvq11715155117c928n4ca22b444cc868835dggddvv37777a9b11717d2422e2b1864444443o3hndd333bbauukf0gba111eeeee33d4cccc4cbb70ed3nddz7baiii0000kaa7eeeee33dapacc8baaie2dqdq1155571bl0it1b0cdee2eeddpryc4831321qo3dq11b7115ya7115o70432e333dpxrpc371e3d52ne2bbtftpu757bbltalfce33dd1rxxr113573ng9223abbaifb51b1a4f00ice13355xxr13435ag0lnk3eb71bfb1115511b4kz37524a5bbx5uc11g0kfk1bq515yb71112kaatab7e3726k46g2c755b08tbfb55717y5175aa11bakca322jjjj682e13aa0c770a11b1p7557771bufnfcb46669mm682e5c3c635abkb15py1557abb715qll72w6jjmh444710a6d6a755755sa111x7115ooddb7jjj6696c437g27d300iua01oa715d55qqovqc351jj6999jps3a4d5dg000i005o5oqoqqd5vd32i8d5j6689j3prpr1333099fbab51o33d8l6n2888i9no3846622r1oo34g8gjm0751b2ci0000000i008nidd646246p1oab4c302ma171a00000iiff000i08g3q6422cc717kb71he6071717balffltkkf00iiii314cpaprcb77158056055111711allkkkklifiii5ba7rrx136063a13obk5bstfssprpuaklkzkl00c1rr7xxaw22n8842o5aba08llnnllttpulkkfkl4aacss4wwj66nen86432220a8098nnk0fszkfikzcapaajj6jj00h6n099222243n026wwkhgslkfllarrpbjjj2299h962g0062e4gh43399wli0s000lk772jj2j22442222e2e6hhn26083nmhmlf0yi0000b3ee322246623329h63e006n66n232m9k0sf00000s40e3e2222899gh000j298064hh28m6umst00000fi0i13ec3e0g0000996293333333ddmmmts00000if00f000n5h900000g00005o7accf75n900h99000ii000000xh869isitf0ff05ane33c1eck60h6228h0000000k22hispppuh0u0130tb1fl1cce226hhnee20000hl'],
+};
+
 const cache = new Map<string, HTMLCanvasElement>();
 
-// The leaders of the other worlds have no concept portrait yet. Until there is one, each is drawn
-// here as a masked bust in the faction's colours: a suggestion, not canon.
-interface Bust { bg: number[]; robe: number; robeHi: number; mask: number; maskLo: number; hood: number; eye: number; crest: 'thorns' | 'horns' | 'signal' }
+// Whoever has no concept portrait is drawn here as a bust: the signal of Lyria, which nobody has
+// seen, and the two suggested wingmen. (The masked busts of Selaen and Vorax are kept as a fallback.)
+interface Bust { bg: number[]; robe: number; robeHi: number; mask: number; maskLo: number; hood: number; eye: number; crest: 'thorns' | 'horns' | 'signal' | 'pilot' }
 const BUSTS: Record<string, Bust> = {
   selaen: { bg: [V.emerald, V.moss], robe: V.leafHi, robeHi: C.pale, mask: C.pale, maskLo: V.leafHi, hood: V.emerald, eye: V.violetHi, crest: 'thorns' },
   vorax: { bg: [D.obsidian, D.plum], robe: C.graphite, robeHi: D.iron, mask: C.graphite, maskLo: D.obsidian, hood: D.obsidian, eye: C.magma, crest: 'horns' },
+  // the two wingmen are suggestions with no concept art: flight helmets, visors down
+  ember: { bg: [C.navy, C.shadow], robe: C.amber, robeHi: C.yellow, mask: C.pale, maskLo: C.steel, hood: C.amber, eye: C.cyan, crest: 'pilot' },
+  anvil: { bg: [C.navy, C.shadow], robe: C.graphite, robeHi: C.steel, mask: C.steel, maskLo: C.gunmetal, hood: C.graphite, eye: C.amber, crest: 'pilot' },
   signal: { bg: [L.deep, L.rock], robe: L.ice1, robeHi: L.aurora, mask: L.deep, maskLo: L.deep, hood: L.rock, eye: L.aurora, crest: 'signal' },
 };
 function bust(g: CanvasRenderingContext2D, o: Bust): void {
@@ -26,6 +36,16 @@ function bust(g: CanvasRenderingContext2D, o: Bust): void {
     for (let r = 3; r <= 18; r += 5) for (let k = -r; k <= r; k++) { const q = r - Math.abs(k); px(20 + k, 20 - q, r === 3 ? o.eye : o.robe); px(20 + k, 20 + q, r === 3 ? o.eye : o.robe); }
     px(18, 18, o.eye, 4, 4); px(19, 19, C.pale, 2, 2);
     for (let x = 2; x < 38; x += 2) px(x, 35 + Math.round(Math.sin(x * 0.9) * 2.4), o.robeHi);
+    return;
+  }
+  if (o.crest === 'pilot') { // flight suit, helmet with a stripe, a wide visor and a breather
+    for (let y = 30; y < 40; y++) { const hw = 9 + (y - 30) * 1.3; px(Math.round(20 - hw), y, o.robe, Math.round(hw * 2), 1); px(Math.round(20 - hw), y, o.robeHi, 2, 1); px(Math.round(20 + hw) - 2, y, o.robeHi, 2, 1); }
+    px(15, 28, C.graphite, 10, 3); px(17, 33, C.white, 6, 1); px(19, 34, C.white, 2, 3);
+    for (let y = 5; y < 28; y++) { const k = (y - 16) / 11.5, hw = Math.round(10 * Math.sqrt(Math.max(0, 1 - k * k))); px(20 - hw, y, o.hood, hw * 2, 1); px(20 - hw, y, o.robeHi, 1, 1); }
+    px(19, 5, C.white, 2, 7);
+    for (let y = 12; y < 20; y++) { const hw = y < 14 ? 7 : y > 17 ? 7 : 8; px(20 - hw, y, C.navy, hw * 2, 1); }
+    px(13, 13, o.eye, 9, 1); px(13, 14, o.eye, 5, 1); px(24, 16, o.eye, 3, 1);
+    px(15, 21, o.mask, 10, 5); px(17, 22, o.maskLo, 6, 3); px(19, 23, C.shadow, 2, 1); px(12, 22, o.maskLo, 3, 2); px(25, 22, o.maskLo, 3, 2);
     return;
   }
   // shoulders and collar
@@ -48,6 +68,17 @@ function bust(g: CanvasRenderingContext2D, o: Bust): void {
 }
 
 export function portrait(who: string): HTMLCanvasElement | null {
+  const own = OWN[who];
+  if (own) {
+    let c = cache.get(who);
+    if (!c) {
+      c = document.createElement('canvas'); c.width = c.height = PORTRAIT_SIZE;
+      const g = c.getContext('2d')!;
+      for (let i = 0; i < own[1].length; i++) { g.fillStyle = css(own[0][parseInt(own[1][i], 36)] ?? 0); g.fillRect(i % PORTRAIT_SIZE, Math.floor(i / PORTRAIT_SIZE), 1, 1); }
+      cache.set(who, c);
+    }
+    return c;
+  }
   const d = DATA[who];
   if (!d) {
     const o = BUSTS[who];

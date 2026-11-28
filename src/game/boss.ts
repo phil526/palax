@@ -4,7 +4,7 @@ import { C } from '../palette';
 import { TURRET_SCALE } from '../entities/models';
 import {
   CLEAT_PITCH, RIG, RIG_SCALE as RS, boulder, rigArmBoom, rigArmFore, rigBeacons, rigCleats, rigCrane, rigEye, rigFurnace, rigGrinder, rigHull,
-  rigJaw, rigLights, rigPlate, rigPlinth, rigRadar, rigShield, rigSponson,
+  rigJaw, rigLights, rigPlate, rigPlinth, rigRadar, rigShield, rigSponson, rigStack, rigStackGlow, rigStackStub,
 } from '../entities/scraphauler';
 import { VoxModel } from '../render/voxel';
 import { voxMaterial } from '../render/materials';
@@ -14,7 +14,7 @@ import { Enemy } from './enemies';
 import { D2R, Target, clamp, ease, rand } from './types';
 import type { World } from './world';
 
-export type BossState = 'dormant' | 'turrets' | 'opening' | 'core' | 'dying' | 'dead';
+export type BossState = 'dormant' | 'turrets' | 'systems' | 'opening' | 'core' | 'dying' | 'dead';
 
 const TSCALE = 1.9; // the rig's turrets are bigger than the canyon's
 const DIE = 6.2; // seconds from the last hit on the core to the final blast
@@ -28,6 +28,9 @@ interface Arm {
   yaw: number; a: number; b: number; a0: number; b0: number; phase: number; t: number; cd: number; struck: boolean;
   tip: THREE.Vector3; elbow: THREE.Vector3; shoulder: THREE.Vector3;
 }
+// One of the rig's exposed systems: the radar mast or a vent stack. Shot down between the turrets and the core.
+interface Sys extends Target { lx: number; ly: number; lz: number; mesh: THREE.Object3D; mat: THREE.ShaderMaterial; glow: THREE.Mesh | null; stub: THREE.Mesh | null; flash: number; fire: number; solid: AABB | null }
+const SYS_HP = { radar: 90, stack: 110 };
 interface Rock { mesh: THREE.Mesh; lz: number; front: boolean; s: number; grow: number; alive: boolean }
 
 // Distance from p to the segment a-b.
@@ -37,13 +40,16 @@ function segDist(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number {
   return v3.copy(a).addScaledVector(v2, k).distanceTo(p);
 }
 
-// Scrap-Hauler Command Rig: knock out both turrets, then the exposed core. It crawls on its
-// treads, swings two grinder arms, watches the ship and comes apart as it is shot up.
+// Scrap-Hauler Command Rig: knock out both turrets, then its exposed systems (the radar mast that
+// guides its missiles and the two vent stacks that keep the core's shutters shut), then the
+// command core. It crawls on its treads, swings two grinder arms, watches the ship and comes
+// apart as it is shot up. (The brief names the three steps; which systems they are is a suggestion.)
 export class ScrapHauler {
   group = new THREE.Group();
   field = new THREE.Group(); // boulders on the arena floor, in world space
   state: BossState = 'dormant';
   turrets: Enemy[] = [];
+  systems: Sys[] = [];
   core: Target;
   coreMesh: THREE.Mesh;
   coreMat: THREE.ShaderMaterial;
@@ -75,9 +81,10 @@ export class ScrapHauler {
   // what the world, the HUD and the cameras ask of any boss
   ringR = 196; ringY = 118; lapR = 215; lapY = 150; introDur = 7.4;
   dyingText = 'COMMAND CORE CRITICAL'; doneText = 'RIG DESTROYED';
-  get nodes(): Target[] { return this.turrets; }
+  private all: Target[] = [];
+  get nodes(): Target[] { return this.all; }
   get extras(): THREE.Object3D[] { return this.turrets.map((t) => t.group); }
-  get objective(): string { return this.state === 'core' ? 'DESTROY THE COMMAND CORE' : 'DESTROY BOTH RIG TURRETS'; }
+  get objective(): string { return this.state === 'core' || this.state === 'opening' ? 'DESTROY THE COMMAND CORE' : this.state === 'systems' ? 'DESTROY THE RADAR AND VENT STACKS' : 'DESTROY BOTH RIG TURRETS'; }
   get hum(): number { return 0.7 + Math.min(1, Math.abs(this.driveV) / 8) * 0.5 + (this.rage ? 0.3 : 0); }
   // where an escort drone lifts off: the rig's deck
   escort(i: number, n: number, out: THREE.Vector3): void { out.set(this.origin.x + (i - (n - 1) / 2) * 34, this.origin.y + 62 * RS, this.origin.z + 30 * RS); }
@@ -131,7 +138,22 @@ export class ScrapHauler {
       this.eyes.push(e); this.eyesRage.push(r); this.group.add(e, r);
     }
     this.jaw = rigJaw().mesh(this.hullMat, 1); this.group.add(this.jaw);
-    this.radar = rigRadar().mesh(this.hullMat, 1); this.radar.position.set(RIG.radar.x, RIG.radar.y, RIG.radar.z); this.group.add(this.radar);
+    const radarMat = voxMaterial();
+    this.radar = rigRadar().mesh(radarMat, 1); this.radar.position.set(RIG.radar.x, RIG.radar.y, RIG.radar.z); this.group.add(this.radar);
+    // the exposed systems: the radar mast and the two tall vent stacks
+    const sys = (name: string, hp: number, lx: number, ly: number, lz: number, radius: number, mesh: THREE.Object3D, mat: THREE.ShaderMaterial, fire: number): Sys => {
+      const self = this;
+      const q: Sys = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), radius: radius * RS, hp, maxHp: hp, alive: true, targetable: false, name, lx, ly, lz, mesh, mat, glow: null, stub: null, flash: 0, fire, solid: null, hit(dmg: number, at: THREE.Vector3) { self.hitSys(q, dmg, at); } };
+      this.systems.push(q); return q;
+    };
+    sys('RADAR MAST', SYS_HP.radar, RIG.radar.x, RIG.radar.y + 9, RIG.radar.z, 9, this.radar, radarMat, 4);
+    for (const sx of [1, -1]) {
+      const mat = voxMaterial(), mesh = rigStack(sx).mesh(mat, 1), q = sys(sx > 0 ? 'LEFT VENT STACK' : 'RIGHT VENT STACK', SYS_HP.stack, sx * 40, 86, 86, 14, mesh, mat, sx > 0 ? 2 : 7);
+      q.glow = rigStackGlow(sx).mesh(glow, 1); q.stub = rigStackStub(sx).mesh(this.hullMat, 1); q.stub.visible = false;
+      q.solid = { x0: (sx * 40 - 6.5) * RS, x1: (sx * 40 + 6.5) * RS, y0: 50 * RS, y1: 102 * RS, z0: 79.5 * RS, z1: 92.5 * RS };
+      this.solids.push(q.solid);
+      this.group.add(mesh, q.glow, q.stub);
+    }
     this.crane = rigCrane().mesh(this.hullMat, 1); this.crane.position.set(RIG.crane.x, RIG.crane.y, RIG.crane.z); this.group.add(this.crane);
     // grinder arms
     const boomG = rigArmBoom().geometry(1), foreG = rigArmFore().geometry(1), drumG = rigGrinder().geometry(1);
@@ -173,6 +195,7 @@ export class ScrapHauler {
       t.fireT = 1 + (sx > 0 ? 0 : 0.75);
       this.turrets.push(t);
     }
+    this.all = [...this.turrets, ...this.systems];
     // boulders in the path of the treads
     const rg = boulder().geometry(1), rm = voxMaterial();
     for (const sx of [1, -1]) for (const front of [true, false]) for (let i = 0; i < 4; i++) {
@@ -226,6 +249,7 @@ export class ScrapHauler {
       t.pos.set(x, y + 6 * TURRET_SCALE * TSCALE, z);
     });
     this.core.pos.set(o.x, o.y + RIG.core.y * RS, o.z + RIG.core.z * RS);
+    for (const q of this.systems) { this.wp(q.lx, q.ly, q.lz, q.pos); if (q.glow) q.glow.visible = q.alive && this.lights.visible; }
     if (!this.jawFall.on) { this.jaw.position.set(0, RIG.jaw.y, RIG.jaw.z); this.jaw.rotation.x = -0.5 * this.jawOpen; }
     const off = this.drive / RS;
     this.cleats.position.z = ((off % CLEAT_PITCH) + CLEAT_PITCH) % CLEAT_PITCH;
@@ -268,8 +292,8 @@ export class ScrapHauler {
     this.power = clamp((t - 4.4) / 1.7, 0, 1);
   }
 
-  get totalHp(): number { return Math.max(0, this.core.hp) + this.turrets.reduce((s, t) => s + Math.max(0, t.hp), 0); }
-  get totalMax(): number { return BOSS.coreHp + BOSS.turretHp * 2; }
+  get totalHp(): number { return Math.max(0, this.core.hp) + this.all.reduce((s, t) => s + Math.max(0, t.hp), 0); }
+  get totalMax(): number { return BOSS.coreHp + BOSS.turretHp * 2 + SYS_HP.radar + SYS_HP.stack * 2; }
   get active(): boolean { return this.state !== 'dormant' && this.state !== 'dead'; }
 
   reset(awake = false): void {
@@ -285,7 +309,26 @@ export class ScrapHauler {
     this.arms.forEach((a, i) => { a.phase = 0; a.t = 0; a.cd = i === 0 ? 3.5 : 6.5; a.a = 0.55; a.b = -1.05; a.yaw = 1.1; a.struck = false; });
     for (const r of this.rocks) { r.alive = true; r.grow = 1; r.mesh.visible = true; r.mesh.scale.setScalar(r.s); }
     for (const t of this.turrets) { t.hp = t.maxHp; t.alive = true; t.targetable = true; t.head!.visible = true; t.group.visible = true; t.fireT = 1.5; }
+    for (const q of this.systems) { q.hp = q.maxHp; q.alive = true; q.targetable = false; q.mesh.visible = true; q.flash = 0; q.mat.uniforms.uFlash.value = 0; if (q.stub) q.stub.visible = false; if (q.solid) q.solid.y1 = 102 * RS; }
     this.wake(awake);
+  }
+
+  // A shot on the radar mast or a vent stack. They can only be hurt once both turrets are gone.
+  private hitSys(q: Sys, dmg: number, at: THREE.Vector3): void {
+    if (this.state !== 'systems' || !q.alive) return;
+    const w = this.w;
+    q.hp -= dmg; q.flash = 1;
+    w.particles.sparks(at.x, at.y, at.z, C.yellow, 5, 40); w.audio.hit(at);
+    if (q.hp > 0) return;
+    q.hp = 0; q.alive = false; q.targetable = false; q.mesh.visible = false; this.fireOn[q.fire] = true;
+    if (q.stub) q.stub.visible = true;
+    if (q.solid) q.solid.y1 = 68 * RS;
+    w.particles.explosion(q.pos.x, q.pos.y, q.pos.z, 16, [C.rustDeep, C.graphite, C.amber]);
+    for (let k = 0; k < 8; k++) w.particles.spawn({ x: q.pos.x + rand(-6, 6), y: q.pos.y + rand(-14, 14), z: q.pos.z + rand(-6, 6), vx: rand(-60, 60), vy: rand(20, 90), vz: rand(-40, 60), life: rand(1.2, 2), s0: rand(4, 7), s1: 3, c0: C.rustDeep, c1: C.graphite, a0: 1, a1: 0.6, grav: 120 });
+    w.audio.explosion(true, q.pos); w.audio.crush(q.pos);
+    if (w.flight.pos.distanceTo(q.pos) < 800) w.shake(0.7);
+    w.stats.score += 150;
+    if (this.systems.some((s) => s.alive)) w.say(q.name + ' DOWN', C.amber, 1.8);
   }
 
   private hitCore(dmg: number, at: THREE.Vector3): void {
@@ -310,8 +353,10 @@ export class ScrapHauler {
       this.wp(rand(-28, 28), RIG.mouth.y + rand(-4, 4), RIG.mouth.z);
       w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-18, 18), vy: rand(-6, 18), vz: rand(-190, -90), life: rand(0.35, 0.7), s0: 7, s1: 2.5, c0: C.yellow, c1: C.magma, a0: 1, a1: 0.2 });
     }
-    for (const s of RIG.stacks) { this.wp(s.x, s.y, s.z); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-4, 4), vy: rand(50, 90), vz: rand(-4, 4), life: 0.6, s0: 8, s1: 3, c0: C.amber, c1: C.magma, a0: 1, a1: 0.1 }); }
+    RIG.stacks.forEach((s, i) => { this.wp(s.x, this.stackY(i), s.z); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-4, 4), vy: rand(50, 90), vz: rand(-4, 4), life: 0.6, s0: 8, s1: 3, c0: C.amber, c1: C.magma, a0: 1, a1: 0.1 }); });
   }
+  // how high stack i stands now (the two tall ones can be shot down to a stump)
+  private stackY(i: number): number { return i < 2 && !this.systems[i + 1].alive ? 70 : RIG.stacks[i].y; }
 
   // A plate of armour is blown clean off.
   private blowPlate(i: number): void {
@@ -345,8 +390,8 @@ export class ScrapHauler {
     if (this.smokeT <= 0 && dist < 1700) {
       const hot = this.rage || this.state === 'dying';
       this.smokeT = this.state === 'dead' ? 0.3 : !awake ? 0.35 : hot ? 0.045 : 0.08;
-      const s = RIG.stacks[Math.floor(Math.random() * RIG.stacks.length)];
-      this.wp(s.x, s.y, s.z);
+      const si = Math.floor(Math.random() * RIG.stacks.length), s = RIG.stacks[si];
+      this.wp(s.x, this.stackY(si), s.z);
       w.particles.spawn({ x: v1.x + rand(-3, 3), y: v1.y, z: v1.z + rand(-3, 3), vx: rand(4, 12), vy: rand(16, 26), vz: rand(-3, 3), life: rand(2.6, 3.6), s0: rand(6, 9), s1: rand(18, 26), c0: hot && Math.random() < 0.25 ? C.dusk : C.shadow, c1: C.smoke, a0: 0.9, a1: 0.04, drag: 0.15 });
       // heat haze dancing over the stack
       if (awake) w.particles.spawn({ x: v1.x + rand(-6, 6), y: v1.y + 4, z: v1.z + rand(-6, 6), vx: rand(-14, 14), vy: rand(50, 80), vz: rand(-14, 14), life: 0.32, s0: 2.2, s1: 1, c0: C.sandHi, c1: C.amber, a0: 0.3, a1: 0 });
@@ -370,7 +415,7 @@ export class ScrapHauler {
 
   // Treads: crawl back and forth, crush boulders, drag a wake of dust.
   private crawl(dt: number): void {
-    const w = this.w, fighting = this.state === 'turrets' || this.state === 'opening' || this.state === 'core';
+    const w = this.w, fighting = this.state === 'turrets' || this.state === 'systems' || this.state === 'opening' || this.state === 'core';
     // The rig never drives at the ship: it backs away along its own length from whichever end the ship is at.
     const dzP = w.flight.pos.z - this.origin.z;
     if (dzP < -60) this.driveDir = 1; else if (dzP > 60) this.driveDir = -1;
@@ -408,7 +453,7 @@ export class ScrapHauler {
 
   // Grinder arms: follow the ship, rear up and smash the ground.
   private swing(dt: number): void {
-    const w = this.w, P = w.flight.pos, fighting = this.state === 'turrets' || this.state === 'opening' || this.state === 'core';
+    const w = this.w, P = w.flight.pos, fighting = this.state === 'turrets' || this.state === 'systems' || this.state === 'opening' || this.state === 'core';
     const limp = this.state === 'dying' || this.state === 'dead';
     this.armHitT = Math.max(0, this.armHitT - dt);
     for (const a of this.arms) {
@@ -490,12 +535,13 @@ export class ScrapHauler {
     // whatever is taking damage flashes white: the core with its cage, a turret with its sponson
     this.coreMat.uniforms.uFlash.value = this.plinthMat.uniforms.uFlash.value = this.flash > 0.25 ? 1 : 0;
     this.turrets.forEach((t, i) => { this.sponsonMats[i].uniforms.uFlash.value = t.alive && t.flash > 0.25 && this.active ? 1 : 0; });
+    for (const q of this.systems) { q.flash = Math.max(0, q.flash - dt * 7); q.mat.uniforms.uFlash.value = q.alive && q.flash > 0.25 ? 1 : 0; }
     const pulse = 1 + Math.sin(w.time * 6) * 0.06 + (this.charging ? 0.25 : 0) + (this.rage ? 0.12 + Math.sin(w.time * 17) * 0.06 : 0);
     this.coreMesh.scale.setScalar(pulse);
     this.coreMesh.rotation.y += dt * (this.state === 'core' ? (this.rage ? 3.4 : 1.6) : 0.4);
     // moving parts: radar turns, crane swings, beacons blink, the furnace flickers, the jaw works
     const live = this.state !== 'dead' && this.power > 0;
-    if (live) this.radar.rotation.y += dt * (this.rage ? 4.5 : 1.7);
+    if (live && this.systems[0].alive) this.radar.rotation.y += dt * (this.state === 'systems' ? 3.2 : 1.7);
     if (this.state !== 'dead') this.crane.rotation.y = -0.22 + Math.sin(w.time * 0.35) * 0.3;
     this.roarT = Math.max(0, this.roarT - dt);
     if (this.active) {
@@ -521,7 +567,24 @@ export class ScrapHauler {
         this.shells(dt, dist, 2.8);
         this.turrets.forEach((t, i) => { if (!t.alive && this.plateOn[i]) { this.blowPlate(i); this.fireOn[i] = true; } });
         if (this.turrets.every((t) => !t.alive)) {
-          this.state = 'opening'; this.t = 1.8;
+          // the guns are gone: what is left to shoot is what keeps the core shut in
+          this.state = 'systems'; this.missileT = 2.5;
+          for (const q of this.systems) q.targetable = q.alive;
+          w.banner('TURRETS DOWN', 'DESTROY THE RADAR AND VENT STACKS', 3.4);
+          w.radio('systems', 'rixa', ['MY TURRETS! FINE.', 'THIS RIG HAS MORE', 'THAN GUNS.'], 4);
+          this.roar(1.0);
+          w.spawnArenaDrones(2);
+        }
+        break;
+      case 'systems':
+        this.shells(dt, dist, 3.0);
+        // while the radar turns, the rack keeps putting guided missiles up
+        if (this.systems[0].alive && dist < 1000 && w.playerAlive) {
+          this.missileT -= dt;
+          if (this.missileT <= 0) { this.missileT = 4.6; this.wp(rand(-8, 8), RIG.rack.y, RIG.rack.z); w.spawnEnemyMissile(v1, UP); }
+        }
+        if (this.systems.every((q) => !q.alive)) {
+          this.state = 'opening'; this.t = 1.8; this.missileT = 5;
           w.banner('ARMOUR SHUTTERS FAILING', 'HIT THE COMMAND CORE', 3);
           w.audio.bossWarning();
           this.roar(1.3);
