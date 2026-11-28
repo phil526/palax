@@ -46,7 +46,7 @@ if (!only.length || only.includes('frame')) {
   const diff = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world; const out = [];
     for (let d = 0; d < 3; d++) { g.settings.difficulty = d; g.level = 'koran'; g.startMission(false); g.frozen = true; w.god = false; for (const e of w.enemies) e.escape(); P.sim(0.3, {}); const hp = w.hp; w.damagePlayer(10); out.push({ cost: +(hp - w.hp).toFixed(2), gap: w.fireScale }); }
     g.settings.difficulty = 1; return out; });
-  check('difficulty: easy takes less damage and slower fire, hard takes more and faster', diff[0].cost === 6 && diff[1].cost === 10 && diff[2].cost === 13.5 && diff[0].gap > 1 && diff[1].gap === 1 && diff[2].gap < 1, JSON.stringify(diff));
+  check('difficulty: easy takes less damage and slower fire, hard takes more and faster', diff[0].cost === 6 && diff[1].cost === 10 && diff[2].cost === 13.5 && diff[0].gap > diff[1].gap && diff[1].gap === 0.75 && diff[2].gap < diff[1].gap, /* 0.27: every gap is a quarter shorter than it was (FIRE.pace), on each setting */ JSON.stringify(diff));
   const tbl = await p.evaluate(() => { const g = window.__palax.game, w = window.__palax.world; g.level = 'koran'; g.startMission(false); g.frozen = true; return w.def.railPickups.map((q) => q[0]); });
   check('Koran carries only the plain power-ups', !tbl.some((k) => ['rapid', 'wing', 'shield', 'overdrive'].includes(k)), tbl.join());
   await p.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });

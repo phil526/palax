@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.27, 28 November 2026
+
+The wingman's floor gun warnings are spoken, and the enemy fires more. Both were asked for by Philip after 0.26; the detail is a suggestion until confirmed. 4.14 Higgsfield credits were spent on the recordings, which he approved.
+
+- **The floor gun calls are spoken.** All four calls were recorded in EMBER's and ANVIL's voices (eight lines and one retake). They play on the radio with the text, in the voice of whichever wingman flies that world.
+- **More enemy fire.** Every gap between enemy volleys is a quarter shorter, which is a third more volleys: on the way to the arena, and in every boss's everyday fire. The bosses' named set pieces come as often as they did. On the rails a few more shots are aimed straight at the ship (62 in 100, from 50). Shots are no faster, still come only from in front, and nothing closes in. It applies on Easy, Normal and Hard.
+
+**Fixed**
+
+- On Velta and Nexus the floor gun calls were EMBER's, with her portrait, until ANVIL had been met on that mission. They are ANVIL's from the start now.
+
+**Measured**
+
+- The scripted pilot flew all five missions four times in each version. It lost about 254 armour a set in 0.25, 120 in 0.26 and 177 now, and each figure moves a lot between sets (0.25 ran from 106 to 341). Most of what made 0.25 harder for it was running into scenery in the tighter stages, not fire, so fire was not pushed all the way to the old figure. The 0.26 notes said the pilot took "far less" damage on the strength of one set; over four sets it was about half.
+- The pilot script could be caught circling the Nexus flagship for minutes without firing a useful shot or being hit (it ran out of time there twice in these sets, and lost minutes there in 0.26). It now breaks out of the circle, and with that it won all five missions on the built copy without a retry (216 armour lost). That was the script, not the game.
+- `scripts/e2e-stage.mjs` has five new checks (the call is spoken, by the right wingman, on each world): 104. `scripts/e2e-sound.mjs` now counts 92 lines. 977 checks in all.
+
 ## 0.26, 28 November 2026
 
 More room, new ways in for the enemies, and guns in the floor: the three things Philip asked for. How each was read is a suggestion until it is confirmed. Nothing was bought.

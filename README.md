@@ -42,7 +42,7 @@ node scripts/e2e-combat.mjs http://localhost:5173/ [world ...]  # 92 checks on t
 node scripts/e2e-graphics.mjs http://localhost:5173/ [world ...]  # 140 checks on the 0.23 graphics: glow, cast shadows, heat haze and shock rings, reflections, the far battle, living worlds, scars, impact frames, weather, camera work, and the Settings switches
 node scripts/e2e-ship.mjs http://localhost:5173/ [world ...]  # 72 checks on the 0.24 ship: battle damage, weapons and upgrades you can see, afterburner and dust, lights, moving parts, the finer model, power on the hull, paint and markings, Nero in the cockpit, the pad and the paint screen
 node scripts/e2e-weapons.mjs http://localhost:5173/  # 68 checks on the 0.25 weapons: hit marker, flinch and freeze, a gun for each cannon level, two-stage blast, torpedo, the aimed bomb and its patch, scatter gun and lance, the second weapon, weapon mods, drone orders, weapon ranks
-node scripts/e2e-stage.mjs http://localhost:5173/    # 99 checks on the 0.26 stages: the wider lane and taller window, the larger arenas, every way a wave can come in, that nothing closes in or fires on the way in, fighters changing places, and the floor guns with their radio calls
+node scripts/e2e-stage.mjs http://localhost:5173/    # 104 checks on the 0.26 stages: the wider lane and taller window, the larger arenas, every way a wave can come in, that nothing closes in or fires on the way in, fighters changing places, and the floor guns with their radio calls
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran; GUN=0..2 and ALT=0..2 fit a cannon and a second weapon)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -273,9 +273,29 @@ Three things Philip asked for on 28 November 2026: enemies that come in from dif
 - 660 units before it the guns come up through the floor in a burst of dust. They cannot fire or be locked while they rise.
 - Each has 50 armour and fires a slow shot every 1.7 seconds, only at a ship in front of it. Like every ground gun it is out of the fight once passed, and it is weak to missiles.
 - They are extra: they do not belong to a wave, so an area clears without them, but each one shot down counts as a kill.
-- The radio calls have no recorded voice. They are shown as text with the wingman's portrait; recording them would cost credits, which has not been done.
+- Since 0.27 the calls are spoken, in the voice of the wingman who flies that world (see the next section). In 0.26 they were text only.
 
 **Also fixed.** A Razorwing that was hit and lived could be left in a state that only has meaning in free flight: on the rails it then never fired or moved again. That goes back to when the rails were introduced, and may be part of why enemies seemed to "stay there".
+
+### Spoken floor gun calls and more enemy fire (0.27)
+
+Two things Philip asked for on 28 November 2026, after 0.26: pay for the recordings of the wingman's floor gun warnings, and turn the enemy's fire up "a bit" so that the game is about as hard as it was before the stages grew, not easier. Both are suggestions in their detail until confirmed. The numbers are in `src/config.ts` (`FIRE`).
+
+**The calls are spoken.** The four floor gun calls were recorded in both wingmen's voices on Higgsfield (EMBER is Quinn, ANVIL is Harrison, as before): eight lines and one retake, 4.14 credits. They are in the common voice pack, so they are ready on every world. The spoken words are the text on the screen ("N-01" is said "N zero one"). Nobody has listened to them: each take was measured and passed through speech-to-text, and one of ANVIL's was taken again because its first words did not come out clearly.
+
+**Fixed with it.** On Velta and Nexus the calls were given by EMBER, with her portrait, until ANVIL had been met on that mission (the game only learned who the wingman was when he first appeared). The wingman is now known from the start of the mission, so ANVIL calls the guns on his two worlds.
+
+**More fire.** What was measured first: the scripted pilot (skill 0.8) flew all five missions four times in 0.25 and four times in 0.26. It lost 254 armour a set in 0.25 and 120 in 0.26, with a wide spread from one set to the next (106 to 341, and 62 to 201). Looked at by cause, in the sets where the causes were listed, most of the difference was not fire: the pilot ran into scenery much less in the larger stages (about 110 armour a set before, 38 after), and the bosses' fire hit it about half as often in the larger arenas (53, then 25). Enemy shots on the way to the arena hit it about as often as before.
+
+So fire was turned up by one setting, and not by so much that it would stand in for flying into walls:
+
+- Every gap between enemy volleys is a quarter shorter (`FIRE.pace` 0.75), which is a third more volleys: on the rails, for the Scythe's beam and the Phase Hunter, and for every boss's everyday fire. The arenas are 30% larger, so a boss's shot has that much further to fly, and it now fires about that much oftener. It applies on Easy, Normal and Hard alike.
+- The bosses' named set pieces (the ones with a warning and a way out) come as often as they did. At the shorter gap they came back to back in a boss's last stage, which is more than "a bit".
+- On the rails 62 shots in 100 are aimed at the ship and 38 a little off it (`FIRE.wide`); it was half and half.
+- Shots are no faster and no larger, they still come only from in front, and nothing closes in.
+- With this the pilot lost 177 armour a set over four sets (135 to 251), between the two older figures. It won 18 of the 20 missions without a retry. In the other two it was caught circling the Nexus flagship until its time ran out, unhurt: a fault in the pilot script (every target was open to it), which had cost it minutes on Nexus in 0.26 as well. The script now flies straight out when it has been inside the boss's keep-out ring for seven seconds, and with that it won the Nexus fight four times out of four in about 200 seconds, and then all five missions on the built copy without a retry (216 armour lost).
+
+This is a measure of a scripted pilot, and a rough one. Whether it feels as hard as 0.25 did is for a person to say; `FIRE.pace` is the one number to move (lower is more fire).
 
 ### What is canon and what is a suggestion
 
@@ -287,6 +307,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
 - The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
+- Everything in the 0.27 section above: the wingmen's voices and takes, and how much oftener the enemy fires.
 - Everything in the 0.26 section above: how much larger the stages are and what that was taken to mean, every way in and how often each is drawn, how often fighters change places, and the floor guns with their numbers, places and radio lines.
 - Everything in the 0.21 section above: every moving part, the plates and wounds, the three shapes of each boss, the eyes, the heartbeat, the camps, drones, birds and shuttles, the tridents, tallies, hull number, dead probe and frozen fighter, and each death. The Scrap-Hauler and the Dreadnought follow their paintings only as far as described there; the Thorn Spine and the Signal Core have no painting.
 - Everything in the 0.20 section above: the hazards and their names, the spans and rings, the supply drops, the fence, the changes of light, the wrecks of the lost squadron (the brief says nothing of what became of it), and every number in the boss rules.
@@ -570,16 +591,18 @@ These were decided to keep the build moving. None is fixed.
 144. **The enemies' new ways in keep the hard rule.** "Circle in from different directions" was built as arcs flown at the range the enemy will hold, never as a pass close to the ship. One wave in ten still comes the old way.
 145. **"Turn and face me while still moving backwards, and fire" is the attack posture every enemy already took**; what is new is that it is reached from six directions, and that fighters keep moving once there.
 146. **Floor guns are extra to the waves**, so a wave's size and an area's clear are as they were. Their number rises with the worlds (4, 5, 6, 6, 7). They use the fixed gun's model, made larger, and rise as the arena's ground turrets do.
-147. **The warning is given by whichever wingman flies that mission, as text.** There is no recording for it, so the line is not spoken aloud. It is the only radio line in the game without a voice.
+147. **The warning is given by whichever wingman flies that mission.** In 0.26 it was text only; since 0.27 it is spoken (decision 149).
 148. **Overhead scenery was lifted, not removed.** Two Koran rock arches and its outpost's masts and huts were left where they are, in the edge of the new space, as obstacles.
+149. **The floor gun calls were recorded once Philip approved the credits** (4.14, for eight lines and a retake). They went into the common pack, not the worlds' own, because EMBER flies three worlds and a line can only be in one pack.
+150. **"Increase the fire a bit" was built as one setting that shortens every gap between volleys by a quarter**, with a few more shots on the rails aimed straight. It was not pushed until the pilot's damage matched 0.25, because most of that difference was the pilot hitting scenery in the cramped stages, and fire should not be made to stand in for that. Shot speed was left alone: slow shots are a standing rule.
 
 ## Not built yet
 
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
-- A recorded voice for the floor gun warnings (text only now; recording them would cost credits).
+- A listen to the recorded floor gun calls by a person (they were measured and transcribed, not heard).
 - A look at the larger stages, the new ways in and the floor guns by a person: tested by number and seen in test pictures, not played by hand.
 - Longer missions, if "bigger" was meant that way too.
-- A look at the difficulty: with more room the scripted pilot takes much less damage (0 to 26 armour a mission, against 29 to 110 in 0.25). Enemy fire was not turned up to match.
+- A look at the difficulty by a person. Fire was turned up in 0.27; the scripted pilot now loses about 177 armour over the five missions, against about 254 in 0.25 and 120 in 0.26, and those figures move a lot from one set to the next.
 - A look at the new weapons by a person: they have been tested by number and seen in test pictures, not played by hand.
 - Recorded sounds for the new weapons (they reuse sounds the game has; new recordings would cost credits).
 - A cockpit close-up cutscene that shows Nero's visor and head properly (they are built; no scene points a camera at them yet).

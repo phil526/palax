@@ -1,6 +1,6 @@
 import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
-import { BOSS } from '../config';
+import { BOSS, FIRE } from '../config';
 import { C } from '../palette';
 import { TURRET_SCALE } from '../entities/models';
 import {
@@ -474,7 +474,7 @@ export class ScrapHauler {
     if (!this.seen || !w.playerAlive) return;
     this.tSig -= dt;
     if (this.tSig > 0 || this.pat.busy || this.breathing > 0 || this.w.arena.live) return;
-    this.tSig = (this.last ? 6 : this.rage ? 9 : 12) * this.wk;
+    this.tSig = (this.last ? 6 : this.rage ? 9 : 12) * this.wk / FIRE.pace; // 0.27: the set pieces keep the pace they had; only the everyday fire comes oftener
     const quake = () => this.tell('TREAD QUAKE', 'CLIMB OVER IT', (out) => { this.wp(0, 14, -128, out); }, 1.3, C.amber, () => this.pat.ring(o.x, o.z, 135, 780, 46, 16, C.amber, C.sandHi));
     if (this.state === 'turrets' || (this.state === 'core' && this.rage && this.sigI++ % 2 === 1)) quake();
     else if (this.state === 'systems') this.tell('MORTAR RAIN', 'FLY THROUGH THE GAP', (out) => { this.wp(0, 108, 86, out); }, 1.3, C.orange, () => this.pat.mortar(5, 26, 1.5, 14, C.orange, C.amber));

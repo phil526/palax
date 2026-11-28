@@ -10,9 +10,9 @@ Nobody has listened to any of it yet. Every check so far is a measurement (lengt
 |---|---|---|---|
 | Music | `elevenlabs_music_v2_5` | 15 pieces, 18.9 minutes | prompts in `audio/music-prompts.json` |
 | Effects | `mirelo_text_to_audio` | 78 takes of 43 sounds, plus 12 retakes | prompts in `audio/sfx-prompts.json` |
-| Voices | `elevenlabs_v4` | 84 lines in 8 voices, 1 retake | lines and acting notes in `audio/voice-lines.json` |
+| Voices | `elevenlabs_v4` | 92 lines in 8 voices, 2 retakes | lines and acting notes in `audio/voice-lines.json` |
 
-About 237 Higgsfield credits in all (music 165, effects 32, voices 40), of the 450 approved.
+About 237 Higgsfield credits in all (music 165, effects 32, voices 40), of the 450 approved. In 0.27 the eight floor gun calls were added for 4.14 credits more (approved by Philip on 28 November 2026): four calls in each wingman's voice, and one retake of ANVIL's "Floor turrets dead ahead", whose first words were not clear. The first take is kept as `v091-take1.mp3`.
 
 Every prompt asks for the same thing: a 1980s Japanese sci-fi anime OVA, analog and FM synthesizers, gated drums, no vocals in the music.
 
@@ -45,8 +45,8 @@ The cast was chosen from each preset voice's own description and measured pitch,
 | Selaen | Sloane | 4 |
 | Vorax | Gideon | 7 |
 | The Lyria signal | Vlad, with echoes and a flutter added in the build | 4 |
-| EMBER | Quinn | 14 |
-| ANVIL | Harrison | 10 |
+| EMBER | Quinn | 18 |
+| ANVIL | Harrison | 14 |
 
 The words are the game's own text, written out in sentence case. Radio voices go through a band-pass and a little grit in the game (`voRadio` in `src/audio.ts`); the narrator is played clean. "Koran" is said the way the model reads the word.
 
@@ -55,7 +55,7 @@ The words are the game's own text, written out in sentence case. Radio voices go
 ```
 audio/originals/        every take as it came from Higgsfield (music, sfx, voice)
 audio/levels.json       how loud each computed sound was, so its recording can match it
-audio/voice-lines.json  the 84 lines: who, the words, the acting note, which pack
+audio/voice-lines.json  the 92 lines: who, the words, the acting note, which pack
 audio/loops.json        the loop points found for the music
 scripts/build-audio.py  packs all of it
 public/assets/palax/audio/   what the game loads (20 MP3 files, about 25 MB)
@@ -98,4 +98,4 @@ The recordings were generated on a paid Higgsfield plan. Check Higgsfield's term
 
 ## Checks
 
-`node scripts/e2e-sound.mjs <url>`: 16 checks. The list against the game (every effect, piece and line has its recording), the files decoded in a browser (clips start on their attack, lines sit where the list says, loops join), and the game playing them (menu music, Settings tests, narrated prologue, briefing, radio queue, voices off, results music).
+`node scripts/e2e-sound.mjs <url>`: 17 checks. The list against the game (every effect, piece and line has its recording), the files decoded in a browser (clips start on their attack, lines sit where the list says, loops join), and the game playing them (menu music, Settings tests, narrated prologue, briefing, radio queue, voices off, results music).

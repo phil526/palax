@@ -19,7 +19,7 @@ await p.evaluate((skill) => {
   const P = window.__palax, w = P.world; P.game.frozen = true;
   const V = w.flight.pos.constructor;
   const cl = (v, a, b) => Math.max(a, Math.min(b, v)), FAR = P.far ? P.far.far : (z) => z; // places are given on the first layout of the route
-  let mode = 'fwd', wob = 0;
+  let mode = 'fwd', wob = 0, ring = 0, esc = 0;
   window.__bot = { log: [], t: 0, lastZone: -1, rear: 0, bombs: 0, turns: 0, wasAuto: false };
   // ---- on rails: move the ship in line with a target, keep clear of rock, pick up power-ups
   const railControls = () => {
@@ -84,6 +84,13 @@ await p.evaluate((skill) => {
     else if (tgt && !(tgt.pos.distanceTo(pos) < 150)) { aim = tgt.pos.clone().addScaledVector(tgt.vel, best / (450 + f.speed)); const e = (1 - skill) * 40; aim.x += Math.sin(wob * 3.1) * e; aim.y += Math.cos(wob * 2.3) * e; }
     else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, FAR(5800));
     else aim = new V(Math.sin(wob * 0.5) * 150, 130, pos.z + 240);
+    // 0.27: the pilot could be caught circling the boss for minutes: inside the keep-out ring every target on
+    // the hull pulls it in and the ring turns it aside again. Seven seconds inside the ring and it flies straight
+    // out for four, then comes back at the hull with a proper run in.
+    { const o = w.boss.origin, rx = pos.x - o.x, rz = pos.z - o.z, rr = Math.hypot(rx, rz) || 1, dm = w.boss.dims, keep = Math.max(250, dm ? Math.max(dm.x, dm.z) * (w.boss.S || 1) + 110 : 0);
+      ring = w.boss.active && rr < keep ? ring + 1 / 60 : 0;
+      if (ring > 7) { esc = 4; ring = 0; window.__bot.escapes = (window.__bot.escapes || 0) + 1; }
+      if (esc > 0) { esc -= 1 / 60; tgt = null; aim = new V(pos.x + rx / rr * 300, 150, pos.z + rz / rr * 300); } }
     const d = aim.clone().sub(pos).normalize();
     // rock ahead: climb. Something built ahead (the boss, a piece of cover): climb if its top is near, otherwise go round it
     for (const look of [0.4, 0.8, 1.3]) { const q = pos.clone().addScaledVector(f.fwd, f.speed * look);

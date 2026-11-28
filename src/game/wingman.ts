@@ -40,6 +40,7 @@ export class Wingman {
 
   reset(): void {
     this.state = 'off'; this.alive = false; this.saved = false; this.chasers = []; this.called = false; this.left = false;
+    this.def = WINGMEN[this.w.def.id]; // 0.27: who flies this mission is known from its start (the floor gun calls come before the wingman is seen; they were EMBER's on every world)
     if (this.rig) this.rig.root.visible = false;
   }
 

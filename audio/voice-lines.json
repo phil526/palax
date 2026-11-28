@@ -82,5 +82,13 @@
 {"i": 80, "who": "ember", "key": "ember:THE SIGNAL IS LOUD HERE MY BOARD IS GOING I AM OUT", "pack": "lyria", "tag": "determined", "say": "The signal is loud here. My board is going. I am out."},
 {"i": 81, "who": "nero", "key": "nero:A SUNLANCE BEACON ONE OF OURS NOBODY ANSWERS IT", "pack": "lyria", "tag": "thoughtful, low", "say": "A Sunlance beacon. One of ours. Nobody answers it."},
 {"i": 82, "who": "ember", "key": "ember:THEN WE KEEP LOOKING", "pack": "lyria", "tag": "uneasy, quiet", "say": "Then we keep looking."},
-{"i": 83, "who": "signal", "key": "signal:N 01 N 01 N 01", "pack": "lyria", "tag": "whispering", "say": "N zero one... N zero one... N zero one..."}
+{"i": 83, "who": "signal", "key": "signal:N 01 N 01 N 01", "pack": "lyria", "tag": "whispering", "say": "N zero one... N zero one... N zero one..."},
+{"i": 84, "who": "ember", "key": "ember:GUNS IN THE FLOOR LEFT SIDE N 01", "pack": "common", "tag": "urgent, shouting", "say": "Guns in the floor, left side, N zero one!"},
+{"i": 85, "who": "ember", "key": "ember:GUNS IN THE FLOOR RIGHT SIDE N 01", "pack": "common", "tag": "urgent, shouting", "say": "Guns in the floor, right side, N zero one!"},
+{"i": 86, "who": "ember", "key": "ember:TURRETS COMING UP ON BOTH SIDES", "pack": "common", "tag": "urgent, shouting", "say": "Turrets coming up on both sides!"},
+{"i": 87, "who": "ember", "key": "ember:FLOOR TURRETS DEAD AHEAD BREAK THEM OR FLY HIGH", "pack": "common", "tag": "urgent, shouting", "say": "Floor turrets dead ahead. Break them or fly high!"},
+{"i": 88, "who": "anvil", "key": "anvil:GUNS IN THE FLOOR LEFT SIDE N 01", "pack": "common", "tag": "urgent, shouting", "say": "Guns in the floor, left side, N zero one!"},
+{"i": 89, "who": "anvil", "key": "anvil:GUNS IN THE FLOOR RIGHT SIDE N 01", "pack": "common", "tag": "urgent, shouting", "say": "Guns in the floor, right side, N zero one!"},
+{"i": 90, "who": "anvil", "key": "anvil:TURRETS COMING UP ON BOTH SIDES", "pack": "common", "tag": "urgent, shouting", "say": "Turrets coming up on both sides!"},
+{"i": 91, "who": "anvil", "key": "anvil:FLOOR TURRETS DEAD AHEAD BREAK THEM OR FLY HIGH", "pack": "common", "tag": "urgent, shouting", "say": "Floor turrets, dead ahead! Break them, or fly high!"}
 ]

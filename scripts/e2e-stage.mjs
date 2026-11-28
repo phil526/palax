@@ -132,7 +132,7 @@ for (const lv of ['velta', 'draxis']) {
       for (const e of fly) { if (!e.alive || e.kind === 'shielder') continue; o.flown++;
         if (e.state === 'swarm') o.settled++;
         const to = F.pos.clone().sub(e.pos).normalize(); if (e.fwd.dot(to) > 0.8) o.facing++;
-        if (e.vel.dot(e.fwd) < -40) o.backing++; /* its nose is at the ship and it is carried along the route away from it */
+        if (e.vel.z > 60 && e.fwd.z < -0.5) o.backing++; /* its nose is back at the ship and it is carried along the route away from it. 0.27: measured along the route; the old measure (speed along its own nose) also dropped while a Scythe slid across the sky after its beam, which it now does oftener */
         const tk = took.get(e); if (tk && e.entry === 'arc' && Math.sin(e.inA + e.inSweep) > -0.2) o.out = Math.min(o.out, Math.hypot(first.get(e).x - (tk.x - (w.railAt(tk.z).x - w.railAt(first.get(e).z).x)), first.get(e).y - tk.y)); }
       T.clear(); P.sim(0.3, {});
     }
@@ -196,7 +196,7 @@ for (const lv of LEVELS) {
       if (!g.warned) T.quiet(); /* nothing else on the radio, so the call is heard at once */
       P.sim(1 / 60, {});
       const d = g.z - F.pos.z, guns = w.enemies.filter((e) => e.floor);
-      if (g.warned && t.warnAt < 0) { t.warnAt = Math.round(d); t.notice = w.notice; t.who = w.radioWho; t.wing = w.wing.who; t.lines = w.radioLines.join(' / '); t.said = P.game.audio.said.slice(-1)[0]; t.gunsAtCall = guns.length; }
+      if (g.warned && t.warnAt < 0) { t.warnAt = Math.round(d); t.notice = w.notice; t.who = w.radioWho; t.wing = w.wing.who; t.lines = w.radioLines.join(' / '); t.said = P.game.audio.said.slice(-1)[0]; t.voiced = !!t.said && !P.game.audio.unvoiced.has(t.said) && !!P.sound.REC.voice.lines[t.said]; t.gunsAtCall = guns.length; }
       if (g.up && t.upAt < 0) { t.upAt = Math.round(d); t.n = guns.length; t.hp = guns.map((e) => e.hp); t.names = guns.map((e) => e.name); }
       const fired = w.bolts.some((q) => q.active && q.owner === 1);
       if (guns.some((e) => !e.targetable)) { if (fired) t.shotWhileRising++; if (guns.some((e) => !e.targetable && w.lockTarget === e)) t.lockWhileRising++; }
@@ -224,6 +224,7 @@ for (const lv of LEVELS) {
   check(`F ${lv}: every gun stands on the canyon floor inside the lane, not in a river, on a rock, or against a building or another gun`, f.bad === 0 && f.wide <= 0.81, J([f.bad, f.wide]));
   check(`F ${lv}: each call names the side the guns are on`, f.sides && f.calls.every((c) => ['left', 'right', 'both', 'ahead'].includes(c)), J(f.calls));
   check(`F ${lv}: a teammate calls the group on the radio 900 before it, the screen says FLOOR GUNS AHEAD, and no gun is up yet`, near(t.warnAt, 900, 4) && /^FLOOR GUNS AHEAD/.test(t.notice) && t.who === t.wing && /FLOOR|TURRETS/.test(t.lines) && t.gunsAtCall === 0 && new RegExp('^' + t.wing + ':').test(t.said || ''), J(t));
+  check(`F ${lv}: the call is spoken in the recorded voice of the wingman who flies this world (0.27)`, t.voiced === true && t.wing === ({ koran: 'ember', velta: 'anvil', draxis: 'ember', lyria: 'ember', nexus: 'anvil' })[lv] && new RegExp('^' + t.wing + ':(GUNS IN THE FLOOR|TURRETS COMING UP|FLOOR TURRETS)').test(t.said || ''), J({ said: t.said, voiced: t.voiced }));
   check(`F ${lv}: the guns come up out of the floor 660 before the group and hold their fire, and cannot be locked, until they are up`, near(t.upAt, 660, 4) && t.n >= 2 && t.shotWhileRising === 0 && t.lockWhileRising === 0 && t.firstShot > 300 && t.firstShot < 560 && t.upThen, J([t.upAt, t.n, t.firstShot, t.shotWhileRising]));
   check(`F ${lv}: a floor gun has 50 armour, is counted among the enemies sent, and is no part of the area's own fight`, t.hp.every((h) => h === 50) && f.sent === t.n && f.up === t.n && f.callsMade === 1 && !f.inEnc && f.onGround.every((y) => Math.abs(y) < 3), J([t.hp, f.sent, f.inEnc, f.onGround, t.names]));
   check(`F ${lv}: shot, it is a kill and scores; passed, it is out of the fight, and nothing fires from beside or behind the ship`, f.kill[0] === false && f.kill[1] === 1 && f.kill[2] && f.passed.every((q) => q[1] || !q[0]) && f.behind === 0, J([f.kill, f.passed, f.behind]));

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { C } from '../palette';
+import { FIRE } from '../config';
 import { AABB, BOSS_POS } from '../level/level';
 import type { BoltRenderer } from '../render/effects';
 import { voxMaterial } from '../render/materials';
@@ -715,7 +716,7 @@ export abstract class BossBase implements Boss {
     if (!this.seen) return;
     this.tSig -= dt;
     if (this.tSig > 0 || this.pat.busy || this.beams.some((b) => b.on) || this.w.arena.live) return;
-    this.tSig = (this.last ? 6 : this.rage ? 9 : 12) * this.wk;
+    this.tSig = (this.last ? 6 : this.rage ? 9 : 12) * this.wk / FIRE.pace; // 0.27: the set pieces keep the pace they had; only the everyday fire comes oftener
     this.signature(this.state === 'core' ? -1 : this.stage);
   }
   // 0.20 (B9): the last stand. What weapons it has left fall away, nothing gets through for a moment,

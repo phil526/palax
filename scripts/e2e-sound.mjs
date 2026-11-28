@@ -39,7 +39,7 @@ const man = await ev(() => {
 });
 check('every effect the game plays has a recording (45 sounds, 80 clips)', man.fx === 45 && man.noClip.length === 0 && man.clips >= 80, JSON.stringify({ fx: man.fx, noClip: man.noClip, clips: man.clips }));
 check('the soundtrack: thirteen pieces, eleven of them loops', man.noMusic.length === 0 && man.loops === 11, JSON.stringify({ noMusic: man.noMusic, loops: man.loops }));
-check('every line anyone says has a recording: 84 lines in eight voices, in a pack for each world and one for what is said everywhere', man.lines === 84 && man.noLine.length === 0 && man.extra === 0 && man.who === 'anvil,ember,narrator,nero,rixa,selaen,signal,vorax' && man.packs === 'common,draxis,koran,lyria,nexus,velta', JSON.stringify(man));
+check('every line anyone says has a recording: 92 lines in eight voices, in a pack for each world and one for what is said everywhere', man.lines === 92 && man.noLine.length === 0 && man.extra === 0 && man.who === 'anvil,ember,narrator,nero,rixa,selaen,signal,vorax' && man.packs === 'common,draxis,koran,lyria,nexus,velta', JSON.stringify(man));
 
 // ---- the files, decoded by the browser ----------------------------------------------------------
 await p.waitForFunction(() => window.__palax.game.audio.recReady, null, { timeout: 60000 });
@@ -61,7 +61,7 @@ const vor = await ev(async () => { const a = window.__palax.game.audio, R = wind
     for (const [key, [p2, t, len]] of Object.entries(R.voice.lines)) { if (p2 !== id) continue; n++; const body = rms(t + pk.sh, t + pk.sh + len), gap = rms(t + pk.sh - 0.07, t + pk.sh - 0.01);
       if (body < 0.02 || gap > 0.004 || len < 0.8 || len > 14) off.push(key.slice(0, 30) + ':' + body.toFixed(3) + '/' + gap.toFixed(4) + '/' + len); } }
   return { n, off }; });
-check('the voice packs decode and every line is where the list says, with silence before it', vor.n === 84 && vor.off.length === 0, JSON.stringify(vor));
+check('the voice packs decode and every line is where the list says, with silence before it', vor.n === 92 && vor.off.length === 0, JSON.stringify(vor));
 const mur = await ev(async () => { const a = window.__palax.game.audio, R = window.__palax.sound.REC; const out = [];
   for (const [name, r] of Object.entries(R.music)) { const buf = await a.decode(r.file); if (!buf) { out.push({ name, bad: 'no file' }); continue; }
     const L = buf.getChannelData(0), Rt = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L, sr = buf.sampleRate; let join = 1;
@@ -101,7 +101,7 @@ const fly = await ev(() => { const P = window.__palax, g = P.game, w = P.world, 
   w.radio('t1', 'nero', [sc.text]); w.radio('t2', 'nero', [ph.text]); o.first = w.radioLines[0].slice(0, 6); o.len = P.sound.REC.voice.lines[sc.key][2]; P.sim(o.len + 0.5, {}); o.then = w.radioLines[0].slice(0, 5);
   o.order = a.said.slice(-2).map((k) => k.slice(5, 11)).join(); o.unvoiced = [...a.unvoiced]; return o; });
 check('in flight the world\'s own tune plays and the radio is spoken: the opening call is said, and a second line waits for the first to finish', fly.mode === 'play' && fly.tune === 'tuneKoran' && fly.wanted === 'tuneKoran' && /^nero:SUNLANCE N 01 OVER KORAN/.test(fly.said) && fly.first === 'SCYTHE' && fly.then === 'PHASE' && fly.order === 'SCYTHE,PHASE ' && fly.unvoiced.length === 0, JSON.stringify(fly));
-const quiet = await ev(() => { const P = window.__palax, g = P.game, w = P.world, a = g.audio, o = {}; P.sim(8, {}); g.settings.voice = 0; g.applySettings(); o.len = a.lineLen('nero', ['SCYTHE SHIP. WATCH FOR THE RED LINE AND GET OFF IT.']);
+const quiet = await ev(() => { const P = window.__palax, g = P.game, w = P.world, a = g.audio, o = {}; P.sim(8, {}); w.radioBusy = 0; if (w.radioQ) w.radioQ.length = 0; /* 0.27: the first floor gun call is spoken about now, and a line would wait behind it */ g.settings.voice = 0; g.applySettings(); o.len = a.lineLen('nero', ['SCYTHE SHIP. WATCH FOR THE RED LINE AND GET OFF IT.']);
   w.radio('t3', 'nero', ['SHIELD DRONE. NOTHING GETS THROUGH UNTIL IT IS DOWN.'], 4.6); o.box = +w.radioT.toFixed(1); g.settings.voice = 0.9; g.applySettings(); return o; });
 check('with VOICES off the radio is text only, as it was', quiet.len === 0 && quiet.box === 4.6, JSON.stringify(quiet));
 const end = await ev(async () => { const P = window.__palax, g = P.game, w = P.world, a = g.audio, o = {}; w.complete = true; g.frozen = false;

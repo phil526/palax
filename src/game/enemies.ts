@@ -7,7 +7,7 @@ import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, SHIELDER_SCAL
 import { voxMaterial } from '../render/materials';
 import { VoxModel } from '../render/voxel';
 import { D2R, Target, clamp, ease, faceAlong, rand, turnToward } from './types';
-import { FEEL, MOVE } from '../config';
+import { FEEL, FIRE, MOVE } from '../config';
 import { ROOM } from '../level/far';
 import type { RailPoint } from './flight';
 import type { World } from './world';
@@ -343,12 +343,12 @@ export class Enemy implements Target {
     if (w.rails) {
       // On the rails a shot is slow and fat. It is aimed in the pilot's own frame, at where the
       // ship sits now, and closes at a steady easy pace (about two seconds from muzzle to ship):
-      // it can be seen coming and flown round; hold still and it lands. About half are near misses.
+      // it can be seen coming and flown round; hold still and it lands. A share are near misses (FIRE.wide).
       // A turret stands still while the ship flies at it, so its shots need that speed on top.
       const close = this.kind === 'turret' ? w.flight.speed + 90 : clamp(speed * 0.36, 90, 120);
       wid *= 1.7; len *= 0.7;
       v1.copy(P);
-      if (Math.random() < 0.5) { const a = rand(0, Math.PI * 2), m = rand(9, 17); v1.x += Math.cos(a) * m; v1.y += Math.sin(a) * m; }
+      if (Math.random() < FIRE.wide) { const a = rand(0, Math.PI * 2), m = rand(9, 17); v1.x += Math.cos(a) * m; v1.y += Math.sin(a) * m; }
       v1.sub(from).normalize();
       carry.copy(w.flight.heading).multiplyScalar(w.flight.speed);
       v1.multiplyScalar(close).add(carry);

@@ -1,6 +1,7 @@
 // Everything anyone says in the game, in one list: who says it, the words, and which pack of
 // recordings it belongs to (a world's own, or 'common' for what is heard on every world and in
 // the menus). The voice recordings are made from this list (scripts/build-audio.py).
+import { FLOOR } from '../config';
 import { LEVELS } from '../level/levels';
 import { BOSS_RADIO, MOMENTS, PROLOGUE, RADIO, STORY, WINGMEN } from '../story';
 import { voiceKey } from './recorded';
@@ -16,6 +17,8 @@ export function spoken(): Spoken[] {
   };
   PROLOGUE.forEach((page) => add('narrator', page.filter(Boolean), 'common', 'narration'));
   for (const [k, l] of Object.entries(RADIO)) add('nero', l, 'common', k === 'launch' ? 'calm' : 'warning');
+  // 0.27: the wingmen's warnings of guns in the floor. Either of them can call any of the four, on any world.
+  for (const who of new Set(Object.values(WINGMEN).map((w) => w.who))) for (const call of Object.values(FLOOR.calls)) add(who, call, 'common', 'warning');
   for (const [id, def] of Object.entries(LEVELS)) {
     if (!def) continue;
     const who = def.villain, st = STORY[def.id], wing = WINGMEN[def.id], br = BOSS_RADIO[def.id];

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, ARENA_WAVES, ArmId, BOMBAIM, CHAIN, FIGHT, LEADER, MOD, MULTI, PLAYER, POWER, ENTRY, FLOOR, TORPEDO, TUNE, WEAPON, WINDOW } from '../config';
+import { ARENA, ARENA_WAVES, ArmId, BOMBAIM, CHAIN, FIGHT, LEADER, MOD, MULTI, PLAYER, POWER, ENTRY, FIRE, FLOOR, TORPEDO, TUNE, WEAPON, WINDOW } from '../config';
 import { C } from '../palette';
 import { Audio } from '../audio';
 import { nero } from '../entities/models';
@@ -104,7 +104,7 @@ export class World {
   // enemy fire on the rails is shared out: the gap between volleys, and between drone missiles
   volleyT = 0; volleyGap = 0.85; missileGapT = 0;
   difficulty = 1; // 0 easy, 1 normal, 2 hard: how much a hit costs and how often the enemy fires
-  get fireScale(): number { return [1.3, 1, 0.78][this.difficulty] ?? 1; }
+  get fireScale(): number { return ([1.3, 1, 0.78][this.difficulty] ?? 1) * FIRE.pace; }
   lockTarget: Target | null = null; lockProgress = 0; locked = false; lockLost = 0; lockTick = 0;
   // messages
   bannerTitle = ''; bannerSub = ''; bannerT = 0;

@@ -218,6 +218,12 @@ export const WINDOW = { mid: 93, hh: 73 };
 export const ENTRY = { share: [0.3, 0.22, 0.14, 0.12, 0.12, 0.1], same: 0.45, near: [0.82, 1] as [number, number] };
 export const MOVE = { every: [5, 9] as [number, number], x: 0.86, y: [-18, 50] as [number, number], ease: 0.8 };
 
+// 0.27: the stages are 30% larger than they were, so there is more room to fly round a shot. The enemy
+// fires oftener to make up for it (a suggestion). `pace` multiplies every gap between volleys, on the way
+// and in the arenas, on every difficulty (below 1 is more fire); `wide` is the share of shots on the rails
+// that are aimed a little off the ship (it was a half). The shots themselves are no faster.
+export const FIRE = { pace: 0.75, wide: 0.38 };
+
 // 0.26: gun turrets in the floor of every stage, in groups. A teammate calls each group on the radio and the
 // screen names the side, then the guns come up out of the ground ahead and open fire. A suggestion: the brief
 // has no floor guns on the way to the arena. `groups` is how many groups each world has; `patterns` is where
