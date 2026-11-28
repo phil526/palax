@@ -192,7 +192,7 @@ export class Powers {
     if (direct) w.stats.hits++;
     for (const t of [...w.targets]) {
       if (!t.alive) continue;
-      if (t === direct) t.hit(POWER.blastDamage, b.pos);
+      if (t === direct) t.hit(POWER.blastDamage * w.vs('blast', t), b.pos);
       else if (t.pos.distanceTo(b.pos) < R + t.radius) t.hit(POWER.blastSplash, t.pos);
     }
     const P = w.particles;

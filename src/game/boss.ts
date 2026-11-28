@@ -12,7 +12,7 @@ import { voxMaterial } from '../render/materials';
 import { AABB, BOSS_POS } from '../level/level';
 import type { BoltRenderer } from '../render/effects';
 import { Enemy } from './enemies';
-import { Charge, Patterns, Stagger } from './patterns';
+import { Charge, Marker, Patterns, Stagger, WEAK_K } from './patterns';
 import { D2R, Target, clamp, ease, rand } from './types';
 import type { World } from './world';
 
@@ -90,6 +90,9 @@ export class ScrapHauler {
   private all: Target[] = [];
   // 0.19: weapons that can be shot off, set-piece attacks and their charge points, and the stagger meter
   quiet = false; // tests: only the set pieces, none of the everyday fire
+  // 0.20: the guard part that is open just now, and the last stand
+  mk = new Marker(); last = false; private lastT = 0;
+  get weak(): Target | null { return this.mk.cur; }
   weapons: Wpn[] = []; rack!: Wpn; private rackMesh!: THREE.Mesh; private rackMat!: THREE.ShaderMaterial;
   pat: Patterns; stag = new Stagger();
   private lost = 0; private tSig = 7; private sigI = 0; private gape: Charge | null = null;
@@ -160,7 +163,7 @@ export class ScrapHauler {
     // the exposed systems: the radar mast and the two tall vent stacks
     const sys = (name: string, hp: number, lx: number, ly: number, lz: number, radius: number, mesh: THREE.Object3D, mat: THREE.ShaderMaterial, fire: number): Sys => {
       const self = this;
-      const q: Sys = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), radius: radius * RS, hp, maxHp: hp, alive: true, targetable: false, name, lx, ly, lz, mesh, mat, glow: null, stub: null, flash: 0, fire, solid: null, hit(dmg: number, at: THREE.Vector3) { self.hitSys(q, dmg, at); } };
+      const q: Sys = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), radius: radius * RS, hp, maxHp: hp, alive: true, targetable: false, name, weak: 'bomb', lx, ly, lz, mesh, mat, glow: null, stub: null, flash: 0, fire, solid: null, hit(dmg: number, at: THREE.Vector3) { self.hitSys(q, dmg, at); } };
       this.systems.push(q); return q;
     };
     sys('RADAR MAST', SYS_HP.radar, RIG.radar.x, RIG.radar.y + 9, RIG.radar.z, 9, this.radar, radarMat, 4);
@@ -215,7 +218,8 @@ export class ScrapHauler {
     }
     this.all = [...this.turrets, ...this.systems];
     // every hit on a turret counts toward the stagger meter too
-    for (const t of this.turrets) { const h0 = t.hit.bind(t); t.hit = (dmg: number, at: THREE.Vector3) => { const hp = t.hp; h0(dmg, at); if (t.hp < hp) this.bump(hp - Math.max(0, t.hp)); }; }
+    for (const t of this.turrets) { const h0 = t.hit.bind(t); (t as Target).weak = 'missile'; t.hit = (dmg: number, at: THREE.Vector3) => { const hp = t.hp; h0(t === this.mk.cur ? dmg * WEAK_K : dmg, at); if (t.hp < hp) { this.bump(hp - Math.max(0, t.hp)); if (hp > 0 && t.hp <= 0) this.w.fight.parts++; } }; }
+    this.core.weak = 'blast';
     // the missile rack at the stern: a launcher box that can be shot off
     this.rackMat = voxMaterial({ ink: true });
     this.rackMesh = new VoxModel().box(0, 0, 0, 26, 9, 12, C.gunmetal).box(0, 5.4, 0, 22, 2, 10, C.graphite).sym(7, 1, -6.4, 6, 5, 1.2, C.red, true).box(0, -5.4, 0, 12, 3, 8, C.rustDeep).mesh(this.rackMat, 1);
@@ -235,7 +239,7 @@ export class ScrapHauler {
 
   private wpn(name: string, radius: number, hp: number): Wpn {
     const self = this;
-    const q: Wpn = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), radius: radius * RS, hp, maxHp: hp, alive: true, targetable: false, name, role: 'weapon', flash: 0, hit(dmg: number, at: THREE.Vector3) { self.hitWpn(q, dmg, at); } };
+    const q: Wpn = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), radius: radius * RS, hp, maxHp: hp, alive: true, targetable: false, name, role: 'weapon', weak: 'missile', flash: 0, hit(dmg: number, at: THREE.Vector3) { self.hitWpn(q, dmg, at); } };
     this.weapons.push(q);
     return q;
   }
@@ -341,7 +345,7 @@ export class ScrapHauler {
     this.arms.forEach((a, i) => { a.phase = 0; a.t = 0; a.cd = i === 0 ? 3.5 : 6.5; a.a = 0.55; a.b = -1.05; a.yaw = 1.1; a.struck = false; a.root.visible = true; });
     for (const q of this.weapons) { q.hp = q.maxHp; q.alive = true; q.targetable = false; q.flash = 0; }
     this.rackMesh.visible = true; this.rackMat.uniforms.uFlash.value = 0;
-    this.lost = 0; this.tSig = 7; this.sigI = 0; this.gape = null; this.stag.reset(); this.pat.clear();
+    this.lost = 0; this.tSig = 7; this.sigI = 0; this.gape = null; this.stag.reset(); this.stag.need = 150; this.pat.clear(); this.mk.reset(); this.last = false; this.lastT = 0;
     for (const r of this.rocks) { r.alive = true; r.grow = 1; r.mesh.visible = true; r.mesh.scale.setScalar(r.s); }
     for (const t of this.turrets) { t.hp = t.maxHp; t.alive = true; t.targetable = true; t.head!.visible = true; t.group.visible = true; t.fireT = 1.5; }
     for (const q of this.systems) { q.hp = q.maxHp; q.alive = true; q.targetable = false; q.mesh.visible = true; q.flash = 0; q.mat.uniforms.uFlash.value = 0; if (q.stub) q.stub.visible = false; if (q.solid) q.solid.y1 = 102 * RS; }
@@ -352,6 +356,7 @@ export class ScrapHauler {
   private hitSys(q: Sys, dmg: number, at: THREE.Vector3): void {
     if (this.state !== 'systems' || !q.alive) return;
     const w = this.w;
+    if (q === this.mk.cur) dmg *= WEAK_K; // its shutter is open
     q.hp -= dmg; q.flash = 1;
     w.particles.sparks(at.x, at.y, at.z, C.yellow, 5, 40); w.audio.hit(at);
     this.bump(dmg);
@@ -363,7 +368,7 @@ export class ScrapHauler {
     for (let k = 0; k < 8; k++) w.particles.spawn({ x: q.pos.x + rand(-6, 6), y: q.pos.y + rand(-14, 14), z: q.pos.z + rand(-6, 6), vx: rand(-60, 60), vy: rand(20, 90), vz: rand(-40, 60), life: rand(1.2, 2), s0: rand(4, 7), s1: 3, c0: C.rustDeep, c1: C.graphite, a0: 1, a1: 0.6, grav: 120 });
     w.audio.explosion(true, q.pos); w.audio.crush(q.pos);
     if (w.flight.pos.distanceTo(q.pos) < 800) w.shake(0.7);
-    w.stats.score += 150;
+    w.stats.score += 150; w.fight.parts++;
     if (this.systems.some((s) => s.alive)) w.say(q.name + ' DOWN', C.amber, 1.8);
   }
 
@@ -382,13 +387,18 @@ export class ScrapHauler {
     w.particles.sparks(at.x, at.y, at.z, C.amber, 5, 40); w.audio.hit(at);
     this.bump(dmg);
     if (q.hp > 0) return;
+    this.loseWpn(q, true);
+  }
+  // A weapon goes: shot off, or shed in the last stand.
+  private loseWpn(q: Wpn, shot: boolean): void {
+    const w = this.w;
+    if (!q.alive) return;
     q.hp = 0; q.alive = false; q.targetable = false; this.lost++;
     if (w.lockTarget === q) { w.lockTarget = null; w.locked = false; w.lockProgress = 0; }
     w.particles.explosion(q.pos.x, q.pos.y, q.pos.z, 15, [C.rustDeep, C.graphite, C.gunmetal]);
     w.audio.explosion(true, q.pos); w.audio.crush(q.pos);
     if (w.flight.pos.distanceTo(q.pos) < 800) w.shake(0.7);
-    w.stats.score += 200;
-    w.say(q.name + ' DESTROYED', C.amber, 2);
+    if (shot) { w.stats.score += 200; w.fight.parts++; w.say(q.name + ' DESTROYED', C.amber, 2); }
     if (q === this.rack) { this.rackMesh.visible = false; return; }
     // a grinder arm drops off at the shoulder
     const a = this.arms.find((x) => x.tgt === q)!;
@@ -414,6 +424,17 @@ export class ScrapHauler {
     else this.hitCore(dmg, this.core.pos);
     if (!this.stag.on && this.fighting) { this.stag.trip(); this.stun('STAGGERED'); }
   }
+  // 0.20 (B9): the last stand. The arms and the rack fall away, nothing gets through for a moment,
+  // and then the set pieces come twice as often; it is easier to stagger, so the end can be forced.
+  private lastStand(): void {
+    const w = this.w;
+    this.last = true; this.lastT = 1.3; this.stag.need = 110; this.tSig = Math.min(this.tSig, 2.5);
+    for (const q of this.weapons) this.loseWpn(q, false);
+    for (let k = 0; k < 18; k++) { this.wp(rand(-60, 60), rand(20, 100), rand(-100, 90)); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-90, 90), vy: rand(10, 100), vz: rand(-90, 90), life: rand(1.2, 2.2), s0: rand(4, 8), s1: 2.5, c0: this.colours[k % this.colours.length], grav: 120, drag: 0.3, spin: rand(-6, 6) }); }
+    this.breathing = 0; this.charging = false;
+    if (w.playerAlive) w.banner('LAST STAND', 'THE RIG IS THROWING EVERYTHING IT HAS', 3);
+    w.audio.bossWarning(); this.roar(1.6); w.shake(1); w.audio.explosion(true, this.core.pos);
+  }
   private tell(name: string, hint: string, src: (out: THREE.Vector3) => void, dur: number, col: number, fire: () => void): void {
     if (this.w.playerAlive) this.w.say(name + '  ' + hint, C.red, dur + 1);
     this.pat.charge(name, src, dur, 34, col, fire);
@@ -424,8 +445,8 @@ export class ScrapHauler {
     const w = this.w, o = this.origin;
     if (!this.seen || !w.playerAlive) return;
     this.tSig -= dt;
-    if (this.tSig > 0 || this.pat.busy || this.breathing > 0) return;
-    this.tSig = (this.rage ? 9 : 12) * this.wk;
+    if (this.tSig > 0 || this.pat.busy || this.breathing > 0 || this.w.arena.live) return;
+    this.tSig = (this.last ? 6 : this.rage ? 9 : 12) * this.wk;
     const quake = () => this.tell('TREAD QUAKE', 'CLIMB OVER IT', (out) => { this.wp(0, 14, -128, out); }, 1.3, C.amber, () => this.pat.ring(o.x, o.z, 135, 780, 46, 16, C.amber, C.sandHi));
     if (this.state === 'turrets' || (this.state === 'core' && this.rage && this.sigI++ % 2 === 1)) quake();
     else if (this.state === 'systems') this.tell('MORTAR RAIN', 'FLY THROUGH THE GAP', (out) => { this.wp(0, 108, 86, out); }, 1.3, C.orange, () => this.pat.mortar(5, 26, 1.5, 14, C.orange, C.amber));
@@ -435,6 +456,7 @@ export class ScrapHauler {
   private hitCore(dmg: number, at: THREE.Vector3): void {
     const early = (this.state === 'turrets' || this.state === 'systems') && this.stag.on; // staggered while its guards still stand
     if (this.state !== 'core' && !early) return;
+    if (this.lastT > 0) { this.w.particles.sparks(at.x, at.y, at.z, C.steel, 3, 30); return; } // shedding what it has left: nothing gets through for a moment
     if (early) dmg = Math.min(dmg, this.core.hp - this.core.maxHp * 0.5); // that way the core can be brought to half, no lower
     else if (this.stag.on) dmg *= 1.5;
     if (dmg <= 0) { this.w.particles.sparks(at.x, at.y, at.z, C.steel, 3, 30); return; }
@@ -638,6 +660,8 @@ export class ScrapHauler {
     // 0.19: stagger, the weapons that can be shot off, and the set pieces
     const was = this.stag.on; this.stag.update(dt);
     const stun = this.stag.on, alive = w.playerAlive && !w.cine;
+    this.lastT = Math.max(0, this.lastT - dt);
+    this.mk.update(dt, stun ? [] : this.state === 'turrets' ? this.turrets.filter((t) => t.alive) : this.state === 'systems' ? this.systems.filter((q) => q.alive) : []);
     for (const q of this.weapons) { q.targetable = q.alive && this.fighting; q.flash = Math.max(0, q.flash - dt * 7); }
     this.rackMat.uniforms.uFlash.value = this.rack.alive && this.rack.flash > 0.25 ? 1 : 0;
     this.pat.update(dt, this.seen, alive);
@@ -659,7 +683,9 @@ export class ScrapHauler {
     // whatever is taking damage flashes white: the core with its cage, a turret with its sponson
     this.coreMat.uniforms.uFlash.value = this.plinthMat.uniforms.uFlash.value = this.flash > 0.25 ? 1 : 0;
     this.turrets.forEach((t, i) => { this.sponsonMats[i].uniforms.uFlash.value = t.alive && t.flash > 0.25 && this.active ? 1 : 0; });
-    for (const q of this.systems) { q.flash = Math.max(0, q.flash - dt * 7); q.mat.uniforms.uFlash.value = q.alive && q.flash > 0.25 ? 1 : 0; }
+    for (const q of this.systems) { q.flash = Math.max(0, q.flash - dt * 7); const open = q === this.mk.cur && q.alive, hot = q.alive && q.flash > 0.25; q.mat.uniforms.uFlash.value = hot ? 1 : open ? 0.3 + Math.sin(w.time * 9) * 0.16 : 0; (q.mat.uniforms.uFlashCol.value as THREE.Color).setHex(hot || !open ? 0xffffff : C.amber); }
+    // the open turret glows amber between hits
+    for (const t of this.turrets) { const open = t === this.mk.cur && t.alive && !stun && this.state === 'turrets'; if (open && t.mat.uniforms.uFlash.value === 0) { t.mat.uniforms.uFlash.value = 0.3 + Math.sin(w.time * 9) * 0.16; (t.mat.uniforms.uFlashCol.value as THREE.Color).setHex(C.amber); } else if (!open || t.mat.uniforms.uFlash.value === 1) (t.mat.uniforms.uFlashCol.value as THREE.Color).setHex(0xffffff); }
     const pulse = 1 + Math.sin(w.time * 6) * 0.06 + (this.charging ? 0.25 : 0) + (this.rage ? 0.12 + Math.sin(w.time * 17) * 0.06 : 0);
     this.coreMesh.scale.setScalar(pulse);
     this.coreMesh.rotation.y += dt * (this.state === 'core' ? (this.rage ? 3.4 : 1.6) : 0.4);
@@ -723,6 +749,7 @@ export class ScrapHauler {
       case 'core': {
         const f = this.core.hp / this.core.maxHp, low = f < 0.5;
         this.damage(f);
+        if (!this.last && f < 0.15 && f > 0) this.lastStand();
         if (stun) break;
         this.setPiece(dt);
         if (this.quiet) break;

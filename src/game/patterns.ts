@@ -12,7 +12,8 @@ import type { World } from './world';
 // warning first and a way out, and it is called off if the pilot turns away. A suggestion.
 
 // Something that comes up out of the ground: a ring marks the place before it does.
-export interface Hazard { on: boolean; t: number; warn: number; dur: number; x: number; z: number; r: number; h: number; dmg: number; cA: number; cB: number; hitT: number }
+// `style` is how it looks while it lasts: 0 thrown up from the ground, 1 falling from above, 2 a cloud that hangs, 3 a whirl.
+export interface Hazard { on: boolean; t: number; warn: number; dur: number; x: number; z: number; r: number; h: number; dmg: number; cA: number; cB: number; hitT: number; style: number }
 // A shockwave running out along the ground from the boss: climb over it.
 interface Ring { on: boolean; x: number; z: number; r: number; max: number; speed: number; h: number; dmg: number; cA: number; cB: number; hit: boolean; fade: number }
 // A flat beam swung across the arena at one height: climb over it or dive under it.
@@ -50,6 +51,23 @@ export class Stagger {
   get meter(): number { return this.t > 0 ? this.t / this.dur : this.cd > 0 ? 0 : this.v; }
 }
 
+// 0.20 (B6): weak points on a rhythm. While two or more guard parts stand, one of them at a time
+// is marked: its shutter is open, and it takes more from every hit. The mark moves on every few seconds.
+export const WEAK_K = 1.75;
+export class Marker {
+  cur: Target | null = null; private t = 0; private i = 0;
+  off = false; // tests that measure plain damage switch the marking off
+  constructor(public every = 5) {}
+  reset(): void { this.cur = null; this.t = 0; this.i = 0; }
+  update(dt: number, live: Target[]): void {
+    if (this.off || live.length < 2) { this.cur = null; this.t = 0; return; }
+    this.t -= dt;
+    if (this.t <= 0 || !this.cur || !live.includes(this.cur)) { this.t = this.every; this.cur = live[this.i++ % live.length]; }
+  }
+  // how long until the mark moves on, 0 to 1 (HUD)
+  get left(): number { return Math.max(0, this.t / this.every); }
+}
+
 export class Patterns {
   hazards: Hazard[] = []; rings: Ring[] = []; scythes: Scythe[] = []; charges: Charge[] = [];
   launched: Record<string, number> = {}; // how many of each have been set off (tests)
@@ -62,7 +80,7 @@ export class Patterns {
     for (const c of this.charges) { c.on = false; c.targetable = false; c.alive = false; }
   }
   // A set piece is charging or under way.
-  get busy(): boolean { return this.rings.some((r) => r.on) || this.scythes.some((s) => s.on > 0) || this.charges.some((c) => c.on); }
+  get busy(): boolean { return this.rings.some((r) => r.on) || this.scythes.some((s) => s.on > 0) || this.charges.some((c) => c.on) || this.hazards.some((h) => h.on); }
   private count(k: string): void { this.launched[k] = (this.launched[k] ?? 0) + 1; }
 
   // ---- the point an attack is charged at ----------------------------------------------------------
@@ -102,10 +120,10 @@ export class Patterns {
   }
 
   // ---- the ground breaking open ---------------------------------------------------------------------
-  erupt(x: number, z: number, r: number, warn: number, dur: number, h: number, dmg: number, cA: number, cB: number): void {
+  erupt(x: number, z: number, r: number, warn: number, dur: number, h: number, dmg: number, cA: number, cB: number, style = 0): void {
     let hz = this.hazards.find((q) => !q.on);
-    if (!hz) { if (this.hazards.length >= 12) return; hz = { on: false, t: 0, warn, dur, x, z, r, h, dmg, cA, cB, hitT: 0 }; this.hazards.push(hz); }
-    Object.assign(hz, { on: true, t: 0, warn, dur, x, z, r, h, dmg, cA, cB, hitT: 0 });
+    if (!hz) { if (this.hazards.length >= 12) return; hz = { on: false, t: 0, warn, dur, x, z, r, h, dmg, cA, cB, hitT: 0, style }; this.hazards.push(hz); }
+    Object.assign(hz, { on: true, t: 0, warn, dur, x, z, r, h, dmg, cA, cB, hitT: 0, style });
   }
   // A row of marked places across the ship's path, with one left out: fly through the gap.
   mortar(n: number, r: number, warn: number, dmg: number, cA: number, cB: number): void {
@@ -181,8 +199,14 @@ export class Patterns {
         // and sparks climb where the column will stand, so it can be seen from the air
         if (Math.random() < dt * 34) { const a = rand(0, 6.28), d = rand(0, h.r * 0.5); w.particles.spawn({ x: h.x + Math.cos(a) * d, y: gy + rand(0, h.h * 0.9), z: h.z + Math.sin(a) * d, vy: rand(30, 60), life: 0.45, s0: 2.6, s1: 0.8, c0: h.cB, c1: h.cA }); }
       } else if (h.t < h.warn + h.dur) {
-        if (h.t - dt < h.warn) { w.audio.explosion(true, v1.set(h.x, gy, h.z)); if (P.distanceTo(v1) < 600) w.shake(0.5); w.fx.light(h.x, gy + 30, h.z, h.cA, 160, 0.5, 1.2); }
-        for (let i = 0; i < 3; i++) if (Math.random() < dt * 60) { const a = rand(0, 6.28), d = rand(0, h.r * 0.8); w.particles.spawn({ x: h.x + Math.cos(a) * d, y: gy + rand(0, 20), z: h.z + Math.sin(a) * d, vx: rand(-8, 8), vy: rand(h.h * 1.2, h.h * 2.2), vz: rand(-8, 8), life: rand(0.5, 0.9), s0: rand(5, 9), s1: 2.5, c0: h.cA, c1: h.cB, a0: 1, a1: 0.3, grav: h.h * 1.6 }); }
+        if (h.t - dt < h.warn) { v1.set(h.x, gy, h.z); if (h.style >= 2) w.audio.breath(v1); else w.audio.explosion(true, v1); if (h.style < 2 && P.distanceTo(v1) < 600) w.shake(0.5); w.fx.light(h.x, gy + 30, h.z, h.cA, 160, 0.5, 1.2); }
+        for (let i = 0; i < 3; i++) if (Math.random() < dt * 60) {
+          const a = rand(0, 6.28), d = rand(0, h.r * 0.8), x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d;
+          if (h.style === 1) w.particles.spawn({ x, y: gy + rand(h.h * 0.7, h.h * 1.3), z, vx: rand(-6, 6), vy: -rand(h.h * 0.9, h.h * 1.5), vz: rand(-6, 6), life: rand(0.6, 0.9), s0: rand(4, 8), s1: 3, c0: h.cA, c1: h.cB, a0: 1, a1: 0.5, grav: 160, spin: rand(-5, 5) });
+          else if (h.style === 2) w.particles.spawn({ x, y: gy + rand(4, h.h), z, vx: rand(-9, 9), vy: rand(2, 12), vz: rand(-9, 9), life: rand(0.9, 1.5), s0: rand(8, 13), s1: rand(15, 22), c0: h.cA, c1: h.cB, a0: 0.75, a1: 0.05, drag: 1 });
+          else if (h.style === 3) { const q = Math.random(), b = h.t * 7 + q * 9, rr = h.r * (0.25 + 0.75 * q); w.particles.spawn({ x: h.x + Math.cos(b) * rr, y: gy + q * h.h, z: h.z + Math.sin(b) * rr, vx: -Math.sin(b) * 70, vy: rand(10, 40), vz: Math.cos(b) * 70, life: rand(0.35, 0.6), s0: rand(4, 8), s1: 2, c0: h.cA, c1: h.cB, a0: 0.9, a1: 0.2, drag: 0.6 }); }
+          else w.particles.spawn({ x, y: gy + rand(0, 20), z, vx: rand(-8, 8), vy: rand(h.h * 1.2, h.h * 2.2), vz: rand(-8, 8), life: rand(0.5, 0.9), s0: rand(5, 9), s1: 2.5, c0: h.cA, c1: h.cB, a0: 1, a1: 0.3, grav: h.h * 1.6 });
+        }
         if (alive && h.hitT <= 0 && Math.hypot(P.x - h.x, P.z - h.z) < h.r + 4 && P.y < gy + h.h) { h.hitT = 0.8; w.damagePlayer(h.dmg, v1.set(h.x, gy, h.z)); }
       } else h.on = false;
     }

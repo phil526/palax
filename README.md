@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.19, the whole campaign: five worlds, each with its own boss and its own boss arena, wingmen, grades and ship upgrades, the approved 1990s cel-anime artwork on every screen outside the cockpit, and since 0.18 a recorded soundtrack, recorded effects and a voice for every line. Since 0.19 the arenas have cover that breaks and ground that changes during the fight, and the bosses have weapons to shoot off, a stagger meter and attacks that can be broken while they charge. A voxel, low-resolution arcade flight shooter: on rails to the boss, free flight in the arena.
+Prototype 0.20, the whole campaign: five worlds, each with its own boss and its own boss arena, wingmen, grades and ship upgrades, the approved 1990s cel-anime artwork on every screen outside the cockpit, and since 0.18 a recorded soundtrack, recorded effects and a voice for every line. Since 0.19 the arenas have cover that breaks and ground that changes during the fight, and the bosses have weapons to shoot off, a stagger meter and attacks that can be broken while they charge. Since 0.20 each arena also has a hazard of its own, spans and rings to fly through and supply drops, and each boss has weak points that open in turn, a last stand and a scored fight. A voxel, low-resolution arcade flight shooter: on rails to the boss, free flight in the arena.
 
 The flying is original and built in code: models are made from boxes. Since 0.18 the music, the effects and the voices are recordings generated on Higgsfield in the style of a 1980s sci-fi anime (`docs/AUDIO.md`); the computed sound is still there as SOUND SET: CLASSIC. The title screen, menus, briefing, results, gallery and prologue use the supplied art pack (`art/originals/`, see `docs/ART_ASSETS.md`); the HUD in flight stays pixel art in the same colours and shapes.
 
@@ -36,6 +36,7 @@ node scripts/e2e-campaign.mjs http://localhost:5173/   # 108 checks on the campa
 node scripts/e2e-art.mjs http://localhost:5173/        # 35 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, and that every picture loads
 node scripts/e2e-sound.mjs http://localhost:5173/      # 16 checks on the recorded sound: every effect, tune and line has its recording, the files decode and line up, the loops join, and the game plays them
 node scripts/e2e-arena.mjs http://localhost:5173/ [world ...]   # 57 checks on the 0.19 arenas and boss fights: layout, cover, changing ground, arena devices, weapons shot off, stagger, broken attacks, set pieces
+node scripts/e2e-fight.mjs http://localhost:5173/ [world ...]   # 67 checks on the 0.20 arenas and boss fights: hazards, spans, rings, supply drops, the edge, light and weather, shots sent back, weak points, cover broken, weapon jobs, last stand, scored fights
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -144,6 +145,30 @@ Eight of the twenty ideas offered on 28 November, the ones marked A1, A2, A3, A5
 - **Charge points** (yellow brackets, BREAK IT): every beam, the Scrap-Hauler's fire breath and every set piece charges for a little over a second at a point with 34 hit points. Break it and the attack never comes, and the boss is staggered too unless it was staggered in the last 7 seconds.
 - **Set pieces**: one for each phase of each fight, every 12 seconds (9 once the boss runs hot), named on the HUD with the way out. A ground shockwave to climb over, a flat beam swung across the arena to climb or dive past, a wall of slow shots with a hole level with the ship and two places to one side, and a row of marked ground with one place left out. They come only from in front and are called off if the pilot turns away.
 
+### The rest of the arena and boss ideas (0.20)
+
+The other twelve ideas: A4, A6, A7, A8, A9, A10, B4, B6, B7, B8, B9 and B10. All of it is a suggestion until confirmed. Where things stand is in `src/level/arenas.ts`; the rules are in `src/game/arena.ts`, `src/game/bosskit.ts`, `src/game/boss.ts` and `src/game/world.ts`.
+
+| World | Hazard (every 11 s) | To fly under or over | Rings |
+| --- | --- | --- | --- |
+| Koran | DUST DEVILS: whirling columns, 8 armour | 2 rock arches | 4 |
+| Velta | SPORE CLOUDS: low clouds that hang for 3 seconds, 7 armour | 2 root arches | 4 |
+| Draxis | LAVA GEYSERS in the moat, 12 armour | 2 gantries | 4 |
+| Nexus | LASER GRID: fences 58 units high across and along the deck, 10 armour | a roof over one trench (a tunnel) and a bridge over the other | 4 |
+| Lyria | ICE FALL: columns of falling ice, 10 armour | 2 ice arches | 4 |
+
+- **The hazard** goes off at six fixed places, two at a time, in the same order every fight. The place is marked for about 1.7 seconds first. A place the ship is on is passed over. The hazard waits while a set piece of the boss is charging or under way, and the boss holds its set piece while the hazard is marked or going off, so the way out of one is never the middle of the other.
+- **Spans** are solid and do not break. Each has a ring in the way under it. **Rings** fill the boost tank and score 150, then rest for 15 seconds.
+- **Supply drops**: the arena's three pick-ups arrive one at each part of the fight (under the first span, on top of the second, in the open). A saved wingman adds a repair when the core opens.
+- **The edge**: a fence of light drawn within 260 units of a side or an end and within 60 of the ceiling, and ARENA EDGE on the HUD when the ship is heading for it. Touching it rolls the ship round as before and costs nothing.
+- **Light and weather**: five steps of colour grade laid over the area's own (fight begun, guard stage down, core open, rage, last stand); the storm at about a third strength for the rage and the last stand. Two wrecks in each arena, scenery only.
+- **Shots sent back**: only in a boss fight, only bolts. The shot goes for the nearest part of the boss that can be hurt, follows it if it moves, and is not stopped by cover. Three times the damage, 25 score each.
+- **Weak points**: with two or more guard parts standing, one is open at a time for 5 seconds and takes 1.75 times the damage.
+- **Cover broken by the boss**: from the first guard stage down, every 17 seconds, the standing cover nearest the ship within 340 units; 1.5 seconds of warning; 130 damage to the cover and none to the ship.
+- **Weapon jobs** (double damage): missiles against turrets, batteries and boss weapons; bombs against shield nodes and the Scrap-Hauler's systems; the charged shot against other armour and against cores. Ground turrets, shield drones and gunships outside boss fights follow the same three rules.
+- **Last stand**: once, when the core falls below 15%. Remaining weapons fall away unscored, 1.3 seconds with nothing getting through, then stagger needs 110 and the set piece comes every 6 seconds.
+- **Fight score**: 100 a part, 400 a clean phase, 6 a second under 170 seconds. Up to 5 grade points: three fifths for the share of clean phases, two fifths for beating 170 seconds.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -154,6 +179,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
 - The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
+- Everything in the 0.20 section above: the hazards and their names, the spans and rings, the supply drops, the fence, the changes of light, the wrecks of the lost squadron (the brief says nothing of what became of it), and every number in the boss rules.
 - Everything in the 0.19 section above: the arena names and layouts, the cover and devices, how the ground changes, which weapons can be shot off, the stagger rules and every set-piece attack with its name and numbers.
 - Faction paint on the new worlds (Verdant, Legion and Frost versions of the Koran enemies), every radio line, every menu and results line, the names of fixed guns and boss parts.
 - The order of the missions after Koran, and which power-up is placed on which world.
@@ -266,7 +292,7 @@ src/game/grade.ts, upgrades.ts   mission grades, medals and salvage; the six shi
 src/level/far.ts       where the three new stretches of each route lie
 src/level/arenas.ts    0.19: the five boss arenas: ground shape, cover, devices and the three changes of each
 src/game/arena.ts      0.19: cover that breaks, arena devices, the ground changing during a fight, lava and water
-src/game/patterns.ts   0.19: stagger, charge points and the set-piece attacks (shockwave, swung beam, wall of shots, mortar row)
+src/game/patterns.ts   0.19: stagger, charge points and the set-piece attacks (shockwave, swung beam, wall of shots, mortar row); 0.20: the weak-point marker
 src/ui/viewer.ts       the archive's turning model viewer
 src/game/briefing.ts   the mission intro: its parts, the fly-over cameras and the drop onto the rail
 src/ui/                bitmap font, HUD, menus, radio portraits
@@ -370,10 +396,18 @@ These were decided to keep the build moving. None is fixed.
 84. **Losing a weapon makes the boss fire the rest a little faster**, so that shooting weapons off changes the fight without making it empty.
 85. **Set pieces follow the rule for everything else**: from in front only, slow enough to read, with a named way out, and called off when the pilot turns away. The shockwave and the wall of shots do travel toward the ship, as any enemy shot does; the boss itself still never moves in.
 86. **No new sound for 0.19.** Cover, devices, stagger and the set pieces use sounds already recorded for other things.
+87. **"Two heights" was built as spans to fly under or over**, not as a shelf, a canopy or a cavern: the arenas are open ground, and a second floor would have hidden the boss.
+88. **The visible edge keeps the roll back.** The idea as offered said the fence would replace the automatic turn. Without the turn the only way to hold the ship in is a wall to crash into, so the fence replaces the invisible line and the roll stays as the safety net.
+89. **"The boss uses the arena" is one rule for all five**: it breaks the cover nearest the ship. The ground moving under each boss's feet was already built in 0.19 (A3).
+90. **"The sun drops" was built as a change of colour grade**, not a moving sun: the light is graded in steps and the storm does the rest.
+91. **Hazards keep to fixed places and never come up under the ship**, so they can be learned, and so nothing new closes in on the pilot.
+92. **Only bolts are sent back by a roll.** Missiles, beams and shockwaves are deflected or avoided as before.
+93. **No new sound for 0.20.**
+94. **Supply drops now matter in the arena.** With nothing lying there at the start, a pilot who never fetches a drop has a harder fight than in 0.19: the scripted pilot lost Draxis twice until it was taught to go for them, and then won it with 78 and 90 armour. Whether that is the right pressure is for a person to judge.
+95. **The way through an arch is kept clear.** The scripted pilot kept clipping a pillar that stood about a second past an arch, so the arches on Koran, Draxis and Lyria were moved, and one pillar on Koran and one trunk on Velta moved inward. A check now fails if cover stands in line within 175 units of an arch.
 
 ## Not built yet
 
-- The other twelve arena and boss ideas (0.20): a hazard per world, two heights, things to fly through, supply drops, a visible arena edge, weather that follows the fight, shots rolled back at the boss, weak points on a rhythm, the boss using up cover, a job for each weapon, a last stand, and scored fights.
 - The ten boss model ideas (M1 to M10), waiting to be picked from.
 
 - The Hunter Drone's ECM burst.

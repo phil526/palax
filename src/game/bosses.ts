@@ -7,6 +7,7 @@ import { Dreadnought } from './dreadnought';
 import { MagmaTitan } from './magmatitan';
 import { SignalCore } from './signalcore';
 import { ThornSpine } from './thornspine';
+import type { Patterns } from './patterns';
 import type { Target } from './types';
 import type { World } from './world';
 
@@ -19,6 +20,9 @@ export interface Boss {
   readonly minor?: Target[]; // lesser things it throws out that can be shot (mines, spores)
   // 0.19: weapons that can be shot off, and the points its big attacks are charged at (each says whether it can be hit now)
   readonly more: Target[];
+  readonly pat: Patterns; // its set pieces (the arena's own hazard waits while one is under way)
+  readonly weak: Target | null; // 0.20: the guard part whose shutter is open just now (it takes more), if any
+  readonly last: boolean;       // 0.20: its last stand has begun
   readonly stagger: number; readonly stunned: boolean; // how full its stagger meter is (or how much of the stun is left), and whether it is stunned
   // Something in the arena has gone off against it: damage to whatever is open, and it is staggered.
   struck(dmg: number, from: THREE.Vector3): void;

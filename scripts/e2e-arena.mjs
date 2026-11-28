@@ -39,7 +39,8 @@ for (const [id, W] of Object.entries(WORLDS)) {
   await ev(() => {
     const P = window.__palax, T = window.T = {
       get w() { return P.world; },
-      start() { const w = P.world; w.god = true; w.skipIntro = true; w.warp(5); P.sim(1.5, {}); },
+      // (the arena's own hazard and the boss breaking cover, both 0.20, are held off: scripts/e2e-fight.mjs checks those)
+      start() { const w = P.world; w.god = true; w.skipIntro = true; w.warp(5); P.sim(1.5, {}); w.arena.hzT = 1e9; w.arena.smT = 1e9; },
       // the place the ship is held: in front of the boss, clear of the ground, facing it
       y0() { const w = P.world, o = w.boss.origin; return Math.max(o.y + 120, w.ground(0, o.z - 330) + 100); },
       hold(dx = 0, dy = 0) { const w = P.world; w.debugFree(dx, T.y0() + dy, w.boss.origin.z - 330); },

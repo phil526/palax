@@ -163,7 +163,19 @@ export class Hud {
       } else if (e.role === 'weapon') {
         this.brackets(p.x, p.y, s, COL.orange, 2);
         if (d < 420) { this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.orange); }
-      } else this.brackets(p.x, p.y, s, (e as { shielded?: boolean }).shielded ? COL.teal : COL.red, 2);
+      } else if (e === w.boss.weak) {
+        // 0.20: the guard part whose shutter is open: it takes more while the mark is on it
+        this.brackets(p.x, p.y, s + (blink ? 1 : 0), blink ? COL.white : COL.amber, 3);
+        this.text('OPEN', p.x, p.y - s - 9, blink ? COL.white : COL.amber, 1);
+        this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.amber);
+      } else {
+        this.brackets(p.x, p.y, s, (e as { shielded?: boolean }).shielded ? COL.teal : COL.red, 2);
+        // each part of a boss shows what it has left
+        if (d < 520 && e.maxHp > 0 && w.boss.nodes.includes(e)) { this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.red); }
+      }
+      // 0.20: the weapon that does double against it, as a letter in that weapon's colour
+      const job = d < 520 && e.role !== 'charge' && e.role !== 'device' ? w.weakTo(e) : null;
+      if (job) this.text(job === 'missile' ? 'M' : job === 'bomb' ? 'B' : 'C', p.x + s + 4, p.y - s - 2, job === 'missile' ? COL.orange : job === 'bomb' ? COL.green : COL.cyan, 1);
     }
     // a friendly ship: green brackets and its call sign, and its armour while it is being chased
     const wg = w.wing;

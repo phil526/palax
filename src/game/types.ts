@@ -9,14 +9,19 @@ export interface Target {
   alive: boolean;
   targetable: boolean;
   shielded?: boolean;
+  weak?: Arm; // 0.20: the weapon of the ship's that does double damage to it
   role?: 'device' | 'weapon' | 'charge'; // 0.19: something in the arena to use, a boss weapon that can be shot off, the point an attack is charged at
   name: string;
   hit(dmg: number, at: THREE.Vector3): void;
 }
 
+// The ship's three special weapons, for the things each is best against (0.20).
+export type Arm = 'missile' | 'bomb' | 'blast';
+
 export interface Bolt {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   life: number; dmg: number; owner: number; col: number; len: number; wid: number; active: boolean;
+  tgt?: Target | null; // 0.20: what a shot sent back at the boss is flying at
 }
 
 export interface Missile {

@@ -31,7 +31,7 @@ const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, f
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.19';
+export const VERSION = '0.20';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -594,6 +594,7 @@ class Game {
       ['ENEMIES DESTROYED  ' + st.kills + ' OF ' + Math.max(st.sent, st.kills), COL.white],
       [two('TIME TAKEN ' + this.fmtTime(st.time), 'DAMAGE ' + Math.round(st.damage)), COL.white],
       [two('OBJECTIVES ' + st.objectives + ' / 6', 'ACCURACY ' + acc + '%'), COL.white],
+      ...(this.world.fight.bonus > 0 ? [[two('BOSS FIGHT +' + this.world.fight.bonus, this.world.fight.clean + ' CLEAN PHASE' + (this.world.fight.clean === 1 ? '' : 'S')), COL.cyan] as [string, string]] : []),
       [two(st.ally > 0 ? 'WINGMAN SAVED' : st.ally < 0 ? 'WINGMAN LOST' : 'NO WINGMAN MET', DIFF[this.settings.difficulty]), st.ally > 0 ? COL.cyan : COL.steel],
     ];
   }
@@ -620,7 +621,7 @@ class Game {
           heading: won ? this.world.def.won : this.world.def.lost,
           sub: done ? 'ALL FIVE FLOWN. WELCOME HOME.   CAMPAIGN SCORE ' + total : DIFF[this.settings.difficulty] + ' DIFFICULTY' + (st.ally > 0 ? '   /   WINGMAN SAVED' : st.ally < 0 ? '   /   WINGMAN LOST' : ''),
           rows: [['ENEMIES DESTROYED', st.kills + ' OF ' + Math.max(st.sent, st.kills)], ['TIME TAKEN', this.fmtTime(st.time)], ['OBJECTIVES COMPLETED', st.objectives + ' / 6'],
-            ['DAMAGE RECEIVED', String(Math.round(st.damage))], ['SCORE', String(st.score)], ...(g ? [['SALVAGE', '+' + g.salvage] as [string, string]] : [])],
+            ['DAMAGE RECEIVED', String(Math.round(st.damage))], ...(won && this.world.fight.bonus > 0 ? [['BOSS FIGHT BONUS', '+' + this.world.fight.bonus] as [string, string]] : []), ['SCORE', String(st.score)], ...(g ? [['SALVAGE', '+' + g.salvage] as [string, string]] : [])],
           medal: g ? g.rank : null, medalNote: g ? MEDAL[g.rank] + (g.best ? '  /  NEW BEST' : '') : '',
           textHead: won ? 'FOUND AFTERWARDS (STORY DRAFT)' : paints.length ? 'EARNED' : undefined,
           text: [...(won ? [STORY[this.level].debrief.join(' ')] : []), ...paints],

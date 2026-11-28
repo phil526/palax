@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { ARENA } from '../config';
+import { ARENA, TUNE } from '../config';
 import { C, D, L, N, V } from '../palette';
 import { ARENAS, ArenaDef } from '../level/arenas';
 import type { AABB, LevelId } from '../level/level';
 import { routeAt } from '../level/terrain';
 import { liquidMaterial, voxMaterial } from '../render/materials';
+import type { BoltRenderer } from '../render/effects';
 import { VoxModel } from '../render/voxel';
-import { Target, rand } from './types';
+import { Patterns } from './patterns';
+import { Target, clamp, rand } from './types';
 import type { World } from './world';
 
 // What stands in a boss arena and what happens to it (0.19): cover that can be shot away, three
@@ -19,6 +21,19 @@ export interface Cover { x: number; z: number; y: number; y0: number; r: number;
 export interface Device extends Target { x: number; z: number; mesh: THREE.Mesh; stub: THREE.Mesh; mat: THREE.ShaderMaterial; flash: number; lift: number }
 
 const COVER_HP = 240, DEVICE_HP = 55, DEVICE_DMG = 90, EDIT_T = 1.5, EDIT_STEPS = 6;
+// 0.20: the rest of the arena. A span is a slab on two legs: fly under it or over it.
+export interface Span { x: number; z: number; half: number; depth: number; legW: number; y0: number; y1: number; gl: number; gr: number }
+export interface Gate { x: number; y: number; z: number; r: number; cd: number }
+interface Fence { on: number; t: number; x0: number; z0: number; x1: number; z1: number; y: number; hit: boolean }
+const HAZ_EVERY = 11, SMASH_EVERY = 17, SMASH_WARN = 1.5, SMASH_DMG = 130, GATE_REST = 15, EDGE_SEEN = 260;
+// What each world's hazard is made of: how wide and high, what it does, how long the warning and the thing itself last, how it looks.
+const HAZ: Record<LevelId, { r: number; h: number; dmg: number; warn: number; dur: number; style: number; cA: number; cB: number }> = {
+  koran: { r: 26, h: 150, dmg: 8, warn: 1.7, dur: 2.6, style: 3, cA: C.rustDeep, cB: C.sandHi },
+  velta: { r: 34, h: 90, dmg: 7, warn: 1.7, dur: 3.2, style: 2, cA: V.violetHi, cB: V.violet },
+  draxis: { r: 22, h: 200, dmg: 12, warn: 1.6, dur: 1.5, style: 0, cA: C.magma, cB: C.amber },
+  nexus: { r: 6, h: 58, dmg: 10, warn: 1.7, dur: 2.8, style: 0, cA: C.red, cB: C.cyan },
+  lyria: { r: 24, h: 170, dmg: 10, warn: 1.7, dur: 1.6, style: 1, cA: L.deep, cB: L.snowHi },
+};
 const rnd = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
 const box: AABB = { x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0 };
 
@@ -113,6 +128,31 @@ function deviceModel(id: LevelId, wreck: boolean): VoxModel {
   return m;
 }
 
+// A slab on two legs, in the stuff the arena's cover is made of. Built round the middle of the slab's underside.
+function spanModel(id: LevelId, s: Span): VoxModel {
+  const m = new VoxModel(), look = LOOKS[id], out = s.half + s.legW, th = s.y1 - s.y0;
+  m.box(0, th / 2, 0, out * 2, th, s.depth, look.cols[1], false, false);
+  m.box(0, th + 0.9, 0, out * 2 - 8, 1.8, s.depth - 6, look.cap, false, false);
+  for (const f of [-1, 1]) {
+    m.box(0, th * 0.3, f * (s.depth / 2 + 0.5), s.half * 1.5, 2.2, 1, look.glow, true, false); // a lit strip over the way through
+    const g = f < 0 ? s.gl : s.gr, h = s.y0 - g + 8;
+    m.box(f * (s.half + s.legW / 2), -h / 2, 0, s.legW, h, s.depth, look.cols[0], false, false);
+    m.box(f * (s.half + s.legW / 2), -h + 5, 0, s.legW + 6, 8, s.depth + 4, look.cols[2], false, false);
+    for (let i = 1; i * 26 < h; i++) m.box(f * (s.half + s.legW / 2), -i * 26, 0, s.legW + 1.5, 2, s.depth + 1.5, look.dark, false, false);
+  }
+  return m;
+}
+// What is left of a ship of the lost squadron (a suggestion: the brief says nothing of what became of it).
+function wreckModel(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 3, 0, 7, 5, 22, C.white, false, false); m.box(0, 5.5, -4, 5, 3, 8, C.graphite, false, false);
+  m.box(-9, 2.5, 2, 13, 1.6, 9, C.steel, false, false); m.box(-14, 2.5, 4, 4, 1.8, 5, C.orange, false, false);
+  m.box(8, 1, 7, 9, 1.6, 7, C.gunmetal, false, false); m.box(15, 0.8, -7, 8, 1.4, 5, C.steel, false, false);
+  m.box(0, 3, 10, 6, 4, 5, C.graphite, false, false); m.box(0, 7, 10, 1.6, 6, 5, C.orange, false, false);
+  m.box(-2, 1, -13, 5, 2.4, 6, C.gunmetal, false, false);
+  return m;
+}
+
 export class Arena {
   group = new THREE.Group();
   def: ArenaDef;
@@ -124,6 +164,15 @@ export class Arena {
   private mat = voxMaterial({ ink: true });
   private cz = ARENA.cz;
   used = 0;                       // devices set off (tests, and the score)
+  // ---- 0.20 ----
+  spans: Span[] = []; gates: Gate[] = []; wrecks: THREE.Mesh[] = [];
+  haz: Patterns;                  // the arena's own hazard
+  private fences: Fence[] = [];
+  hzT = 8; private hzI = 0; beats = 0; private named = false;            // the hazard's rhythm (tests set hzT)
+  smT = 12; sm: { c: Cover; t: number } | null = null; smashed = 0; // the boss breaking cover (tests set smT)
+  flown = 0;                      // gates flown through
+  edge = 1e9;                     // how far the ship is from the nearest edge it is flying toward
+  private lastZ = 0; private smokeT = 0;
 
   constructor(private w: World, private id: LevelId) {
     const def = this.def = ARENAS[id];
@@ -153,6 +202,25 @@ export class Arena {
       this.sea0 = routeAt(this.cz).floor + def.sea;
       this.group.add(this.seaMesh);
     }
+    // ---- 0.20: spans to fly under or over, rings to fly through, wrecks ----
+    this.haz = new Patterns(w);
+    for (const [dx, dz, half, depth, room] of def.spans) {
+      const z = this.cz + dz, legW = 14, out = half + legW;
+      let top = -1e9;
+      for (let ix = -out; ix <= out; ix += 7) for (let iz = -depth / 2; iz <= depth / 2; iz += 11) top = Math.max(top, w.ground(dx + ix, z + iz));
+      const sp: Span = { x: dx, z, half, depth, legW, y0: top + room, y1: top + room + 12, gl: w.ground(dx - half - legW / 2, z), gr: w.ground(dx + half + legW / 2, z) };
+      const mesh = spanModel(id, sp).mesh(this.mat, 1); mesh.position.set(dx, sp.y0, z); mesh.matrixAutoUpdate = true; this.group.add(mesh);
+      this.spans.push(sp);
+      // a ring in the way through
+      let lo = 1e9; for (let iz = -depth / 2; iz <= depth / 2; iz += 11) lo = Math.min(lo, w.ground(dx, z + iz));
+      const fl = w.ground(dx, z);
+      this.gates.push({ x: dx, y: (Math.max(fl, lo) + sp.y0) / 2, z, r: clamp((sp.y0 - fl) / 2 - 5, 13, 21), cd: 0 });
+    }
+    for (const [dx, h, dz] of def.gates) this.gates.push({ x: dx, y: w.ground(dx, this.cz + dz) + h, z: this.cz + dz, r: 22, cd: 0 });
+    for (const [dx, dz, turn] of def.wrecks) {
+      const mesh = wreckModel().mesh(this.mat, 1.7), z = this.cz + dz;
+      mesh.position.set(dx, w.ground(dx, z) + 0.5, z); mesh.rotation.set(0.1, turn, 0.2); mesh.matrixAutoUpdate = true; this.group.add(mesh); this.wrecks.push(mesh);
+    }
     this.reset();
   }
 
@@ -170,6 +238,10 @@ export class Arena {
     for (const c of this.cover) { c.hp = c.maxHp; c.state = 0; c.y = c.y0; this.show(c); }
     for (const d of this.devices) { d.hp = d.maxHp; d.alive = true; d.targetable = false; d.flash = 0; d.mat.uniforms.uFlash.value = 0; d.mesh.visible = true; d.stub.visible = false; this.seat(d); }
     this.setSea(this.sea0);
+    this.haz.clear(); for (const h of this.haz.hazards) h.on = false; for (const f of this.fences) f.on = 0;
+    this.hzT = 8; this.hzI = 0; this.beats = 0; this.named = false; this.smT = 12; this.sm = null; this.smashed = 0; this.flown = 0; this.edge = 1e9;
+    for (const g of this.gates) g.cd = 0;
+    this.lastZ = this.w.flight ? this.w.flight.pos.z : 0;
   }
   private setSea(y: number): void { this.seaY = y; if (this.seaMesh) this.seaMesh.position.set(0, y, this.cz + 20); }
   private show(c: Cover): void { c.meshes.forEach((m, i) => { m.visible = i === c.state; m.position.y = c.y - 2; }); }
@@ -184,9 +256,20 @@ export class Arena {
     }
     return null;
   }
+  // The part of a span a ball at (x, y, z) touches: the slab, or one of the legs.
+  private spanAt(x: number, y: number, z: number, r: number): AABB | null {
+    for (const s of this.spans) {
+      const hd = s.depth / 2, ax = Math.abs(x - s.x), out = s.half + s.legW;
+      if (z < s.z - hd - r || z > s.z + hd + r || ax > out + r || y > s.y1 + r) continue;
+      box.z0 = s.z - hd; box.z1 = s.z + hd;
+      if (y > s.y0 - r) { box.x0 = s.x - out; box.x1 = s.x + out; box.y0 = s.y0; box.y1 = s.y1; return box; }
+      if (ax > s.half - r) { const f = x > s.x ? 1 : -1; box.x0 = s.x + (f > 0 ? s.half : -out); box.x1 = s.x + (f > 0 ? out : -s.half); box.y0 = (f > 0 ? s.gr : s.gl) - 30; box.y1 = s.y1; return box; }
+    }
+    return null;
+  }
   solidAt(x: number, y: number, z: number, r: number): AABB | null {
     const c = this.at(x, y, z, r);
-    if (!c) return null;
+    if (!c) return this.spanAt(x, y, z, r);
     const s = c.r * 0.8;
     box.x0 = c.x - s; box.x1 = c.x + s; box.z0 = c.z - s; box.z1 = c.z + s; box.y0 = c.y - 8; box.y1 = c.y + (c.state < 2 ? c.h : c.h * 0.14);
     return box;
@@ -194,7 +277,7 @@ export class Arena {
   // A shot arriving at (x, y, z): true if cover stopped it. Whoever fired it, the cover takes the damage.
   stop(x: number, y: number, z: number, dmg: number): boolean {
     const c = this.at(x, y, z, 0.5);
-    if (!c) return false;
+    if (!c) return !!this.spanAt(x, y, z, 0.5); // a span stops shots too, and is not worn away
     this.hurt(c, dmg, x, y, z);
     return true;
   }
@@ -303,6 +386,7 @@ export class Arena {
         if (this.k >= 1) { this.done = this.cur + 1; this.cur = -1; this.k = 0; if (w.playerAlive && w.noticeT < 0.5) w.say(e.line, C.amber, 2.6); }
       }
     }
+    this.extras(dt, fighting);
     // lava and water: not to be flown in
     this.seaHit = Math.max(0, this.seaHit - dt);
     if (this.seaMesh && !w.rails && w.playerAlive && !w.cine && P.y < this.seaY + 3 && w.ground(P.x, P.z) < this.seaY && Math.abs(P.z - this.cz - 20) < 680) {
@@ -310,5 +394,153 @@ export class Arena {
       if (this.seaHit <= 0) { this.seaHit = 0.6; w.damagePlayer(9); w.particles.sparks(P.x, P.y - 2, P.z, LOOKS[this.id].glow, 10, 60); w.audio.clank(); }
     }
   }
+  // ---- 0.20 -------------------------------------------------------------------------------------------
+  // Where the i-th supply drop of a fight lands: the first in the way under the first span, the second on top of the second.
+  supplySpot(i: number): [number, number, number] | null {
+    const s = this.spans[i], g = this.gates[i];
+    if (!s || !g) return null;
+    return i === 0 ? [g.x, g.y, g.z] : [s.x, s.y1 + 16, s.z];
+  }
+  // The arena's hazard is marked or going off just now. The boss holds its set piece until it is over, as the hazard
+  // waits for the boss: the way out of one is never the middle of the other.
+  get live(): boolean { return this.haz.hazards.some((h) => h.on) || this.fences.some((f) => f.on > 0); }
+  // The hazard goes off: the next two of its places, in the order they always come in. A place the ship is on is passed over.
+  private beat(): void {
+    const w = this.w, H = this.def.hazard, k = HAZ[this.id], P = w.flight.pos;
+    let put = 0;
+    for (let n = 0; n < H.sites.length && put < 2; n++) {
+      const s = H.sites[this.hzI++ % H.sites.length];
+      if (H.fence) {
+        const x0 = s[0], z0 = this.cz + s[1], x1 = s[2], z1 = this.cz + s[3], y = Math.max(w.ground(x0, z0), w.ground(x1, z1));
+        if (segDist(P.x, P.z, x0, z0, x1, z1) < 45 && P.y < y + k.h + 25) continue;
+        let f = this.fences.find((q) => !q.on); if (!f) { f = { on: 0, t: 0, x0, z0, x1, z1, y, hit: false }; this.fences.push(f); }
+        Object.assign(f, { on: 1, t: 0, x0, z0, x1, z1, y, hit: false }); put++;
+      } else {
+        const x = s[0], z = this.cz + s[1];
+        if (Math.hypot(P.x - x, P.z - z) < k.r + 45) continue;
+        this.haz.erupt(x, z, k.r, k.warn, k.dur, k.h, k.dmg, k.cA, k.cB, k.style); put++;
+      }
+    }
+    if (!put) return;
+    this.beats++;
+    if (!this.named && w.playerAlive && w.noticeT < 0.6) { this.named = true; w.say(H.name + '  ' + H.line, C.amber, 2.8); } // named once, when the line is free
+    v.set(P.x, P.y, P.z + 200); w.audio.charge(v);
+  }
+  private extras(dt: number, fighting: boolean): void {
+    const w = this.w, bs = w.boss, fl = w.flight, P = fl.pos, k = HAZ[this.id], free = !w.rails && !w.cine, alive = w.playerAlive && free;
+    // A4: the hazard, on its rhythm. It waits while one of the boss's set pieces is under way.
+    if (fighting && free && w.playerAlive) { this.hzT -= dt; if (this.hzT <= 0 && !bs.pat.busy) { this.hzT = HAZ_EVERY; this.beat(); } }
+    this.haz.update(dt, true, alive);
+    for (const f of this.fences) {
+      if (!f.on) continue;
+      f.t += dt;
+      if (f.on === 1) { if (f.t >= k.warn) { f.on = 2; f.t = 0; v.set((f.x0 + f.x1) / 2, f.y + 20, (f.z0 + f.z1) / 2); w.audio.enemyLaser(v); } continue; }
+      if (alive && !f.hit && !fl.deflecting && P.y < f.y + k.h && segDist(P.x, P.z, f.x0, f.z0, f.x1, f.z1) < k.r) { f.hit = true; w.damagePlayer(k.dmg); w.particles.sparks(P.x, P.y, P.z, k.cA, 10, 60); }
+      if (f.t >= k.dur) f.on = 0;
+    }
+    // B7: the boss breaks the cover the pilot is nearest to. It warns first, and it does the ship no harm.
+    if (this.sm) {
+      const c = this.sm.c; this.sm.t += dt;
+      if (Math.random() < dt * 30) w.particles.sparks(c.x + rand(-c.r, c.r), c.y + rand(c.h * 0.3, c.h), c.z + rand(-c.r, c.r), C.red, 2, 40);
+      if (c.state >= 2 || !fighting) this.sm = null;
+      else if (this.sm.t >= SMASH_WARN) {
+        this.sm = null; this.smashed++;
+        w.particles.explosion(c.x, c.y + c.h * 0.6, c.z, 14, [C.red, C.pale, c.cols[1]]); v.set(c.x, c.y + c.h * 0.6, c.z); w.audio.explosion(true, v); if (P.distanceTo(v) < 600) w.shake(0.5);
+        this.hurt(c, SMASH_DMG, c.x, c.y + c.h * 0.6, c.z);
+      }
+    } else if (fighting && free && w.playerAlive && w.arenaPart >= 1 && !bs.stunned && (this.smT -= dt) <= 0) {
+      this.smT = SMASH_EVERY;
+      let best: Cover | null = null, bd = 340;
+      for (const c of this.cover) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (c.state < 2 && d < bd) { bd = d; best = c; } }
+      if (best) { this.sm = { c: best, t: 0 }; if (w.noticeT < 0.6) w.say(this.def.smash, C.red, 2.2); v.set(best.x, best.y + best.h * 0.6, best.z); w.audio.charge(v); }
+    }
+    // A7: rings. Fly through one and the boost tank is filled; then it rests.
+    for (const g of this.gates) {
+      g.cd = Math.max(0, g.cd - dt);
+      if (!alive || g.cd > 0 || (this.lastZ - g.z) * (P.z - g.z) > 0 || this.lastZ === P.z) continue;
+      if (Math.hypot(P.x - g.x, P.y - g.y) > g.r + 5) continue;
+      g.cd = GATE_REST; this.flown++;
+      fl.boost = TUNE.boostMax; fl.boostLock = false; w.stats.score += 150;
+      w.say('RING  BOOST FILLED', C.cyan, 1.5); w.audio.pickup();
+      w.particles.sparks(g.x, g.y, g.z, C.cyan, 16, 90); w.fx.light(g.x, g.y, g.z, C.cyan, 200, 0.4, 1.2);
+    }
+    this.lastZ = P.z;
+    // A9: the edge. How far off the nearest edge the ship is heading for is, and a warning when it is close.
+    const r = routeAt(P.z), lim = Math.min(ARENA.x, r.hw - 42), h = fl.heading;
+    let e = 1e9;
+    if (free) {
+      if (h.x * (P.x - r.cx) > 0.05 * Math.abs(P.x - r.cx)) e = Math.min(e, lim - Math.abs(P.x - r.cx));
+      if (h.z < -0.05) e = Math.min(e, P.z - ARENA.z0);
+      if (h.z > 0.05) e = Math.min(e, ARENA.z1 - P.z);
+      if (h.y > 0.05) e = Math.min(e, (ARENA.y - P.y) * 2.2); // the ceiling is close to where some fights are flown: it warns later
+    }
+    this.edge = e;
+    if (e < 100 && e > 0 && !w.warn && fl.autoT <= 0 && !w.noBounds && w.playerAlive) w.warn = 'ARENA EDGE';
+    // A10: the wrecks still smoke
+    this.smokeT -= dt;
+    if (this.smokeT <= 0 && free) { this.smokeT = 0.22; for (const m of this.wrecks) if (Math.abs(m.position.z - P.z) < 800) w.particles.spawn({ x: m.position.x + rand(-4, 4), y: m.position.y + 8, z: m.position.z + rand(-4, 4), vx: rand(2, 9), vy: rand(14, 24), vz: rand(-3, 3), life: rand(2, 3.2), s0: 3, s1: 11, c0: C.graphite, c1: C.gunmetal, a0: 0.6, a1: 0.02, drag: 0.3 }); }
+  }
+
+  // Lines (between the bolt renderer's begin and end): the hazard, the warning before cover is broken, the rings, and the edge.
+  draw(R: BoltRenderer): void {
+    const w = this.w, P = w.flight.pos, t = w.time, k = HAZ[this.id], glow = LOOKS[this.id].glow;
+    if (w.rails) return;
+    this.haz.draw(R);
+    for (const f of this.fences) {
+      if (!f.on) continue;
+      const cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2, len = Math.hypot(f.x1 - f.x0, f.z1 - f.z0);
+      v5.set((f.x1 - f.x0) / len, 0, (f.z1 - f.z0) / len);
+      if (f.on === 1) {
+        const q = f.t / k.warn;
+        for (const u of [0.1, 0.55, 1]) if (Math.sin(t * 22 + u * 9) > -0.3) R.add(cx, f.y + k.h * u, cz, v5, len, 0.35 + q * 0.5, u === 1 ? k.cA : C.darkred);
+      } else {
+        const wd = 1.6 + 0.5 * Math.sin(t * 40);
+        for (const u of [0.1, 0.4, 0.7, 1]) { R.add(cx, f.y + k.h * u, cz, v5, len, wd, k.cA); if (u === 1) R.add(cx, f.y + k.h, cz, v5, len, wd * 0.4, C.pale); }
+        for (let i = 0; i <= 6; i++) R.add(f.x0 + (f.x1 - f.x0) * (i / 6), f.y + k.h / 2, f.z0 + (f.z1 - f.z0) * (i / 6), UP, k.h, 1.1, i % 2 ? k.cB : k.cA);
+      }
+      for (const [x, z] of [[f.x0, f.z0], [f.x1, f.z1]]) R.add(x, f.y + k.h / 2, z, UP, k.h + 6, 2.4, f.on === 2 ? C.pale : k.cB); // the posts it runs between
+    }
+    if (this.sm && w.boss.core) {
+      // a line from the boss to the cover it is about to break, thickening as the moment comes
+      const c = this.sm.c, o = w.boss.core.pos, q = this.sm.t / SMASH_WARN;
+      v5.set(c.x - o.x, c.y + c.h * 0.6 - o.y, c.z - o.z); const len = v5.length(); v5.divideScalar(len || 1);
+      if (Math.sin(t * 26) > -0.4) R.add(o.x + v5.x * len / 2, o.y + v5.y * len / 2, o.z + v5.z * len / 2, v5, len, 0.4 + q * 1.4, q > 0.7 ? C.pale : C.red);
+      for (let i = 0; i < 4; i++) { const a = t * 3 + i * 1.5708, d = c.r * (1.9 - q * 0.7); v.set(Math.cos(a), 0, Math.sin(a)); R.add(c.x + v.x * d, c.y + c.h * 0.6, c.z + v.z * d, UP, 16, 1.4, C.red); }
+    }
+    for (const g of this.gates) {
+      if (Math.abs(g.z - P.z) > 900 || Math.abs(g.x - P.x) > 700) continue;
+      const n = 12, seg = (6.2832 * g.r) / n * 0.72, ready = g.cd <= 0;
+      for (let i = 0; i < n; i++) {
+        if (!ready && i % 3) continue;
+        const a = (i / n) * 6.2832 + t * (ready ? 0.9 : 0.2); v5.set(-Math.sin(a), Math.cos(a), 0);
+        R.add(g.x + Math.cos(a) * g.r, g.y + Math.sin(a) * g.r, g.z, v5, seg, ready ? 1.7 : 0.8, ready ? (i % 2 ? C.cyan : C.pale) : C.gunmetal);
+      }
+    }
+    // the edge of the arena: a fence of light that shows as the ship nears it
+    if (w.noBounds) return;
+    const r = routeAt(P.z), lim = Math.min(ARENA.x, r.hw - 42), gy = Math.round(P.y / 60) * 60, gz = Math.round(P.z / 52) * 52, gx = Math.round(P.x / 52) * 52;
+    const wall = (d: number, post: (i: number) => void, rail: (y: number, wd: number) => void) => {
+      if (d > EDGE_SEEN) return;
+      const q = 1 - Math.max(0, d) / EDGE_SEEN;
+      for (let i = -5; i <= 5; i++) post(i);
+      for (const dy of [-60, 0, 60]) if (Math.sin(t * 9 + dy) > -0.7) rail(gy + dy, 0.4 + q * 1.3);
+      if (d < EDGE_SEEN / 2) for (const dy of [-30, 30]) rail(gy + dy, 0.5 + (Math.floor(t * 6) % 2)); // close to: two more rails, flashing
+    };
+    for (const f of [-1, 1]) {
+      const X = r.cx + f * lim, d = Math.abs(X - P.x), q = 1 - d / EDGE_SEEN;
+      wall(d, (i) => { const z = gz + i * 52; if (z > ARENA.z0 && z < ARENA.z1) R.add(X, gy, z, UP, 190, 0.5 + q * 1.7, (i + gz / 52) & 1 ? glow : C.pale); }, (y, wd) => R.add(X, y, P.z, AZ, 540, wd, glow));
+    }
+    for (const Z of [ARENA.z0, ARENA.z1]) {
+      const d = Math.abs(Z - P.z), q = 1 - d / EDGE_SEEN;
+      wall(d, (i) => { const x = gx + i * 52; if (Math.abs(x - r.cx) < lim) R.add(x, gy, Z, UP, 190, 0.5 + q * 1.7, (i + gx / 52) & 1 ? glow : C.pale); }, (y, wd) => R.add(P.x, y, Z, AX, 540, wd, glow));
+    }
+    const dt = ARENA.y - P.y;
+    if (dt < 60) { const q = 1 - Math.max(0, dt) / 60; for (let i = -3; i <= 3; i++) { R.add(gx + i * 52, ARENA.y, P.z, AZ, 420, 0.4 + q * 1.4, i & 1 ? glow : C.pale); R.add(P.x, ARENA.y, gz + i * 52, AX, 420, 0.4 + q * 1.4, glow); } }
+  }
 }
-const v = new THREE.Vector3();
+// distance in plan from (px, pz) to the line from (x0, z0) to (x1, z1)
+function segDist(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
+  const dx = x1 - x0, dz = z1 - z0, k = clamp(((px - x0) * dx + (pz - z0) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(px - x0 - dx * k, pz - z0 - dz * k);
+}
+const v = new THREE.Vector3(), v5 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1);

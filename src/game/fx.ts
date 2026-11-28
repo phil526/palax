@@ -11,12 +11,22 @@ interface Light { x: number; y: number; z: number; r: number; g: number; b: numb
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), tc = new THREE.Color();
 const LINES = 30;
+// What the light does at each step of a boss fight, on top of the area's own grade: the fight begins, a guard
+// stage falls, the core opens, the boss rages, the last stand. A suggestion.
+const FIGHT_LIGHT = [
+  { mul: [1, 1, 1], add: [0, 0, 0], sat: 1 },
+  { mul: [0.98, 0.97, 0.96], add: [0, 0, 0], sat: 1 },
+  { mul: [0.96, 0.93, 0.9], add: [0.012, 0.004, 0], sat: 1.03 },
+  { mul: [1, 0.89, 0.84], add: [0.03, 0, 0], sat: 1.08 },
+  { mul: [1.02, 0.84, 0.78], add: [0.045, 0, 0], sat: 1.12 },
+];
 
 // Moving lights, speed lines, lightning, colour grade and the short cinematic touches.
 export class Fx {
   private lights: Light[] = [];
   private nLights = 0;
   grade = { mul: [1, 1, 1], add: [0, 0, 0], sat: 1 };
+  fightLight = 0; // which step of the fight's light is on (tests)
   flashFrame = 0; // seconds of white frame left after a big blast close by
   slowT = 0;      // seconds of slow motion left (real time; the game loop reads it)
   speedK = 0;     // 0 to 1: how hard the speed lines show
@@ -77,8 +87,11 @@ export class Fx {
     this.flashFrame = Math.max(0, this.flashFrame - dt);
     // colour grade drifts to the zone's look
     const G = w.def.theme.grades, g = G[w.zone] ?? G[0], e = Math.min(1, dt * 0.9);
-    for (let i = 0; i < 3; i++) { this.grade.mul[i] += (g.mul[i] - this.grade.mul[i]) * e; this.grade.add[i] += (g.add[i] - this.grade.add[i]) * e; }
-    this.grade.sat += (g.sat - this.grade.sat) * e;
+    // 0.20 (A10): in a boss fight the light follows the fight: it dims and warms a step at each part of it and reddens when the boss rages
+    const fp = w.rails || w.boss.state === 'dead' || w.boss.state === 'dormant' ? 0 : w.boss.last ? 4 : clamp(w.arenaPart, 0, 3), F = FIGHT_LIGHT[fp];
+    this.fightLight = fp;
+    for (let i = 0; i < 3; i++) { this.grade.mul[i] += (g.mul[i] * F.mul[i] - this.grade.mul[i]) * e; this.grade.add[i] += (g.add[i] + F.add[i] - this.grade.add[i]) * e; }
+    this.grade.sat += (g.sat * F.sat - this.grade.sat) * e;
     // speed lines: a few faint ones at cruise on the rails, all of them with boost
     const want = !w.playerAlive ? 0 : fl.boosting ? 1 : w.rails && !fl.braking ? 0.15 : 0;
     this.speedK += (want - this.speedK) * Math.min(1, dt * (want ? 5 : 3));

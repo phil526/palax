@@ -132,6 +132,9 @@ export const ENEMY: Record<string, EnemyStats> = {
 };
 
 // The rails end and free flight begins here; the arena edge triggers the automatic turn back.
+// 0.20: what a boss fight pays at the end: for each part shot away, for each phase flown without
+// a scratch, and for each second under par. All suggestions.
+export const FIGHT = { part: 100, clean: 400, par: 170, second: 6 };
 export const ARENA = { start: far(5800), x: 345 * ARENA_K, z0: far(5835), z1: far(6990), y: 300, cz: far(6430) };
 
 // Reinforcements in the boss arena, one row for each part of the fight: the fight begins, a part of

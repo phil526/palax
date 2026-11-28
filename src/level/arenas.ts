@@ -1,3 +1,4 @@
+import type { PickupKind } from '../entities/pickups';
 import type { LevelId } from './level';
 import type { ArenaShape } from './terrain';
 
@@ -42,10 +43,22 @@ export interface ArenaDef {
   cover: [number, number, number, number][];      // dx, dz, radius, height
   coverName: string;
   devices: [number, number][];                    // dx, dz
+  supplies?: [PickupKind, number, number, number][]; // 0.20: what is dropped at each part of the fight: [kind, dx, y, dz]
   deviceName: string; deviceNote: string;         // what it is called, and what the pilot is told when one goes off
   edits: ArenaEdit[];                             // as the fight moves on: a guard stage falls, the core opens, the boss rages
   sea?: number;                                   // lava or water lying this far above the lowest ground
+  // ---- 0.20 ----
+  hazard: ArenaHazard;                            // the one thing in this arena that goes off by itself, on a rhythm
+  // No cover may stand in line with a span within 175 of its mouth (about a second and a half at cruise): the way through is clear.
+  spans: [number, number, number, number, number][]; // something to fly under or over: dx, dz, half the opening, how deep it is along the route, the room under it
+  spanName: string;
+  gates: [number, number, number][];              // rings to fly through, besides the one under each span: dx, height above the ground, dz
+  wrecks: [number, number, number][];             // what is left of the lost squadron: dx, dz, turn
+  smash: string;                                  // what the pilot is told when the boss breaks a piece of cover
 }
+// A hazard goes off at fixed places, two at a time, in the same order every time. A place is [dx, dz];
+// for a fence it is a line along the ground, [dx0, dz0, dx1, dz1].
+export interface ArenaHazard { name: string; line: string; fence?: boolean; sites: number[][] }
 
 // ---- Koran: the scrap pit ------------------------------------------------------------------------
 // A horseshoe: a rock spur stands behind the rig, so the far end cannot be flown straight across
@@ -62,10 +75,15 @@ const koran: ArenaDef = {
     h += m * 30 * band(r, 306, 338, 16) * band(fromFront(dx, dz), 50, 76, 8);
     return h;
   },
-  cover: [[-300, -420, 34, 130], [300, -430, 32, 118], [-400, -150, 30, 112], [400, -130, 32, 124], [-335, 320, 34, 126], [335, 300, 30, 110]],
+  cover: [[-300, -420, 34, 130], [205, -440, 32, 118], [-400, -150, 30, 112], [400, -130, 32, 124], [-335, 320, 34, 126], [335, 300, 30, 110]],
   coverName: 'ROCK PILLAR',
   devices: [[-190, -120], [190, -70], [-175, 150]],
   deviceName: 'FUEL TANK', deviceNote: 'FUEL TANK HIT',
+  hazard: { name: 'DUST DEVILS', line: 'KEEP OUT OF THE MARKED GROUND', sites: [[-130, -470], [130, -380], [-250, -70], [255, 110], [120, 255], [-240, -290]] },
+  spans: [[-290, 118, 60, 44, 50], [300, -300, 60, 44, 50]], spanName: 'ROCK ARCH',
+  gates: [[-340, 60, -540], [345, 60, 520]],
+  wrecks: [[-385, -500, 0.7], [380, 455, 2.2]],
+  smash: 'THE RIG IS BREAKING YOUR COVER',
   edits: [
     { title: 'ROCK FALL', line: 'THE RIM IS COMING DOWN', dust: [[-215, -565, 60], [225, -600, 55]],
       fn: (dx, dz, h, k) => h + k * (46 * dome(dx, dz, -215, -565, 56) + 42 * dome(dx, dz, 225, -600, 50)) },
@@ -95,10 +113,15 @@ const velta: ArenaDef = {
     const m = sstep(0, 36, edge), r = Math.hypot(dx, dz / 1.3);
     return h + m * (12 * sstep(222, 250, r) + 12 * sstep(318, 346, r) + 30 * vSpoke(dx, dz));
   },
-  cover: [[-300, -430, 30, 140], [300, -430, 30, 132], [-392, 150, 32, 150], [392, 150, 30, 138]],
+  cover: [[-195, -440, 30, 140], [300, -430, 30, 132], [-392, 150, 32, 150], [392, 150, 30, 138]],
   coverName: 'THORN TRUNK',
   devices: [[-165, -120], [165, -120], [120, 175]],
   deviceName: 'SEED POD', deviceNote: 'SEED POD BURST',
+  hazard: { name: 'SPORE CLOUDS', line: 'KEEP OUT OF THE MARKED GROUND', sites: [[-110, -480], [120, -360], [-260, 20], [250, -40], [-150, 330], [110, 400]] },
+  spans: [[-290, -300, 60, 44, 50], [290, 300, 60, 44, 50]], spanName: 'ROOT ARCH',
+  gates: [[0, 70, 540], [-350, 60, 330]],
+  wrecks: [[380, -520, 1.1], [-380, 520, 2.9]],
+  smash: 'THE SPINE IS TEARING AT YOUR COVER',
   edits: [
     { title: 'THE ROOTS ARE RISING', line: 'ROOT WALLS AHEAD OF THE SPINE', dust: [[-262, -155, 60], [262, -155, 60]],
       fn: (dx, dz, h, k) => h + k * 66 * vArc(dx, dz, false) },
@@ -126,6 +149,11 @@ const draxis: ArenaDef = {
   coverName: 'SLAG STACK',
   devices: [[-150, -128], [150, -128], [-130, 150]],
   deviceName: 'COOLANT TANK', deviceNote: 'COOLANT TANK BURST',
+  hazard: { name: 'LAVA GEYSERS', line: 'THE MOAT IS ERUPTING', sites: [[-110, -232], [110, -232], [-252, 60], [252, -60], [-100, 236], [100, 236]] },
+  spans: [[-340, -200, 60, 44, 50], [320, 330, 60, 44, 50]], spanName: 'GANTRY',
+  gates: [[-256, 48, 60], [256, 48, -60]],
+  wrecks: [[-390, -560, 0.5], [385, 520, 2.4]],
+  smash: 'THE TITAN IS BREAKING YOUR COVER',
   edits: [
     { title: 'THE CAUSEWAYS ARE FALLING', line: 'THE FRONT OF THE MOAT IS OPEN', dust: [[-180, -180, 50], [180, -180, 50]],
       fn: (dx, dz, h, k) => (dz < 0 ? h - k * 36 * dMoat(Math.hypot(dx, dz), 292) * dWay(dx, dz) : h) },
@@ -150,6 +178,12 @@ const nexus: ArenaDef = {
   coverName: 'DECK TOWER',
   devices: [[-120, -112], [165, -112], [40, 134]],
   deviceName: 'POWER PYLON', deviceNote: 'POWER PYLON OVERLOADED',
+  hazard: { name: 'LASER GRID', line: 'STAY ABOVE IT', fence: true, sites: [[-226, -250, 226, -250], [-205, -560, -205, -140], [-226, -450, 226, -450], [205, -560, 205, -140], [-226, 330, 226, 330], [-205, 160, -205, 560]] },
+  // both lie across a trench: a long roof that makes a tunnel of it, and a bridge
+  spans: [[-254, 190, 28, 150, 14], [254, -150, 28, 44, 14]], spanName: 'TRENCH ROOF',
+  gates: [[-330, 80, -120], [330, 80, 120]],
+  wrecks: [[-395, -520, 0.9], [390, 480, 2.0]],
+  smash: 'THE DREADNOUGHT IS BREAKING YOUR COVER',
   edits: [
     { title: 'DECK PLATES BLOWN', line: 'THE FORWARD DECK IS OPEN', dust: [[-160, -560, 60], [160, -560, 60]],
       fn: (dx, dz, h, k) => h - k * 30 * nPit(dx, dz, -602, -522) },
@@ -176,6 +210,11 @@ const lyria: ArenaDef = {
   coverName: 'ICE SPIRE',
   devices: [[-150, -120], [150, -120], [-120, 160]],
   deviceName: 'RESONANCE CRYSTAL', deviceNote: 'CRYSTAL SHATTERED',
+  hazard: { name: 'ICE FALL', line: 'KEEP OUT OF THE MARKED GROUND', sites: [[-120, -300], [130, -260], [-290, -80], [280, 60], [-140, 330], [90, 330]] },
+  spans: [[-200, -470, 60, 44, 50], [220, 430, 60, 44, 50]], spanName: 'ICE ARCH',
+  gates: [[0, 44, -430], [-300, 60, 420]],
+  wrecks: [[390, -480, 0.4], [-380, 500, 2.6]],
+  smash: 'THE CORE IS SHATTERING YOUR COVER',
   edits: [
     { title: 'THE LAKE IS BREAKING UP', line: 'OPEN WATER AHEAD OF THE CORE', dust: [[0, -430, 90]],
       fn: (dx, dz, h, k) => h - k * 20 * lLake(dx, dz) * (Math.sin(dx * 0.11) * Math.cos(dz * 0.09) > 0.45 ? 0.25 : 1) },

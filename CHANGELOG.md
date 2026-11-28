@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.20, 28 November 2026
+
+Boss arenas and boss fights: the other twelve of the twenty ideas (A4, A6, A7, A8, A9, A10, B4, B6, B7, B8, B9, B10). Everything here is a suggestion until it is confirmed. No new sound was bought.
+
+**Arenas**
+
+- **A4. One hazard per world, on a rhythm.** Koran: DUST DEVILS. Velta: SPORE CLOUDS. Draxis: LAVA GEYSERS in the moat. Nexus: a LASER GRID across the deck (stay above it, or drop into a trench). Lyria: ICE FALL. Each goes off at six fixed places, two at a time, always in the same order, every 11 seconds. A ring on the ground marks the place for about a second and a half before anything hurts. It never comes up under the ship. It waits while one of the boss's set pieces is under way, and the boss holds its set piece while the hazard is going off.
+- **A6. Two heights.** Two spans stand in each arena (rock arches, root arches, gantries, ice arches, and on Nexus a long roof and a bridge over the trenches). Fly under one or over it. They are solid, stop shots and do not break. No cover stands in line with the way through one within 175 units of its mouth (about a second and a half at cruise); to make that so, one rock pillar on Koran and one thorn trunk on Velta moved inward from where 0.19 had them.
+- **A7. Things to fly through.** Four rings in each arena, one under each span and two standing free. Flying through one fills the boost tank and scores 150; it then rests for 15 seconds. The Nexus trench roof makes a 150-unit tunnel with a ring inside it.
+- **A8. Supply drops.** Nothing lies in the arena at the start. A pick-up is dropped at each part of the fight: the first in the way under one span, the second on top of the other, the third in the open. A wingman who was saved drops a repair in front of the ship when the core opens.
+- **A9. An edge that can be seen.** A fence of light in the world's own colour shows as the ship nears a side, an end or the ceiling, with ARENA EDGE on the HUD. Touching it still rolls the ship round to face the boss: that was kept as the safety net, so the fence replaces the invisible line and not the roll.
+- **A10. Light and weather follow the fight.** The picture dims and warms a step when a guard stage falls and when the core opens, reddens when the boss rages, and the storm comes in for the rage and the last stand. Two wrecks of the lost squadron lie smoking in each arena.
+
+**Bosses**
+
+- **B4. Send shots back.** In a boss fight a shot the ship barrel-rolls through flies back at the nearest part of the boss that can be hurt, three times as hard, for 25 points (SENT BACK). Missiles, beams and shockwaves are not sent back.
+- **B6. Weak points on a rhythm.** While two or more guard parts stand, one at a time is open: it glows amber, the HUD marks it OPEN, and it takes 1.75 times the damage. The mark moves on every 5 seconds. Every part of a boss now shows what it has left.
+- **B7. The boss breaks your cover.** Once a guard stage has fallen, every 17 seconds the boss picks the standing cover nearest the ship, shows a line to it for a second and a half, and takes 130 of its 240 points. It does the ship no harm. Not while it is stunned.
+- **B8. A job for each weapon.** Missiles do double damage to turrets, batteries and weapons; bombs to shield nodes and to the Scrap-Hauler's systems; the charged shot to armour and to every core. A letter beside the brackets says which: M, B or C.
+- **B9. A last stand.** Below 15% the boss sheds what weapons it has left, nothing gets through for a little over a second, and then it is easier to stagger (110 instead of 150) while its set piece comes round every 6 seconds.
+- **B10. Scored fights.** 100 for every part shot away, 400 for every phase flown without damage, 6 for every second under 170. The bonus is added to the score, shown on the results, and counts for up to 5 points of the grade.
+
+**Kept**
+
+- Nothing closes in on the ship. The hazards stand where they are, the fence does no damage, and the boss still fires only at a pilot who is facing it.
+
+Checks: a new suite of 67 on these twelve (`scripts/e2e-fight.mjs`), with the 128 on Koran, 108 on the campaign, 35 on the painted screens, 16 on the sound and 57 on the 0.19 arenas and fights.
+
+The scripted pilot (`scripts/bot.mjs`) now goes for a supply drop in the arena when one is in reach, as a player would. Before it learned that it lost the Draxis fight twice, hit by set pieces it does not dodge, because the bomb and repair no longer lie on its path from the start.
+
 ## 0.19, 28 November 2026
 
 Boss arenas and boss fights: the first eight of the twenty ideas offered (A1, A2, A3, A5, B1, B2, B3, B5). Everything here is a suggestion until it is confirmed. No new sound was bought: every new event uses a sound the game already had.

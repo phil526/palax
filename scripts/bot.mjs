@@ -70,7 +70,12 @@ await p.evaluate((skill) => {
     for (const t of w.targets) { const d = t.pos.distanceTo(pos); const ah = t.pos.clone().sub(pos).dot(f.fwd) / d; if (d < 720 && d > 60 && ah > 0.25 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
     let aim;
     if (mode === 'fwd' && pos.z > FAR(6870)) mode = 'back'; else if (mode === 'back' && pos.z < FAR(5990)) mode = 'fwd';
-    if (tgt && !(tgt.pos.distanceTo(pos) < 150)) { aim = tgt.pos.clone().addScaledVector(tgt.vel, best / (450 + f.speed)); const e = (1 - skill) * 40; aim.x += Math.sin(wob * 3.1) * e; aim.y += Math.cos(wob * 2.3) * e; }
+    // a supply drop within reach comes first when the ship is hurt, out of bombs, or has nothing to shoot at
+    let pick = null, pd = 1e9;
+    for (const q of w.pickups) { if (!q.active || q.hidden) continue; const dd = q.pos.distanceTo(pos); if (dd < 760 && dd < pd) { pd = dd; pick = q; } }
+    const fetch = pick && (w.hp < 75 || w.bombs === 0 || !tgt || pd < 180);
+    if (fetch) aim = pick.pos.clone();
+    else if (tgt && !(tgt.pos.distanceTo(pos) < 150)) { aim = tgt.pos.clone().addScaledVector(tgt.vel, best / (450 + f.speed)); const e = (1 - skill) * 40; aim.x += Math.sin(wob * 3.1) * e; aim.y += Math.cos(wob * 2.3) * e; }
     else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, FAR(5800));
     else aim = new V(Math.sin(wob * 0.5) * 150, 130, pos.z + 240);
     const d = aim.clone().sub(pos).normalize();
@@ -88,9 +93,9 @@ await p.evaluate((skill) => {
     if (pos.y > 235) d.y -= (pos.y - 235) * 0.04;
     d.normalize();
     const l = d.applyQuaternion(f.q.clone().invert());
-    const c = { pitch: cl(l.y * 3.2, -1, 1), yaw: cl(-l.x * 3.2, -1, 1), roll: 0, throttle: 0, boost: false, fire: !!tgt && l.z > 0.99, lock: false, missile: w.locked && w.missileCd <= 0, bomb: false, dodge: 0 };
+    const c = { pitch: cl(l.y * 3.2, -1, 1), yaw: cl(-l.x * 3.2, -1, 1), roll: 0, throttle: 0, boost: false, fire: !!tgt && !fetch && l.z > 0.99, lock: false, missile: w.locked && w.missileCd <= 0, bomb: false, dodge: 0 };
     if (l.z < 0) c.yaw = l.x > 0 ? -1 : 1;
-    if (w.bombs > 0 && !w.bomb.active && tgt && best < 330 && best > 160 && l.z > 0.985) { c.bomb = true; window.__bot.bombs++; }
+    if (w.bombs > 0 && !w.bomb.active && tgt && !fetch && best < 330 && best > 160 && l.z > 0.985) { c.bomb = true; window.__bot.bombs++; }
     if (skill > 0.5 && f.barrelCd <= 0 && w.bolts.some((q) => q.active && q.owner === 1 && Math.hypot(q.x - pos.x, q.y - pos.y, q.z - pos.z) < 60)) c.dodge = Math.random() < 0.5 ? 1 : -1;
     return c;
   };
