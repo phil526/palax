@@ -1,14 +1,14 @@
 import { far } from '../level/far';
 import { level } from './upgrades';
 import * as THREE from 'three';
-import { PLAYER, POWER, WEAPON } from '../config';
+import { BLAST2, GUNS, MOD, PLAYER, POWER, WEAPON } from '../config';
 import { C } from '../palette';
 import { RING_RADIUS, scoreRing } from '../entities/pickups';
 import { Paint, paintModel, wingDroneModel } from '../entities/sunlance';
 import { voxMaterial } from '../render/materials';
 import { BLUE } from '../render/effects';
 import { Controls } from './input';
-import { D2R, Target, clamp, rand, turnToward } from './types';
+import { BoltOpt, D2R, Target, clamp, rand, turnToward } from './types';
 import type { World } from './world';
 
 const DRONE_SCALE = 0.48; // the wing drones are small Sunlances
@@ -19,18 +19,26 @@ export interface Ring { pos: THREE.Vector3; mesh: THREE.Mesh; chain: number; idx
 // Every world has two chains of five (the table is in its level definition).
 const CHAINS = 2, PER = 5;
 export const CANNON_NAMES = ['', 'TWIN', 'WIDE', 'HEAVY'];
+const MARK = ['', 'I', 'II', 'III'];
+// 0.25 (W6): what the gun plate reads for the cannon fitted in the hangar at this level
+export const gunName = (gun: number, lvl: number): string => (gun === 1 ? 'SCATTER ' + MARK[lvl] : gun === 2 ? 'LANCE ' + MARK[lvl] : CANNON_NAMES[lvl]);
+export const MOD_NAMES = ['', 'PIERCING', 'RICOCHET', 'EXPLOSIVE'];
 interface Saved { cannon: number; maxHp: number; lives: number }
 
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), side = new THREE.Vector3();
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), side = new THREE.Vector3(), upv = new THREE.Vector3();
 const WING_OFF = [new THREE.Vector3(12.5, 2.2, -3), new THREE.Vector3(-12.5, 2.2, -3)];
 
 // Everything the ship gains from power-ups: the charged blast, cannon levels, the shield bubble,
 // overdrive, rapid fire, wing drones, score rings and extra lives.
 export class Powers {
   cannon = 1; // 1 twin, 2 wide spread, 3 heavy bolts
+  // 0.25: the cannon fitted in the hangar (W6: 0 blaster, 1 scatter gun, 2 lance), the second stage of the charge (W3),
+  // the weapon mod in hand and its seconds left (W8: 1 piercing, 2 ricochet, 3 explosive), drones on guard (W9)
+  gun = 0; charge2 = 0; mod = 0; modT = 0; guard = false; modShots = 0;
   fireT = 0; gunSide = 1;
   charge = 0; chargeCd = 0; blastTarget: Target | null = null;
-  blast = { active: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, target: null as Target | null };
+  blast = { active: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, target: null as Target | null, big: false };
+  bigBlasts = 0;
   shield = 0; shieldFlash = 0;
   overT = 0; rapidT = 0; wingT = 0;
   lives = 0; invuln = 0;
@@ -60,6 +68,7 @@ export class Powers {
     if (keep) { this.cannon = this.saved.cannon; this.maxHp = this.saved.maxHp; this.lives = this.saved.lives; }
     else { const hp = PLAYER.hp + 10 * level(this.w.up, 'armour'); this.cannon = 1; this.maxHp = hp; this.lives = 0; this.chainsDone = 0; this.saved = { cannon: 1, maxHp: hp, lives: 0 }; }
     this.fireT = 0; this.charge = 0; this.chargeCd = 0; this.blastTarget = null; this.blast.active = false;
+    this.gun = w.fit.gun; this.charge2 = 0; this.mod = 0; this.modT = 0; this.guard = false; if (!keep) { this.bigBlasts = 0; this.modShots = 0; }
     this.shield = 0; this.shieldFlash = 0; this.overT = 0; this.rapidT = 0; this.wingT = 0; this.invuln = 0;
     w.flight.freeBoost = false;
     this.wingInit = false; for (const m of this.wings) m.visible = false;
@@ -88,18 +97,22 @@ export class Powers {
     this.fireT -= dt; this.chargeCd = Math.max(0, this.chargeCd - dt);
     // holding fire keeps the cannons firing and charges the blast; letting go launches it
     if (c.fire) {
-      if (this.chargeCd <= 0 && this.charge < 1) { this.charge = Math.min(1, this.charge + dt / (POWER.chargeTime * (1 - 0.12 * level(w.up, 'coils')))); if (this.charge >= 1) w.audio.charged(); }
+      const k = 1 - 0.12 * level(w.up, 'coils');
+      if (this.chargeCd <= 0 && this.charge < 1) { this.charge = Math.min(1, this.charge + dt / (POWER.chargeTime * k)); if (this.charge >= 1) w.audio.charged(); }
+      // 0.25 (W3): held on past full, a second stage builds
+      else if (this.chargeCd <= 0 && this.charge2 < 1) { this.charge2 = Math.min(1, this.charge2 + dt / (BLAST2.time * k)); if (this.charge2 >= 1) w.audio.charged2(); }
     } else {
-      if (this.charge >= 1) this.launchBlast();
-      this.charge = 0;
+      if (this.charge >= 1) this.launchBlast(this.charge2 >= 1);
+      this.charge = 0; this.charge2 = 0;
     }
     this.blastTarget = this.charge >= 1 ? this.pickBlastTarget() : null;
     if (!c.fire || this.fireT > 0) return;
-    const lvl = this.cannon, heavy = lvl >= 3;
+    const lvl = this.cannon, gun = this.gun, heavy = gun === 0 && lvl >= 3;
+    const sc = gun === 1 ? GUNS.scatter[lvl - 1] : null, ln = gun === 2 ? GUNS.lance[lvl - 1] : null;
     // carry the remainder over, so the rate is exact whatever the frame rate
-    this.fireT = Math.max(this.fireT, -dt) + 1 / ((heavy ? POWER.heavyRate : WEAPON.boltRate) * (1 + 0.08 * level(w.up, 'cooling')) * (this.rapidT > 0 ? 2 : 1));
+    this.fireT = Math.max(this.fireT, -dt) + 1 / ((sc ? sc.rate : ln ? ln.rate : heavy ? POWER.heavyRate : WEAPON.boltRate) * (1 + 0.08 * level(w.up, 'cooling')) * (this.rapidT > 0 ? 2 : 1));
     this.gunSide = -this.gunSide;
-    const sp = WEAPON.boltSpeed + fl.speed;
+    const sp = (ln ? ln.speed : WEAPON.boltSpeed) + fl.speed;
     // where the cannons converge, with gentle aim assist and lead on anything close to the crosshair
     const aim = v2.copy(fl.pos).addScaledVector(fl.fwd, 380);
     let best: Target | null = null, bestA = Math.cos(4 * D2R);
@@ -108,28 +121,55 @@ export class Powers {
       const a = v3.dot(fl.fwd) / d; if (a > bestA) { bestA = a; best = t; }
     }
     if (best) { const d = best.pos.distanceTo(fl.pos); aim.copy(best.pos).addScaledVector(best.vel, d / sp); }
+    // 0.25 (W8): a weapon mod in hand changes what the cannon bolts do when they strike
+    const mod = this.modT > 0 ? this.mod : 0, tint = mod === 1 ? C.white : mod === 2 ? C.teal : mod === 3 ? C.pale : 0;
+    const opt = (kind: number, pierce = 0, share = 1): BoltOpt => ({ kind, pierce: pierce + (mod === 1 ? MOD.pierce : 0), mod: mod === 2 ? 1 : mod === 3 ? 2 : 0, share });
     let n = 0;
-    const shot = (from: THREE.Vector3, yaw: number, dmg: number, col: number, len: number, wid: number) => {
+    const shot = (from: THREE.Vector3, yaw: number, dmg: number, col: number, len: number, wid: number, o?: BoltOpt, pitch = 0, life = 0) => {
       v3.copy(aim).sub(from).normalize();
-      if (yaw !== 0) v3.addScaledVector(side, Math.tan(yaw * D2R)).normalize();
-      w.spawnBolt(from.x, from.y, from.z, v3, sp, dmg, 0, col, len, wid); n++;
+      if (yaw !== 0 || pitch !== 0) v3.addScaledVector(side, Math.tan(yaw * D2R)).addScaledVector(upv, Math.tan(pitch * D2R)).normalize();
+      w.spawnBolt(from.x, from.y, from.z, v3, sp, dmg, 0, o && tint ? tint : col, len, wid, life, o); n += o?.share ?? 1;
     };
-    const flash = (p: THREE.Vector3, s: number) => w.particles.spawn({ x: p.x + fl.vel.x * dt, y: p.y + fl.vel.y * dt, z: p.z + fl.vel.z * dt, vx: fl.vel.x, vy: fl.vel.y, vz: fl.vel.z, life: 0.05, s0: s, c0: C.pale });
+    const flash = (p: THREE.Vector3, s: number, col: number = C.pale) => w.particles.spawn({ x: p.x + fl.vel.x * dt, y: p.y + fl.vel.y * dt, z: p.z + fl.vel.z * dt, vx: fl.vel.x, vy: fl.vel.y, vz: fl.vel.z, life: 0.05, s0: s, c0: col });
     fl.local(w.rig.gunL, v1); fl.local(w.rig.gunR, v4);
     side.copy(v1).sub(v4).normalize(); // from the right gun to the left gun
-    if (heavy) {
-      shot(v1, 0, POWER.heavyDamage, C.cyan, 9, 2.2); shot(v4, 0, POWER.heavyDamage, C.cyan, 9, 2.2);
-      flash(v1, 2.4); flash(v4, 2.4);
+    upv.copy(fl.up);
+    const m = this.gunSide > 0 ? v1 : v4;
+    let both = false;
+    if (sc) {
+      // W6, the scatter gun: a cone of short-lived pellets from both barrels. One pull of the trigger is one shot in the accuracy count.
+      for (let i = 0; i < sc.n; i++) {
+        const a = ((i + Math.random()) / sc.n) * Math.PI * 2, r = sc.cone * Math.sqrt(rand(0.05, 1));
+        shot(i % 2 ? v1 : v4, Math.cos(a) * r, sc.dmg, C.teal, 4.2, 1.7, opt(3, 0, 1 / sc.n), Math.sin(a) * r * 0.7, sc.life);
+      }
+      flash(v1, 2.6, C.teal); flash(v4, 2.6, C.teal); both = true;
+      w.audio.scatter(); w.shake(0.12);
+    } else if (ln) {
+      // W6, the lance: one fast, long bolt that goes on through what it strikes
+      shot(m, 0, ln.dmg, C.white, 30, 1.1, opt(4, ln.pierce));
+      flash(m, 3, C.white);
+      w.audio.lance(); w.shake(0.13);
+    } else if (heavy) {
+      // 0.25 (W2): HEAVY fires white slugs with a blue collar, both barrels at once
+      shot(v1, 0, POWER.heavyDamage, C.white, 9, 2.2, opt(2)); shot(v4, 0, POWER.heavyDamage, C.white, 9, 2.2, opt(2));
+      flash(v1, 2.8, C.white); flash(v4, 2.8, C.white); both = true;
+      w.audio.heavy(); w.shake(0.09);
+    } else if (lvl === 2) {
+      // (W2): WIDE fires three blue darts and flashes across both barrels
+      shot(m, 0, WEAPON.boltDamage, C.blue, 6, 1.05, opt(1));
+      shot(v1, POWER.spreadAngle, POWER.spreadDamage, C.blue, 5.5, 0.95, opt(1)); shot(v4, -POWER.spreadAngle, POWER.spreadDamage, C.blue, 5.5, 0.95, opt(1));
+      flash(v1, 1.5, C.blue); flash(v4, 1.5, C.blue); flash(m, 1.9); both = true;
+      w.audio.darts(); w.shake(0.06);
     } else {
-      const m = this.gunSide > 0 ? v1 : v4;
-      shot(m, 0, WEAPON.boltDamage, C.cyan, 7, 0.85); flash(m, 1.6);
-      if (lvl === 2) { shot(v1, POWER.spreadAngle, POWER.spreadDamage, C.blue, 6, 0.8); shot(v4, -POWER.spreadAngle, POWER.spreadDamage, C.blue, 6, 0.8); }
+      // TWIN: cyan needles, one barrel after the other
+      shot(m, 0, WEAPON.boltDamage, C.cyan, 7, 0.85, opt(0)); flash(m, 1.6);
+      w.audio.laser(); w.shake(0.05);
     }
-    if (this.wingT > 0 && this.wingInit) for (const p of this.wingPos) { shot(p, 0, POWER.wingDamage, C.pale, 5, 0.7); }
-    w.stats.shots += n;
-    w.look.shot(heavy || lvl === 2 ? 0 : this.gunSide); // 0.24 (S2): the barrels kick
-    if (heavy) w.audio.heavy(); else w.audio.laser();
-    w.shake(heavy ? 0.09 : 0.05);
+    if (mod) this.modShots++;
+    // the wing drones fire with the ship, unless they have been set to guard it (W9)
+    if (this.wingT > 0 && this.wingInit && !this.guard) for (const p of this.wingPos) { shot(p, 0, POWER.wingDamage, C.pale, 5, 0.7); }
+    w.stats.shots += Math.round(n);
+    w.look.shot(both ? 0 : this.gunSide); // 0.24 (S2): the barrels kick
   }
 
   private pickBlastTarget(): Target | null {
@@ -146,15 +186,16 @@ export class Powers {
     return best;
   }
 
-  private launchBlast(): void {
+  private launchBlast(big = false): void {
     const w = this.w, fl = w.flight, b = this.blast;
     if (b.active) this.burst(null);
+    b.big = big; if (big) this.bigBlasts++;
     b.active = true; b.life = 2.6; b.speed = POWER.blastSpeed + fl.speed; b.target = this.blastTarget;
     v1.set(0, -0.8, 9); fl.local(v1, b.pos);
     b.dir.copy(fl.fwd);
     this.chargeCd = POWER.chargeCooldown; this.blastTarget = null;
     w.stats.shots++;
-    w.audio.blast(); w.shake(0.3);
+    if (big) { w.audio.blast2(); w.shake(0.5); } else { w.audio.blast(); w.shake(0.3); }
   }
 
   private stepBlast(dt: number): void {
@@ -174,20 +215,21 @@ export class Powers {
       v1.copy(q.pos).sub(b.pos);
       const along = clamp(v1.dot(b.dir), 0, step);
       v1.addScaledVector(b.dir, -along);
-      if (v1.lengthSq() < (q.radius + 3.5) ** 2) { hit = q; b.pos.addScaledVector(b.dir, along); break; }
+      if (v1.lengthSq() < (q.radius + (b.big ? 6 : 3.5)) ** 2) { hit = q; b.pos.addScaledVector(b.dir, along); break; }
     }
     if (hit) { this.burst(hit); return; }
     b.pos.addScaledVector(b.dir, step);
     if (b.life <= 0 || b.pos.y < w.ground(b.pos.x, b.pos.z) + 1 || w.solidHit(b.pos.x, b.pos.y, b.pos.z, 1.2)) { this.burst(null); return; }
-    const pulse = 3 + Math.sin(w.time * 40) * 0.5;
-    w.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, 10, pulse, C.cyan);
-    w.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, 7, pulse * 0.55, C.white);
-    w.particles.spawn({ x: b.pos.x + rand(-1, 1), y: b.pos.y + rand(-1, 1), z: b.pos.z, life: 0.3, s0: 2, s1: 0.4, c0: C.pale, c1: C.blue, a0: 1, a1: 0.3 });
+    const k = b.big ? BLAST2.size : 1, pulse = (3 + Math.sin(w.time * 40) * 0.5) * k;
+    w.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, 10 * k, pulse, C.cyan);
+    w.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, 7 * k, pulse * 0.55, C.white);
+    if (b.big) { w.boltR.add(b.pos.x - b.dir.x * 9, b.pos.y - b.dir.y * 9, b.pos.z - b.dir.z * 9, b.dir, 9, pulse * 1.5, C.blue); w.fx.light(b.pos.x, b.pos.y, b.pos.z, C.cyan, 110, 0, 1.1); }
+    w.particles.spawn({ x: b.pos.x + rand(-1, 1) * k, y: b.pos.y + rand(-1, 1) * k, z: b.pos.z, life: 0.3, s0: 2 * k, s1: 0.4, c0: C.pale, c1: C.blue, a0: 1, a1: 0.3 });
   }
 
   // The blast goes off: full damage to what it struck, splash to everything close by.
   private burst(direct: Target | null): void {
-    const w = this.w, b = this.blast, R = POWER.blastRadius;
+    const w = this.w, b = this.blast, big = b.big, R = big ? BLAST2.radius : POWER.blastRadius;
     if (!b.active) return;
     b.active = false;
     w.fx.impact(b.pos.x, b.pos.y, b.pos.z); // 0.23 (G8)
@@ -195,16 +237,17 @@ export class Powers {
     if (direct) w.stats.hits++;
     for (const t of [...w.targets]) {
       if (!t.alive) continue;
-      if (t === direct) t.hit(POWER.blastDamage * w.vs('blast', t), b.pos);
-      else if (t.pos.distanceTo(b.pos) < R + t.radius) t.hit(POWER.blastSplash, t.pos);
+      if (t === direct) w.strike(t, big ? BLAST2.damage : POWER.blastDamage, b.pos, 'blast', w.vs('blast', t));
+      else if (t.pos.distanceTo(b.pos) < R + t.radius) w.strike(t, big ? BLAST2.splash : POWER.blastSplash, t.pos, 'blast');
     }
     const P = w.particles;
-    P.explosion(b.pos.x, b.pos.y, b.pos.z, 9, [C.cyan, C.pale, C.white, C.blue], 0, 0, 0, BLUE);
-    for (let i = 0; i < 26; i++) {
+    P.explosion(b.pos.x, b.pos.y, b.pos.z, big ? 15 : 9, [C.cyan, C.pale, C.white, C.blue], 0, 0, 0, BLUE);
+    if (big) w.fx.light(b.pos.x, b.pos.y, b.pos.z, C.cyan, 260, 0.45, 1.4);
+    for (let i = 0; i < (big ? 44 : 26); i++) {
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = R / 0.3;
       P.spawn({ x: b.pos.x, y: b.pos.y, z: b.pos.z, vx: Math.cos(a) * s * sp, vy: u * sp, vz: Math.sin(a) * s * sp, life: 0.3, s0: 2.6, s1: 0.8, c0: C.white, c1: C.cyan, a0: 1, a1: 0.4 });
     }
-    w.shake(0.45); w.audio.explosion(false, b.pos);
+    w.shake(big ? 0.8 : 0.45); w.audio.explosion(big, b.pos);
   }
 
   // ---- damage ------------------------------------------------------------------------------
@@ -242,7 +285,8 @@ export class Powers {
   // ---- per frame: timers, wing drones, rings, the blast and the bubble ------------------------------
   update(dt: number): void {
     const w = this.w, fl = w.flight, R = w.boltR;
-    this.overT = Math.max(0, this.overT - dt); this.rapidT = Math.max(0, this.rapidT - dt); this.wingT = Math.max(0, this.wingT - dt);
+    this.overT = Math.max(0, this.overT - dt); this.rapidT = Math.max(0, this.rapidT - dt); this.wingT = Math.max(0, this.wingT - dt); this.modT = Math.max(0, this.modT - dt);
+    if (this.wingT <= 0) this.guard = false;
     this.invuln = Math.max(0, this.invuln - dt); this.shieldFlash = Math.max(0, this.shieldFlash - dt * 4);
     fl.freeBoost = this.overT > 0;
     if (this.overT > 0) { fl.boost = fl.boost + (100 - fl.boost) * Math.min(1, dt * 6); fl.boostLock = false; }
@@ -287,8 +331,9 @@ export class Powers {
     // charge glow at the nose
     if (alive && this.charge > 0.2) {
       v1.set(0, -0.8, 8.5); fl.local(v1, v1);
-      const full = this.charge >= 1, s = full ? 2.6 + Math.sin(w.time * 30) * 0.6 : this.charge * 2;
+      const full = this.charge >= 1, two = this.charge2 >= 1, s = two ? 4.4 + Math.sin(w.time * 44) * 0.9 : full ? 2.6 + this.charge2 * 1.2 + Math.sin(w.time * 30) * 0.6 : this.charge * 2;
       R.add(v1.x, v1.y, v1.z, fl.fwd, s, s, full ? C.white : C.cyan);
+      if (two) R.add(v1.x, v1.y, v1.z, fl.fwd, s * 1.7, s * 1.7, C.blue);
       if (Math.random() < dt * (full ? 40 : 18)) {
         const a = Math.random() * Math.PI * 2, d = 5;
         v2.copy(v1).addScaledVector(fl.right, Math.cos(a) * d).addScaledVector(fl.up, Math.sin(a) * d);
@@ -347,6 +392,7 @@ export class Powers {
       case 'overdrive': this.overT = POWER.overdriveTime; w.flight.boost = 100; w.flight.boostLock = false; return 'BOOST OVERDRIVE';
       case 'rapid': this.rapidT = POWER.rapidTime; return 'RAPID FIRE';
       case 'wing': this.wingT = POWER.wingTime; return 'WING DRONES';
+      case 'pierce': case 'ricochet': case 'explosive': this.mod = kind === 'pierce' ? 1 : kind === 'ricochet' ? 2 : 3; this.modT = MOD.time; return MOD_NAMES[this.mod] + ' ROUNDS';
       case 'life': if (this.lives >= POWER.lifeMax) return ''; this.lives++; return 'EXTRA LIFE';
     }
     return '';

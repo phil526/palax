@@ -120,7 +120,7 @@ if (!only.length || only.includes('frame')) {
     m.items[0].act(); o.poor = { armour: s.upgrades.armour || 0, bank: s.salvage };
     s.salvage = 2000; m.items[0].act(); m.items[0].act(); m.items[5].act(); m.items[1].act(); o.fitted = { ...s.upgrades }; o.bank = s.salvage; o.row = m.items[0].label().replace(/\s+/g, ' ');
     o.ship = start(); o.shots1 = rate();
-    m.items[6].act(); o.stripped = { n: Object.keys(s.upgrades).length, bank: s.salvage }; o.back = start();
+    m.items.find((i) => /^STRIP/.test(i.label())).act(); o.stripped = { n: Object.keys(s.upgrades).length, bank: s.salvage }; o.back = start();
     let saved = null; try { saved = JSON.parse(localStorage.getItem('palax-settings-v1')); } catch { /* ignore */ } o.saved = saved ? saved.salvage : -1;
     return o; });
   check('0.16 hangar: salvage buys upgrades level by level, the ship flies with them, and stripping it gives the salvage back', hangar.poor.armour === 0 && hangar.poor.bank === 150 && hangar.fitted.armour === 2 && hangar.fitted.bay === 1 && hangar.fitted.cooling === 1 && hangar.bank === 2000 - 200 - 400 - 200 - 200 && hangar.plain.max === 100 && hangar.ship.max === 120 && hangar.ship.hp === 120 && hangar.ship.bombs === hangar.plain.bombs + 1 && hangar.shots1 > hangar.shots0 && hangar.stripped.n === 0 && hangar.stripped.bank === 2000 && hangar.back.max === 100 && hangar.saved === 2000, JSON.stringify(hangar));

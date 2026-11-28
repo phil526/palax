@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.25, 28 November 2026
+
+The weapons: all ten of the weapon ideas (W1 to W10). None of this is in the brief, so all of it is a suggestion until it is confirmed. Nothing was bought: every new sound is one the game already had, played at another pitch.
+
+- **W1. Hits you can feel.** A hit marker on the crosshair (amber on a weak spot, a wider white-and-red one on a kill), sparks that grow with the damage, enemies that are knocked back and roll for a moment when hit, and a very short freeze of the picture on a kill (longer for a big enemy; Settings, FREEZE ON A KILL turns it off).
+- **W2. Each cannon level its own gun.** TWIN fires cyan needles, WIDE three blue darts, HEAVY two white slugs, each with its own muzzle flash and sound.
+- **W3. Two-stage charged blast.** Keep fire held past the first charge for 1.2 seconds more and the blast is bigger: 85 and a wider splash, against 45.
+- **W4. Heavy torpedo.** Keep one lock for two seconds and MISSILE fires one slow torpedo that hits for 95 (more with more racks) and splashes.
+- **W5. A bomb you can aim.** Hold the bomb button to throw it further, with a ring on the ground showing where it will go off. Set off low, it leaves the ground burning for 4.5 seconds. The ring and the edge of the burning patch are drawn thicker the further away they are, so they can be seen from the ship.
+- **W6. Pick your cannon in the hangar.** BLASTER, SCATTER (300 salvage) or LANCE (500 salvage), on the new WEAPONS screen in the hangar.
+- **W7. A second weapon slot.** RAIL SHOT, CHAIN LIGHTNING or FLAK BURST, on its own button: H or N, the middle mouse button, a click of the right stick, or ALT on touch.
+- **W8. Short-lived weapon mods.** PIERCING, RICOCHET and EXPLOSIVE rounds for 20 seconds, as pick-ups from Velta onward. Koran stays plain.
+- **W9. Wing drone orders.** G, a click of the left stick, or DRN on touch sets the drones to guard: they stop firing and shoot down what is coming at the ship.
+- **W10. Weapons that grow with use.** Kills with each weapon earn it ranks, each worth 3% more damage for good, up to 15%.
+
+**Controls and screens**
+
+- New buttons: SECOND WEAPON and DRONE ORDERS (both can be remapped). On a controller the stick clicks are now these two; they used to roll. X and B still roll.
+- The weapons panel has a fourth plate for the second weapon, with its reload bar. The gun plate names the cannon fitted. A second bar under the crosshair shows the second charge stage, and the lock reads TORPEDO when it is armed.
+- HANGAR has a WEAPONS row; the Controls screen lists the new buttons and three new tips.
+
+**Kept**
+
+- Nothing closes in on the ship: the flinch is a look only. Enemy fire, enemy numbers, rail speed and every older weapon's damage are as they were. A tap of the bomb button, a missile fired as soon as it locks and a blast let go at the first stage all do exactly what they did.
+
+**Checks**
+
+- New: `scripts/e2e-weapons.mjs`, 68 checks. With the older ten suites that is 873.
+- The scripted pilot (skill 0.8) flew and won all five missions with the bosses, using the second weapon when it was ready, and won Velta again with SCATTER and FLAK BURST and Draxis again with LANCE and CHAIN LIGHTNING. No retries in any of the seven runs.
+- The lines of help shown for the first seconds of a mission sit a little higher, so the last of them no longer runs under the new fourth weapon plate.
+
 ## 0.24, 28 November 2026
 
 The ship: all ten of the ship ideas (S1 to S10). None of this is in the brief, so all of it is a suggestion until it is confirmed. Nothing was bought. It is looks only: the ship flies, shoots, takes damage and is hit exactly as it did in 0.23.

@@ -41,7 +41,8 @@ node scripts/e2e-models.mjs http://localhost:5173/ [world ...]  # 89 checks on t
 node scripts/e2e-combat.mjs http://localhost:5173/ [world ...]  # 92 checks on the 0.22 combat: the kill chain, flight leaders, multi-lock missiles, scenery you can use, and that a broken flight never closes in
 node scripts/e2e-graphics.mjs http://localhost:5173/ [world ...]  # 140 checks on the 0.23 graphics: glow, cast shadows, heat haze and shock rings, reflections, the far battle, living worlds, scars, impact frames, weather, camera work, and the Settings switches
 node scripts/e2e-ship.mjs http://localhost:5173/ [world ...]  # 72 checks on the 0.24 ship: battle damage, weapons and upgrades you can see, afterburner and dust, lights, moving parts, the finer model, power on the hull, paint and markings, Nero in the cockpit, the pad and the paint screen
-LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
+node scripts/e2e-weapons.mjs http://localhost:5173/  # 68 checks on the 0.25 weapons: hit marker, flinch and freeze, a gun for each cannon level, two-stage blast, torpedo, the aimed bomb and its patch, scatter gun and lance, the second weapon, weapon mods, drone orders, weapon ranks
+LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran; GUN=0..2 and ALT=0..2 fit a cannon and a second weapon)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
 
@@ -59,11 +60,13 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 | Bank and slide (roll in free flight) | A / D | Right stick | R< and R> |
 | Brake, to line up a shot | S | LB | BRK |
 | Faster / boost | W / Shift | RB boosts | BST |
-| Fire; hold to charge a blast, let go to launch it | Left click or J | RT | FIRE |
+| Fire; hold to charge a blast, keep holding for the bigger second stage, let go to launch it | Left click or J | RT | FIRE |
 | Hold lock; sweep over up to four enemies to mark them, let go to fire one missile at each | Right click or L | LT | LCK |
-| Homing missiles (need a lock, or fires the marks) | Space or K | A | MSL |
-| Plasma bomb (press again to set it off early) | B or F | Y | BMB |
-| Barrel roll (deflects fire) | Q / E, or double-tap A / D or the left / right arrows | X (left) / B (right), or click either stick | One tap on <ROLL or ROLL> |
+| Homing missiles (need a lock, or fires the marks); after two seconds on one lock, a torpedo | Space or K | A | MSL |
+| Plasma bomb (hold to throw it further; press again to set it off early) | B or F | Y | BMB |
+| Second weapon: rail shot, chain lightning or flak burst | H or N, or middle click | Click the right stick | ALT |
+| Wing drones: attack or guard | G | Click the left stick | DRN |
+| Barrel roll (deflects fire) | Q / E, or double-tap A / D or the left / right arrows | X (left) / B (right) | One tap on <ROLL or ROLL> |
 | Pause | Esc or P | Start | Pause button |
 | Restart | Hold R | Pause menu | Pause menu |
 
@@ -226,6 +229,21 @@ All ten of the ship ideas, S1 to S10. All of it is a suggestion until confirmed.
 - **Paint and markings**: seven schemes in `PAINTS`; `ART_NAMES`; kill marks from `settings.kills` (one for every 25, up to 20); boss marks from the missions finished (up to 5).
 - **Nero**: head look, flinch (0.32 seconds) and a visor that shows blasts of size 4 or more within 560 units ahead.
 
+### The weapons (0.25)
+
+All ten of the weapon ideas, W1 to W10. All of it is a suggestion until confirmed: the brief names twin cannons, lock-on missiles, a charged blast and plasma bombs, and none of what follows. The numbers are in `src/config.ts` (`FEEL`, `BLAST2`, `TORPEDO`, `BOMBAIM`, `GUNS`, `ALT`, `MOD`, `GUARD`, `RANKS`). No new recordings were bought: each new sound is one the game already has, played at another pitch.
+
+- **W1. Hits you can feel.** Four ticks flash round the crosshair when one of the ship's own shots takes armour off something (amber when the weapon is the one that target is weak to; a wider white-and-red set on a kill). Sparks grow with the damage (3 to 16). An enemy that is hit is knocked back up to 1.6 units and rolls for 0.16 seconds: a look only, where it can be hit does not move. A kill holds the picture for 0.045 seconds (0.085 for a heavy, gunship, Scythe or Phase Hunter), at most once every 0.3 seconds; Settings, FREEZE ON A KILL turns it off.
+- **W2. A gun for each cannon level.** TWIN: cyan needles, one barrel after the other. WIDE: three blue darts with a broad head and a flash across both barrels, at a higher pitch. HEAVY: two white slugs with a blue collar, both barrels at once. Damage and rate are as they were.
+- **W3. Two-stage charged blast.** Fire held past a full charge builds a second stage in 1.2 seconds more (charge coils shorten it too). Let go then and the blast is the big one: 85 on what it strikes, 42 on everything within 82 units (the ordinary blast is 45, 24 and 50).
+- **W4. Heavy torpedo.** A lock kept on one target for two seconds arms it (the lock reads TORPEDO). MISSILE then fires one slow torpedo instead of the salvo: 95, plus 35 for each extra missile rack, half of that to everything within 46 units, and the racks take half as long again to reload. Fired sooner, or with marks, the missiles are as before.
+- **W5. A bomb you can aim.** A tap throws the bomb as before. Holding the button stretches the throw for up to 2.4 seconds; it goes off 0.3 seconds after the button is let go (or on a second press, or on contact). A ring on the ground runs ahead of it to where it will go off. Set off within 70 units of the ground it leaves a patch 70 units wide burning for 4.5 seconds: 34 a second to enemies on or near the ground. The patch never hurts the ship.
+- **W6. Pick your cannon in the hangar.** HANGAR, WEAPONS. BLASTER (what the ship had). SCATTER, 300 salvage: a cone of 5, 7 then 9 short-range pellets. LANCE, 500 salvage: one fast bolt of 26, 34 then 42 that goes on through 1, 2 then 3 targets. The cannon power-ups raise whichever is fitted through its three levels.
+- **W7. A second weapon** on its own button, chosen in the same menu, all three free. RAIL SHOT: 55 to everything on one straight line, ready again in 3.5 seconds. CHAIN LIGHTNING: 42 to what is nearest the crosshair, then 32, 24, 18 and 12 to up to four more within 180 units of each other, 5 seconds. FLAK BURST: a shell that goes off beside the first thing it reaches or after 270 units, 36 to everything within 85 units, and enemy shots in the ball are cleared, 4 seconds.
+- **W8. Weapon mods.** Three new pick-ups, two in each of Velta, Draxis, Nexus and Lyria and none on Koran: PIERCING (each cannon bolt goes through two more targets), RICOCHET (a bolt that strikes flies on to the nearest other target at 70%) and EXPLOSIVE (half as much again on what is struck, half to what is within 28 units). Each lasts 20 seconds; a new one replaces the one in hand.
+- **W9. Wing drone orders.** With drones out, one button changes them between ATTACK (they fire with the ship, as before) and GUARD (they hold their fire, and each shoots down one enemy shot or missile within 150 units of the ship every 0.3 seconds).
+- **W10. Weapons that grow with use.** Kills are counted for the cannons, missiles, plasma bombs, charged blast and second weapon. A weapon gains a rank at 10, 25, 50, 100 and 200 kills (three times as many for the cannons), and each rank adds 3% to its damage for good, 15% at most. The ranks are on the weapons screen, a new rank is announced in flight, and the counts are saved when a mission ends.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -345,6 +363,7 @@ src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, r
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/game/props.ts      0.22: scenery beside the route that can be shot to take out what is near it
 src/game/ambient.ts    0.23: weather, the far battle in the sky, scorch marks and burning wrecks
+src/game/arms.ts       0.25: the second weapon, the burning patch, drones on guard, the hit marker and freeze, weapon ranks
 src/game/shiplook.ts   0.24: how the ship looks from moment to moment: damage, recoil and hot barrels, dust, lights, moving parts, the shield ripple, Nero
 src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines; 0.21: plates, cracks, shape steps, eyes, heartbeat, floor light
 src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses (0.21: redrawn, with their moving parts and their deaths)
@@ -502,17 +521,27 @@ These were decided to keep the build moving. None is fixed.
 129. **S9: the three new schemes, their names and how they are earned are suggestions**: CRIMSON ACE (a x5 kill chain), FROST BLUE (finish Lyria), MIDNIGHT VIOLET (an S grade). So are the four nose arts and their names.
 130. **S9: one kill mark for every 25 kills, at most 20; one boss mark for each mission finished, at most 5.** Kills are counted from 0.24 on; earlier ones were not recorded.
 131. **S10: Nero is seen from behind in the chase view**, so there his head turning is what shows; the visor is for the cockpit view from outside, the intro and any later cutscene.
+132. **W1: the freeze on a kill is real time, very short, and can be switched off** (Settings, FREEZE ON A KILL). The flinch is drawn only: the place an enemy can be hit, and its flight, do not change, so the hard rule that nothing closes in still holds.
+133. **W2 changes how the three cannon levels look and sound, not what they do.**
+134. **W3: the second stage is a choice, not a replacement.** Letting go at the first stage fires the blast the game always had.
+135. **W4: the torpedo takes over the MISSILE button once one lock has been held for two seconds.** A pilot who wants the salvo fires sooner, or marks more than one target. It counts as a missile for what is weak to missiles.
+136. **W5: a tap of the bomb button is exactly the old throw.** Only holding the button changes anything. The burning patch reaches 62 units up, so on the rails it catches what is on the ground: turrets, skiffs and the like.
+137. **W6: the scatter gun and the lance are bought once with salvage (300 and 500) and then fitted freely.** One pull of the scatter gun is one shot in the accuracy count, and each pellet a fifth, seventh or ninth of a hit.
+138. **W7: the three second weapons are all free and one is always fitted (RAIL SHOT at first).** They were offered and not picked in 0.20; Philip picked them on 28 November 2026. The stick clicks on a controller now fire the second weapon (right) and give the drone order (left); they used to be extra barrel roll buttons. X and B still roll.
+139. **W8: weapon mods are on the ship's cannon bolts only**, not the wing drones' shots, the missiles or the blast. Their names, colours and where they lie on each route are suggestions.
+140. **W9: drones on guard clear a lot of fire** (up to about seven shots a second between them), which is the price of their own 80 damage a second. The order goes back to ATTACK when the drones run out.
+141. **W10: ranks are small on purpose** (3% each, 15% at most) so that upgrades and power-ups still matter more. Only kills count, and only kills by the ship's own weapons: not the wingman's, nor a shot sent back.
 
 ## Not built yet
 
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
-- The ten weapon ideas wait to be picked from.
+- A look at the new weapons by a person: they have been tested by number and seen in test pictures, not played by hand.
+- Recorded sounds for the new weapons (they reuse sounds the game has; new recordings would cost credits).
 - A cockpit close-up cutscene that shows Nero's visor and head properly (they are built; no scene points a camera at them yet).
 - Turning the costly graphics off by itself on a slow phone (there are switches in Settings).
 - Tuning the graphics by eye on real screens: they have been looked at in test pictures, not on a phone.
 - The six combat ideas not picked: shots sent back on the rails, weak spots on big enemies, a wave bonus, an ace in each world, a set piece in each world, overcharge.
 - The Hunter Drone's ECM burst.
-- Piercing rail shot, chain lightning and flak burst (offered, not picked).
 - A sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
 - Character art for the Lyria signal and for the wingmen (there is none in the pack).
 - Story scenes with pictures inside a mission (there are radio moments; the intros and debriefs are outside it).

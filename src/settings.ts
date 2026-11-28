@@ -18,6 +18,7 @@ export interface Settings {
   sharp: boolean; // one-time flag: a saved 456 x 248 from before the sharper picture became the default is moved up once
   glow: boolean; shadows: boolean; mirrors: boolean; // 0.23: glow and heat haze, cast shadows, reflections (each costs some frame rate)
   impact: boolean; camMoves: boolean; // 0.23: impact frames; the camera's bank and its close-up when a wave is cleared
+  gun: number; guns: number[]; alt: number; arms: Record<string, number>; hitStop: boolean; // 0.25: the cannon fitted (0 blaster, 1 scatter, 2 lance) and the ones owned; the second weapon (0 rail, 1 chain, 2 flak); kills made with each weapon; the freeze on a kill
   art: number; kills: number; // 0.24 (S9): the nose art chosen (0: none), and every kill of the campaign, for the marks under the canopy
   upIsUp: boolean; // one-time flag: saved settings from before 'up is up' became the default are switched over once
 }
@@ -25,13 +26,14 @@ export interface Settings {
 export const DEFAULT_KEYS: Record<string, string[]> = {
   rollL: ['KeyA'], rollR: ['KeyD'], throttleUp: ['KeyW'], throttleDown: ['KeyS'],
   boost: ['ShiftLeft', 'ShiftRight'], fire: ['KeyJ'], missile: ['Space', 'KeyK'], lock: ['KeyL'], bomb: ['KeyB', 'KeyF'],
+  alt: ['KeyH', 'KeyN'], order: ['KeyG'],
   dodgeL: ['KeyQ'], dodgeR: ['KeyE'], noseUp: ['ArrowDown'], noseDown: ['ArrowUp'],
   yawL: ['ArrowLeft'], yawR: ['ArrowRight'], pause: ['Escape', 'KeyP'], restart: ['KeyR'], view: ['KeyV', 'KeyC'],
 };
 
 export const ACTION_LABELS: [string, string][] = [
   ['rollL', 'ROLL LEFT'], ['rollR', 'ROLL RIGHT'], ['throttleUp', 'THROTTLE UP'], ['throttleDown', 'BRAKE'],
-  ['boost', 'BOOST'], ['fire', 'FIRE'], ['missile', 'MISSILE'], ['bomb', 'PLASMA BOMB'], ['lock', 'HOLD LOCK'],
+  ['boost', 'BOOST'], ['fire', 'FIRE'], ['missile', 'MISSILE'], ['bomb', 'PLASMA BOMB'], ['lock', 'HOLD LOCK'], ['alt', 'SECOND WEAPON'], ['order', 'DRONE ORDERS'],
   ['dodgeL', 'BARREL ROLL L'], ['dodgeR', 'BARREL ROLL R'], ['noseUp', 'NOSE UP'], ['noseDown', 'NOSE DOWN'],
   ['yawL', 'YAW LEFT'], ['yawR', 'YAW RIGHT'], ['view', 'CAMERA VIEW'],
 ];
@@ -45,7 +47,7 @@ export function defaults(): Settings {
     deadzone: 0.15, volume: 0.7, mouseMode: 0, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), shake: true,
     invertX: false, invertRoll: false, upIsUp: true, paint: 'white', paints: ['white'],
     cleared: [], best: {}, grades: {}, salvage: 0, upgrades: {}, music: 0.7, voice: 0.9, recorded: true, view: 0, ink: true, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
-    glow: true, shadows: true, mirrors: true, impact: true, camMoves: true, art: 0, kills: 0,
+    glow: true, shadows: true, mirrors: true, impact: true, camMoves: true, art: 0, kills: 0, gun: 0, guns: [0], alt: 0, arms: {}, hitStop: true,
   };
 }
 
@@ -73,6 +75,11 @@ export function loadSettings(): Settings {
       for (const k of ['glow', 'shadows', 'mirrors', 'impact', 'camMoves'] as const) s[k] = s[k] !== false;
       if (![0, 1, 2, 3, 4].includes(s.art)) s.art = 0;
       if (typeof s.kills !== 'number' || !(s.kills >= 0)) s.kills = 0;
+      if (!Array.isArray(s.guns) || !s.guns.includes(0)) s.guns = [0];
+      if (!s.guns.includes(s.gun)) s.gun = 0;
+      if (![0, 1, 2].includes(s.alt)) s.alt = 0;
+      if (!s.arms || typeof s.arms !== 'object') s.arms = {};
+      s.hitStop = s.hitStop !== false;
       if (typeof s.level !== 'string') s.level = 'koran';
       if (![0, 1, 2].includes(s.difficulty)) s.difficulty = 1;
       s.intros = s.intros !== false; s.prologueSeen = !!s.prologueSeen;

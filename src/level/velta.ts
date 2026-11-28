@@ -51,7 +51,8 @@ export const VELTA: LevelDef = {
     [2, 220, [BW, BW, BW, BW]], [2, 700, [BC, TH, TH, TH]], [2, 1160, [SP, SP, SP, TH, TH]]],
   farPickups: [['repair', 0, 1000, 30, 6], ['rapid', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
   // the first of the stronger power-ups: wing drones in the tunnels and the shield bubble before the sanctum
-  railPickups: [['cannon', 620, 30, 0], ['wing', 1700, -34, 8], ['repair', 2560, 36, 6], ['missile', 3300, -30, 10], ['shield', 4350, 32, 4], ['repairL', 5050, -34, 6], ['bomb', 5540, 30, 4]],
+  railPickups: [['cannon', 620, 30, 0], ['wing', 1700, -34, 8], ['repair', 2560, 36, 6], ['missile', 3300, -30, 10], ['shield', 4350, 32, 4], ['repairL', 5050, -34, 6], ['bomb', 5540, 30, 4],
+    ['pierce', 2000, 30, 6], ['ricochet', 4700, -30, 6]], // 0.25 (W8): and two weapon mods (a suggestion; Koran has none)
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
   // off the main line: low on the left, inside the hollow stump in the spore field
   hiddenLife: { x: 160, y: 66, z: 3120 },

@@ -29,6 +29,7 @@ export class Fx {
   fightLight = 0; // which step of the fight's light is on (tests)
   flashFrame = 0; // seconds of white frame left after a big blast close by
   slowT = 0;      // seconds of slow motion left (real time; the game loop reads it)
+  stopT = 0;      // 0.25 (W1): seconds the picture holds still after a kill (real time; the game loop reads it)
   speedK = 0;     // 0 to 1: how hard the speed lines show
   // lightning
   bolt = 0; strikes = 0; private boltNext = 2.5; private boltPts: THREE.Vector3[] = [];
@@ -48,7 +49,7 @@ export class Fx {
 
   reset(): void {
     for (const l of this.lights) l.life = 0;
-    this.flashFrame = 0; this.slowT = 0; this.speedK = 0; this.bolt = 0; this.boltNext = 2.5; this.strikes = 0;
+    this.flashFrame = 0; this.slowT = 0; this.stopT = 0; this.speedK = 0; this.bolt = 0; this.boltNext = 2.5; this.strikes = 0;
     this.rings.length = 0; this.ringCount = 0; Object.assign(this.imp, { frames: 0, t: 0, cd: 0, n: 0 });
     shared.uBolt.value = 0;
     for (const p of shared.uLP.value) p.set(0, 0, 0, 0);

@@ -4,7 +4,7 @@ import { VoxModel } from '../render/voxel';
 import { pickupBomb, pickupFrame, pickupMissile } from './models';
 
 // Every power-up the ship can collect. Missile and bomb are the two from the first prototypes.
-export type PickupKind = 'missile' | 'bomb' | 'cannon' | 'repair' | 'repairL' | 'shield' | 'overdrive' | 'rapid' | 'wing' | 'life';
+export type PickupKind = 'missile' | 'bomb' | 'cannon' | 'repair' | 'repairL' | 'shield' | 'overdrive' | 'rapid' | 'wing' | 'life' | 'pierce' | 'ricochet' | 'explosive';
 
 // HUD label and colour for each kind.
 export const PICKUP_INFO: Record<PickupKind, { label: string; col: number }> = {
@@ -18,6 +18,10 @@ export const PICKUP_INFO: Record<PickupKind, { label: string; col: number }> = {
   rapid: { label: 'RAPID', col: C.orange },
   wing: { label: 'WING', col: C.pale },
   life: { label: '1UP', col: C.yellow },
+  // 0.25 (W8): weapon mods, from Velta on
+  pierce: { label: 'PIERCE', col: C.white },
+  ricochet: { label: 'RICO', col: C.green },
+  explosive: { label: 'BOOM', col: C.orange },
 };
 
 // Cannon upgrade: two barrels side by side.
@@ -88,8 +92,27 @@ function pickupLife(): VoxModel {
   return m;
 }
 
+// 0.25 (W8): the three weapon mods. Piercing: a long round through a plate. Ricochet: a round and the bend it takes. Explosive: a round with a burst round its nose.
+function pickupMod(kind: 'pierce' | 'ricochet' | 'explosive'): VoxModel {
+  const m = new VoxModel(), col = PICKUP_INFO[kind].col;
+  pickupFrame(m, 5, col);
+  if (kind === 'pierce') {
+    m.box(0, 0, 0, 1.4, 1.4, 9, C.white, true, false); m.box(0, 0, 4.9, 0.8, 0.8, 1.2, C.pale, true, false);
+    m.box(0, 0, 0.6, 6, 6, 0.8, C.steel, true, false);
+  } else if (kind === 'ricochet') {
+    m.box(-1.6, 0, 1.6, 1.3, 1.3, 5, C.green, true, false); m.box(1.2, 0, -1.4, 5, 1.3, 1.3, C.green, true, false);
+    m.box(-1.6, 0, -1.6, 1.8, 1.8, 1.8, C.pale, true, false); m.box(0, -2.6, 0, 7, 0.8, 7, C.steel, true, false);
+  } else {
+    m.box(0, 0, -1, 1.6, 1.6, 6, C.pale, true, false);
+    for (const [x, y] of [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6], [1.9, 1.9], [-1.9, 1.9], [1.9, -1.9], [-1.9, -1.9]]) m.box(x, y, 2.8, 1.1, 1.1, 1.1, C.orange, true, false);
+    m.box(0, 0, 2.8, 2.4, 2.4, 2.4, C.yellow, true, false);
+  }
+  return m;
+}
+
 export function pickupModel(kind: PickupKind): VoxModel {
   switch (kind) {
+    case 'pierce': case 'ricochet': case 'explosive': return pickupMod(kind);
     case 'missile': return pickupMissile();
     case 'bomb': return pickupBomb();
     case 'cannon': return pickupCannon();

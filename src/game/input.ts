@@ -3,6 +3,7 @@ import { Settings, keyName } from '../settings';
 export interface Controls {
   pitch: number; yaw: number; roll: number; throttle: number;
   boost: boolean; fire: boolean; lock: boolean; missile: boolean; bomb: boolean; dodge: number;
+  alt?: boolean; order?: boolean; bombHeld?: boolean; // 0.25: the second weapon and the wing drones' orders (one press each); the bomb button still held
 }
 
 export interface TouchBtn { id: string; x: number; y: number; r: number; label: string; down: boolean }
@@ -90,6 +91,8 @@ export class Input {
       b('lock', w - 38, h - 106, 14, 'LCK'),
       b('brake', w - 134, h - 62, 15, 'BRK'),
       b('bomb', w - 80, h - 114, 14, 'BMB'),
+      b('alt', w - 124, h - 104, 14, 'ALT'),
+      b('order', w - 168, h - 84, 12, 'DRN'),
       b('rollL', 138, h - 26, 19, '<ROLL'),
       b('rollR', w - 150, h - 22, 19, 'ROLL>'),
       b('pause', Math.round(w / 2), h - 13, 10, 'II'),
@@ -128,6 +131,7 @@ export class Input {
     if (e.button === 0) { this.mouseL = true; this.click = true; }
     if (this.wantLock) this.requestLock();
     if (e.button === 2) this.mouseR = true;
+    if (e.button === 1) { this.pressed.add('mouse:mid'); e.preventDefault(); }
   }
 
   private pMove(e: PointerEvent): void {
@@ -256,8 +260,7 @@ export class Input {
     if (this.hit('dodgeR')) dodge = 1;
     if (this.padHit(2)) dodge = -1;
     if (this.padHit(1)) dodge = 1;
-    // either stick button rolls toward the way the stick leans (right if centred)
-    if (this.padHit(10) || this.padHit(11)) dodge = lx < -0.2 ? -1 : 1;
+    // 0.25: the stick buttons are the second weapon (right) and the wing drones' orders (left); B and X still roll
     return {
       pitch: c(pitch), yaw: c(yaw), roll: c(roll), throttle: c(throttle),
       boost: this.held('boost') || !!this.padNow[5] || this.tb('boost'),
@@ -265,10 +268,14 @@ export class Input {
       lock: this.held('lock') || this.mouseR || !!this.padNow[6] || this.tb('lock'),
       missile: this.hit('missile') || this.padHit(0) || this.pressed.has('touch:missile'),
       bomb: this.hit('bomb') || this.padHit(3) || this.pressed.has('touch:bomb'),
+      bombHeld: this.held('bomb') || !!this.padNow[3] || this.tb('bomb'),
+      alt: this.hit('alt') || this.padHit(11) || this.mouseMidHit() || this.pressed.has('touch:alt'),
+      order: this.hit('order') || this.padHit(10) || this.pressed.has('touch:order'),
       dodge,
     };
   }
 
+  private mouseMidHit(): boolean { return this.pressed.has('mouse:mid'); }
   startHit(): boolean { return this.padHit(9); } // the controller's Start button
   pauseHit(): boolean { return this.hit('pause') || this.padHit(9) || this.pressed.has('touch:pause'); }
   // the next camera view: V or C, the controller's Back / View button, CAM on touch

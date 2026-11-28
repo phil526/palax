@@ -106,8 +106,10 @@ export class ShipLook {
     (r.coilMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.pale);
     r.power.visible = ch > 0.04;
     r.power.geometry.setDrawRange(0, Math.ceil(ch * POWER_SEGS) * 2 * 36);
-    r.powerMat.uniforms.uFlash.value = full ? 0.5 + Math.sin(t * 30) * 0.4 : 0;
-    (r.powerMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.pale);
+    // 0.25 (W3): the second stage: the strips beat faster as it builds and burn white when it is ready
+    const c2 = alive ? pw.charge2 : 0;
+    r.powerMat.uniforms.uFlash.value = c2 >= 1 ? 0.85 + Math.sin(t * 50) * 0.15 : full ? 0.5 + Math.sin(t * (30 + c2 * 30)) * 0.4 : 0;
+    (r.powerMat.uniforms.uFlashCol.value as THREE.Color).setHex(c2 >= 1 ? C.white : C.pale);
 
     // S4: the afterburner cone, wider flames with a bigger tank, and dust off the ground when the ship is low
     const tank = r.fit.tank, flare = w.boostFlare;

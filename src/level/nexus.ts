@@ -44,7 +44,8 @@ export const NEXUS: LevelDef = {
   farWaves: [[0, 780, [SE, SE, SE, SE]], [0, 1220, [SC, RZ, RZ, RZ]], [1, 220, [DT, DT, DT, DT]], [1, 700, [SK, SK, SE, SE, SE]], [1, 1160, [SC, SC, RZ, RZ]],
     [2, 220, [RZ, RZ, RZ, RZ]], [2, 700, [SE, SE, SE, SE, SE], 0], [2, 1160, [SC, DT, DT, DT]]],
   farPickups: [['repair', 0, 1000, 30, 6], ['missile', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
-  railPickups: [['cannon', 620, 30, 0], ['wing', 1300, -34, 6], ['repair', 2200, 36, 6], ['rapid', 2900, -30, 8], ['missile', 3550, 32, 8], ['overdrive', 4250, -32, 4], ['repairL', 4900, 34, 6], ['shield', 5300, -30, 4], ['bomb', 5560, 30, 4]],
+  railPickups: [['cannon', 620, 30, 0], ['wing', 1300, -34, 6], ['repair', 2200, 36, 6], ['rapid', 2900, -30, 8], ['missile', 3550, 32, 8], ['overdrive', 4250, -32, 4], ['repairL', 4900, 34, 6], ['shield', 5300, -30, 4], ['bomb', 5560, 30, 4],
+    ['explosive', 1750, 32, 6], ['ricochet', 3900, 30, 6]], // 0.25 (W8): and two weapon mods (a suggestion; Koran has none)
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
   // off the main line: low on the left in the dockyard, under the hull in the second cradle
   hiddenLife: { x: 96, y: 58, z: 3960 },

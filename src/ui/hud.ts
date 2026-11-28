@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CHAIN, MULTI, POWER, TUNE, WEAPON } from '../config';
+import { ALT, BOMBAIM, CHAIN, FEEL, MOD, MULTI, POWER, TORPEDO, TUNE, WEAPON } from '../config';
 import { PICKUP_INFO } from '../entities/pickups';
-import { CANNON_NAMES } from '../game/powers';
+import { gunName } from '../game/powers';
 import { C, css } from '../palette';
 import { Input } from '../game/input';
 import { World } from '../game/world';
@@ -32,6 +32,10 @@ const ICON: Record<string, string[]> = {
   rapid: ['....##.', '...##..', '..##...', '.#####.', '...##..', '..##...', '.##....'],
   wing: ['...#...', '...#...', '..###..', '#######', '#.###.#', '...#...', '..#.#..'],
   life: ['.##.##.', '#######', '#######', '#######', '.#####.', '..###..', '...#...'],
+  pierce: ['...#...', '...#...', '#######', '...#...', '...#...', '..###..', '...#...'],
+  ricochet: ['#......', '.#.....', '..#...#', '...#.#.', '....#..', '#######', '.......'],
+  explosive: ['#..#..#', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '#..#..#'],
+  alt: ['#######', '.......', '..###..', '.#####.', '..###..', '.......', '#######'],
 };
 ICON.repairL = ICON.repair;
 
@@ -143,7 +147,13 @@ export class Hud {
         for (let k = 0; k < 4; k++) { const a = t * 3.4 + (k * Math.PI) / 2; this.rect(p.x + Math.cos(a) * (s + 7) - 1, p.y + Math.sin(a) * (s + 7) - 1, 2, 2, k % 2 ? COL.white : COL.amber); }
         this.rect(p.x - s - 1, p.y, 3, 1, COL.amber); this.rect(p.x + s - 1, p.y, 3, 1, COL.amber);
         this.rect(p.x, p.y - s - 1, 1, 3, COL.amber); this.rect(p.x, p.y + s - 1, 1, 3, COL.amber);
-        if (w.marks.length === 0) { this.text('LOCK', p.x, p.y + s + 3, COL.amber, 1); this.text(Math.round(d) + '', p.x, p.y - s - 10, COL.amber, 1); } // a volley being marked writes its own numbers
+        if (w.marks.length === 0) {
+          // 0.25 (W4): the lock held on turns into a torpedo: a bar fills under the word, then the word changes
+          const tk = clamp(w.torpT / TORPEDO.hold, 0, 1);
+          this.text(w.torpReady ? 'TORPEDO' : 'LOCK', p.x, p.y + s + 3, w.torpReady && blink ? COL.white : COL.amber, 1); this.text(Math.round(d) + '', p.x, p.y - s - 10, COL.amber, 1);
+          if (w.torpReady) this.brackets(p.x, p.y, s + 5, blink ? COL.white : COL.cyan, 3);
+          else if (tk > 0 && w.missileCd <= 0) { this.rect(p.x - 9, p.y + s + 12, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 13, Math.round(16 * tk), 1, COL.cyan); }
+        } // a volley being marked writes its own numbers
       } else if (e === w.lockTarget && w.lockProgress > 0) {
         const k = 1 - Math.min(1, w.lockProgress / WEAPON.lockTime);
         this.brackets(p.x, p.y, s + 2 + k * 14, blink ? COL.white : COL.amber, 3);
@@ -240,12 +250,22 @@ export class Hud {
     this.rect(cx, cy, 1, 1, COL.white);
     // the orange corner marks of the approved reticle (white while a lock is held)
     this.brackets(cx + 1, cy + 1, 9, COL.navy, 3); this.brackets(cx, cy, 9, w.locked ? COL.white : UI.orange, 3);
+    // 0.25 (W1): the hit marker: four slanted ticks round the crosshair when a shot of the ship's lands,
+    // amber on a weak spot, and a wider white-and-red set on a kill
+    const am = w.arms;
+    if (am.mark > 0 || am.markKill > 0) {
+      const kill = am.markKill > 0, q = kill ? 1 - am.markKill / FEEL.killMark : 0, r0 = kill ? 6 + Math.round(q * 4) : 5, n = kill ? 4 : 3;
+      const col = kill ? (q < 0.5 ? COL.white : COL.red) : am.markWeak ? COL.amber : COL.white;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let i = 0; i < n; i++) { this.rect(cx + sx * (r0 + i) + 1, cy + sy * (r0 + i) + 1, 1, 1, COL.navy); this.rect(cx + sx * (r0 + i), cy + sy * (r0 + i), 1, 1, col); }
+    }
     // charged blast: a bar under the crosshair while it charges, then a marker on what it will chase
     const pw = w.pw;
     if (w.playerAlive && pw.charge > 0.2) {
       const full = pw.charge >= 1;
       this.rect(cx - 8, cy + 10, 17, 3, COL.navy);
       this.rect(cx - 7, cy + 11, Math.round(15 * pw.charge), 1, full ? (blink ? COL.white : COL.cyan) : COL.cyan);
+      // (W3): the second stage fills a bar of its own under the first
+      if (full && pw.charge2 > 0) { const two = pw.charge2 >= 1; this.rect(cx - 8, cy + 13, 17, 3, COL.navy); this.rect(cx - 7, cy + 14, Math.round(15 * pw.charge2), 1, two ? (blink ? COL.white : COL.amber) : COL.blue); if (two) this.brackets(cx, cy, 15, blink ? COL.amber : COL.white, 4); }
       if (full) {
         this.brackets(cx, cy, 12, blink ? COL.white : COL.cyan, 3);
         const bt = pw.blastTarget;
@@ -287,7 +307,8 @@ export class Hud {
     if (pw.shield > 0) { this.text('SHIELD', 6, sy, COL.cyan); for (let i = 0; i < POWER.shieldHits; i++) { this.frame(46 + i * 8, sy, 6, 6, COL.cyan); if (i < pw.shield) this.rect(47 + i * 8, sy + 1, 4, 4, pw.shield === 1 && blink ? COL.white : COL.cyan); } sy += 9; }
     if (pw.lives > 0) line('LIVES  +' + pw.lives, COL.yellow, -1, false);
     if (pw.rapidT > 0) line('RAPID', COL.orange, pw.rapidT / POWER.rapidTime, pw.rapidT < 2);
-    if (pw.wingT > 0) line('WINGS', COL.pale, pw.wingT / POWER.wingTime, pw.wingT < 3);
+    if (pw.wingT > 0) line(pw.guard ? 'GUARD' : 'WINGS', pw.guard ? COL.green : COL.pale, pw.wingT / POWER.wingTime, pw.wingT < 3);
+    if (pw.modT > 0) line(['', 'PIERCE', 'RICO', 'BOOM'][pw.mod], pw.mod === 1 ? COL.white : pw.mod === 2 ? COL.green : COL.orange, pw.modT / MOD.time, pw.modT < 4); // 0.25 (W8)
     // --- top right: objective and target
     // 0.22: a volley being marked
     // 0.22: a volley being marked: its own line under the notices, where nothing else is written
@@ -332,17 +353,21 @@ export class Hud {
     this.sbar(bb, by + 28, 68, 7, rollK, fl.barrel > 0 ? COL.white : COL.cyan);
     // --- bottom right: weapons
     const wy = touch ? 49 : H - 33, wx = W - 10;
-    const bby = touch ? wy + 26 : wy - 13;
-    for (const ry of [wy, wy + 13, bby]) this.plate(wx - 97, ry - 2, 100, 11, UI.edge, 0);
+    const bby = touch ? wy + 26 : wy - 13, aby = touch ? wy + 39 : wy - 26; // 0.25 (W7): the second weapon has a plate of its own
+    for (const ry of [wy, wy + 13, bby, aby]) this.plate(wx - 97, ry - 2, 100, 11, UI.edge, 0);
+    { const rdy = am.altCd <= 0; this.icon('alt', wx - 89, aby, COL.cyan, false); this.label(ALT.short[am.alt], wx - 78, aby, COL.cyan);
+      if (rdy) this.text('READY', wx, aby, COL.cyan, 2); else this.sbar(wx - 38, aby, 36, 7, 1 - am.altCd / am.altCool, COL.cyan); }
     this.icon('cannon', wx - 89, wy, COL.amber, false); this.icon('missile', wx - 89, wy + 13, COL.amber, false); this.icon('bomb', wx - 89, bby, COL.teal, false);
-    this.label('GUN', wx - 78, wy, COL.amber);
-    this.text(CANNON_NAMES[pw.cannon] + (pw.rapidT > 0 ? ' X2' : ''), wx, wy, pw.cannon > 1 ? COL.white : COL.amber, 2);
+    if (pw.gun === 0) this.label('GUN', wx - 78, wy, COL.amber); // the scatter gun and the lance are named in full instead
+    this.text(gunName(pw.gun, pw.cannon) + (pw.rapidT > 0 ? ' X2' : ''), wx, wy, pw.cannon > 1 ? COL.white : COL.amber, 2);
     this.label('MSL' + (w.missileLevel > 1 ? ' X' + w.missileLevel : ''), wx - 78, wy + 13, COL.amber);
     this.label('BOMB', wx - 78, bby, COL.teal);
     for (let i = 0; i < WEAPON.bombMax; i++) { const bx2 = wx - 8 - (WEAPON.bombMax - 1 - i) * 10; this.frame(bx2, bby, 7, 7, COL.teal); if (i < w.bombs) this.rect(bx2 + 2, bby + 2, 3, 3, w.bomb.active && blink ? COL.white : COL.teal); }
     if (w.missileCd > 0) this.sbar(wx - 38, wy + 13, 36, 7, Math.max(0, 1 - w.missileCd / w.missileCool), COL.amber);
     else if (w.marks.length > 1) this.text('MARKED ' + w.marks.length, wx, wy + 13, blink ? COL.white : COL.amber, 2);
-    else this.text(w.locked ? 'LOCKED' : 'READY', wx, wy + 13, w.locked ? (blink ? COL.white : COL.amber) : COL.amber, 2);
+    else this.text(w.torpReady ? 'TORPEDO' : w.locked ? 'LOCKED' : 'READY', wx, wy + 13, w.locked ? (blink ? COL.white : COL.amber) : COL.amber, 2);
+    // (W5): while the bomb's throw is being held, how much further it can still go
+    if (w.bomb.active && w.bomb.hold) this.rect(wx - 78, bby + 8, Math.round(36 * (1 - w.bomb.held / BOMBAIM.max)), 1, blink ? COL.white : COL.teal);
 
     // --- messages
     if (w.bannerT > 0 && w.bannerTitle) {
@@ -468,7 +493,7 @@ export class Hud {
     const kx = Math.round(s.cx + s.x * 24), ky = Math.round(s.cy + s.y * 24);
     this.rect(kx - 8, ky - 8, 16, 16, COL.navy); this.frame(kx - 8, ky - 8, 16, 16, COL.cyan); this.rect(kx - 2, ky - 2, 4, 4, COL.cyan);
     for (const b of inp.buttons) {
-      const col = b.id === 'fire' ? COL.amber : b.id === 'boost' ? COL.blue : b.id === 'missile' ? COL.orange : b.id === 'bomb' ? COL.teal : b.id === 'brake' ? COL.yellow : COL.white;
+      const col = b.id === 'fire' ? COL.amber : b.id === 'boost' ? COL.blue : b.id === 'missile' ? COL.orange : b.id === 'bomb' ? COL.teal : b.id === 'brake' ? COL.yellow : b.id === 'alt' ? COL.cyan : b.id === 'order' ? COL.green : COL.white;
       const r = b.r;
       this.frame(b.x - r, b.y - r, r * 2, r * 2, COL.navy);
       this.frame(b.x - r + 1, b.y - r + 1, r * 2 - 2, r * 2 - 2, col);

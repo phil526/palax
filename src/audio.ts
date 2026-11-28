@@ -451,6 +451,21 @@ export class Audio {
   charged(): void { this.play('charged', { vol: 0.5, vary: 0 }); }
   blast(): void { this.play('blast', { vol: 0.85, send: 0.3 }); }
   missile(p?: P | null): void { this.play('missile', { vol: p ? 1 : 0.7, p, send: 0.25 }); }
+  // 0.25: the new weapons. No new recordings: each is a sound the game already has, played at another pitch (a suggestion).
+  darts(): void { this.gunSide = -this.gunSide; this.play('laser', { vol: 0.5, pan: this.gunSide * 0.2, rate: 1.32, vary: 0.04, send: 0.1 }); }
+  scatter(): void { this.play('heavy', { vol: 0.6, rate: 1.4, vary: 0.05, send: 0.16 }); this.play('laser', { vol: 0.3, rate: 0.8, vary: 0.05, send: 0.1 }); }
+  lance(): void { this.play('heavy', { vol: 0.7, rate: 0.72, vary: 0.03, send: 0.2 }); this.play('laser', { vol: 0.35, rate: 0.6, vary: 0.02, send: 0.15 }); }
+  charged2(): void { this.play('charged', { vol: 0.55, rate: 1.5, vary: 0 }); }
+  blast2(): void { this.play('blast', { vol: 1, rate: 0.74, send: 0.4 }); }
+  torpReady(): void { this.play('lockOn', { vol: 0.5, rate: 1.5, vary: 0, send: 0 }); this.play('lockOn', { vol: 0.5, rate: 1.5, vary: 0, send: 0, delay: 0.12 }); }
+  torpedo(): void { this.play('missile', { vol: 0.9, rate: 0.6, send: 0.35 }); }
+  railShot(): void { this.play('blast', { vol: 0.8, rate: 1.7, send: 0.3 }); this.play('heavy', { vol: 0.7, rate: 0.5, vary: 0, send: 0.3 }); }
+  chainZap(n: number): void { for (let i = 0; i < n; i++) this.play('deflect', { vol: 0.6, rate: 0.8 + i * 0.12, vary: 0.05, delay: i * 0.045, send: 0.2 }); }
+  flak(): void { this.play('bombAway', { vol: 0.7, rate: 1.5, send: 0.2 }); }
+  flakBurst(p?: P | null): void { this.play('explosion', { vol: 1.2, rate: 1.45, p, vary: 0.05, send: 0.35 }); }
+  zap(): void { this.play('deflect', { vol: 0.3, rate: 1.7, vary: 0.1, gap: 0.08 }); }
+  order(): void { this.play('lockOn', { vol: 0.4, rate: 0.8, vary: 0, send: 0 }); }
+  killTick(): void { this.play('lockTick', { vol: 0.4, rate: 0.6, vary: 0, send: 0, gap: 0.05 }); }
   bombAway(): void { this.play('bombAway', { vol: 0.8, send: 0.25 }); }
   bomb(p?: P | null): void { this.play('bomb', { vol: p ? 1.6 : 1, p, vary: 0.02, send: 0.5 }); }
   boostStart(): void { this.play('boostStart', { vol: 0.7, send: 0.2 }); }

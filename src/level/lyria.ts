@@ -49,7 +49,8 @@ export const LYRIA: LevelDef = {
     [2, 220, [RZ, RZ, RZ, RZ]], [2, 700, [SC, SC, DT, DT]], [2, 1160, [SK, SK, RZ, RZ, RZ]]],
   farPickups: [['repair', 0, 1000, 30, 6], ['bomb', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
   // the last world carries every kind of power-up
-  railPickups: [['cannon', 600, 30, 0], ['rapid', 1200, -34, 6], ['repair', 2000, 36, 6], ['wing', 2700, -30, 8], ['missile', 3300, 32, 8], ['shield', 3800, -32, 4], ['overdrive', 4400, 34, 6], ['repairL', 5000, -30, 4], ['bomb', 5560, 30, 4]],
+  railPickups: [['cannon', 600, 30, 0], ['rapid', 1200, -34, 6], ['repair', 2000, 36, 6], ['wing', 2700, -30, 8], ['missile', 3300, 32, 8], ['shield', 3800, -32, 4], ['overdrive', 4400, 34, 6], ['repairL', 5000, -30, 4], ['bomb', 5560, 30, 4],
+    ['ricochet', 1600, 30, 8], ['explosive', 4700, -32, 6]], // 0.25 (W8): and two weapon mods (a suggestion; Koran has none)
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
   // off the main line: low on the right in the cavern, inside the ring of blue crystals
   hiddenLife: { x: -72, y: 64, z: 3040 },

@@ -148,6 +148,32 @@ export const LEADER = { min: 3, shake: 4.5, score: 150 };
 export const MULTI = { max: 4, dwell: 0.22, cone: 9, cool: 0.35 };
 // Scenery to use: one every `every` units of a run, at most `perZone` in an area. Shot, it takes out what is within `radius`.
 export const PROP = { hp: 12, radius: 95, dmg: 240, big: 70, score: 100, perZone: 4, every: 700, see: 760 };
+// 0.25: the ten weapon ideas (W1 to W10). All suggestions.
+export const FEEL = { mark: 0.14, killMark: 0.3, stop: 0.045, stopBig: 0.085, stopGap: 0.3, flinch: 0.16, push: 1.6 }; // W1: seconds a hit marker and a kill marker show; seconds the picture holds on a kill (a big one), and the least time between two holds; an enemy's flinch
+export const BLAST2 = { time: 1.2, damage: 85, splash: 42, radius: 82, size: 1.6 }; // W3: the second stage: seconds of hold after the first, and what the bigger blast does
+export const TORPEDO = { hold: 2, damage: 95, perLevel: 35, splash: 0.5, radius: 46, speed: 100, turn: 80, cool: 1.5, life: 8 }; // W4: seconds of unbroken lock; damage (and more for each missile level); speed over the ship's own
+export const BOMBAIM = { max: 2.4, after: 0.3, patch: 70, burn: 4.5, dps: 34, tick: 0.25, low: 70 }; // W5: seconds the bomb can be held in flight, seconds from letting go to the burst; the burning patch
+// W6: the three cannons. `rate` shots a second, `dmg` a bolt, `n` bolts a shot, `cone` degrees, `speed` and `life` of a bolt, `pierce` targets it goes on through. One row for each cannon level.
+export const GUNS = {
+  names: ['BLASTER', 'SCATTER', 'LANCE'], cost: [0, 300, 500],
+  scatter: [{ rate: 3.2, dmg: 4, n: 5, cone: 6.5, life: 0.8 }, { rate: 3.2, dmg: 4, n: 7, cone: 7.5, life: 0.85 }, { rate: 3.4, dmg: 4.5, n: 9, cone: 8.5, life: 0.9 }],
+  lance: [{ rate: 2.2, dmg: 26, pierce: 1, speed: 760 }, { rate: 2.2, dmg: 34, pierce: 2, speed: 760 }, { rate: 2.4, dmg: 42, pierce: 3, speed: 760 }],
+};
+// W7: the second weapon. `cool` seconds between shots.
+export const ALT = {
+  names: ['RAIL SHOT', 'CHAIN LIGHTNING', 'FLAK BURST'], short: ['RAIL', 'CHAIN', 'FLAK'],
+  rail: { cool: 3.5, dmg: 55, range: 900, wide: 3 },
+  chain: { cool: 5, dmg: [42, 32, 24, 18, 12], cone: 13, range: 560, jump: 180 },
+  flak: { cool: 4, dmg: 36, radius: 85, reach: 270, speed: 420, near: 34 },
+};
+// W8: weapon mods from pick-ups (Velta on). One at a time, for `time` seconds.
+export const MOD = { time: 20, pierce: 2, bounce: 230, bounceK: 0.7, boom: 28, boomK: 0.5 };
+// W9: wing drones on guard shoot down what is coming at the ship.
+export const GUARD = { range: 150, every: 0.3 };
+// W10: weapons grow with use: kills needed for each rank, and the damage a rank adds. The cannons make most kills, so their ranks need three times as many.
+export const RANKS = { at: [10, 25, 50, 100, 200], cannonK: 3, per: 0.03, arms: ['cannon', 'missile', 'bomb', 'blast', 'alt'] as const, names: { cannon: 'CANNONS', missile: 'MISSILES', bomb: 'PLASMA BOMBS', blast: 'CHARGED BLAST', alt: 'SECOND WEAPON' } };
+export type ArmId = typeof RANKS.arms[number];
+export const rankOfArm = (arm: ArmId, kills: number): number => { let r = 0; for (const n of RANKS.at) if (kills >= n * (arm === 'cannon' ? RANKS.cannonK : 1)) r++; return r; };
 export const ARENA = { start: far(5800), x: 345 * ARENA_K, z0: far(5835), z1: far(6990), y: 300, cz: far(6430) };
 
 // Reinforcements in the boss arena, one row for each part of the fight: the fight begins, a part of

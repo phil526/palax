@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { Audio, MUSIC_TEST, SOUND_TEST, VOICE_TEST } from './audio';
 import { spoken } from './audio/lines';
 import { REC } from './audio/recorded';
-import { RES_PRESETS, TUNE } from './config';
+import { ALT, ArmId, GUNS, RANKS, RES_PRESETS, TUNE, rankOfArm } from './config';
 import { ChaseCamera, VIEWS } from './game/camera';
 import { Controls, Input } from './game/input';
 import { World } from './game/world';
@@ -28,11 +28,11 @@ import { Menu, drawMenu, updateMenu } from './ui/menus';
 import { ART, ArtKey, GALLERY, GalleryItem, WORLD_ART, preload } from './assets';
 import { AnimeUI, Card } from './ui/anime';
 
-const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, bomb: false, dodge: 0 };
+const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, bomb: false, dodge: 0, alt: false, order: false, bombHeld: false };
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.24';
+export const VERSION = '0.25';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -148,7 +148,7 @@ class Game {
     this.chase.shakeOn = s.shake; this.chase.view = s.view;
     this.audio.setVolume(s.volume); this.audio.setMusic(s.music); this.audio.setVoice(s.voice); this.audio.setRecorded(s.recorded);
     this.px.integer = s.integer; this.px.layout(); this.px.setInk(s.ink);
-    this.px.setGlow(s.glow); this.px.shadows = s.shadows; this.px.mirrors = s.mirrors; this.world.fx.impactOn = s.impact; this.chase.moves = s.camMoves;
+    this.px.setGlow(s.glow); this.px.shadows = s.shadows; this.px.mirrors = s.mirrors; this.world.fx.impactOn = s.impact; this.chase.moves = s.camMoves; this.world.hitStop = s.hitStop;
     saveSettings(s);
   }
 
@@ -321,6 +321,7 @@ class Game {
   private fitShip(): void {
     const s = this.settings, w = this.world;
     w.up = s.upgrades;
+    w.fit.gun = s.gun; w.fit.alt = s.alt; w.arms.base = s.arms; // 0.25: the cannon and second weapon fitted in the hangar, and the kills each weapon has behind it
     w.want.art = s.art; w.want.marks = Math.min(20, Math.floor(s.kills / SHIP_LOOK.marksPer)); w.want.bosses = Math.min(5, s.cleared.length);
   }
 
@@ -337,6 +338,7 @@ class Game {
         },
         quiet: true,
       })),
+      { label: () => 'WEAPONS  ' + GUNS.names[s.gun] + ' / ' + ALT.short[s.alt], act: () => this.open(this.weaponsMenu()) },
       { label: () => 'STRIP THE SHIP  (ALL SALVAGE BACK)', disabled: () => spent(s.upgrades) === 0, act: () => { s.salvage += spent(s.upgrades); s.upgrades = {}; saveSettings(s); } },
       { label: () => 'BACK', act: () => this.back() },
     ], {
@@ -346,17 +348,61 @@ class Game {
         return {
           art: 'sunlanceSheet', heading: 'SUNLANCE N-01', sub: 'PILOT: NERO   /   SALVAGE ' + s.salvage,
           rows: [['HULL', 'WHITE AND GRAPHITE, ORANGE TRIM'], ['ENGINES', 'TWIN, BLUE'], ['CRUISE / BOOST SPEED', TUNE.cruise + ' / ' + TUNE.boostSpeed],
-            ['ARMOUR', String(100 + 10 * lv('armour'))], ['WEAPONS', 'TWIN CANNONS, LOCK-ON MISSILES, PLASMA BOMBS']],
+            ['ARMOUR', String(100 + 10 * lv('armour'))], ['WEAPONS', GUNS.names[s.gun] + ' CANNONS, MISSILES, BOMBS, ' + ALT.names[s.alt]]],
           textHead: u ? u.name : 'UPGRADES',
-          text: [u ? u.text + '.' : m.sel === UPGRADES.length ? 'TAKES EVERY UPGRADE OFF AGAIN AND GIVES THE SALVAGE BACK.' : 'SALVAGE COMES FROM SCORE AND MEDALS.',
+          text: [u ? u.text + '.' : m.sel === UPGRADES.length ? 'CHOOSE THE CANNON AND THE SECOND WEAPON, AND SEE HOW EACH WEAPON HAS GROWN.' : m.sel === UPGRADES.length + 1 ? 'TAKES EVERY UPGRADE OFF AGAIN AND GIVES THE SALVAGE BACK.' : 'SALVAGE COMES FROM SCORE AND MEDALS.',
             u ? (l >= u.max ? 'FITTED IN FULL.' : s.salvage < COST[l] ? 'NEEDS ' + (COST[l] - s.salvage) + ' MORE SALVAGE.' : 'PRESS TO FIT LEVEL ' + (l + 1) + '.') : ''].filter((x) => x),
         };
       },
       lines: (): [string, string][] => {
         const u = UPGRADES[m.sel], l = u ? upLevel(s.upgrades, u.id) : 0;
         return [['SALVAGE  ' + s.salvage, COL.amber],
-          [u ? u.text : m.sel === UPGRADES.length ? 'TAKES EVERY UPGRADE OFF AGAIN.' : 'SALVAGE COMES FROM SCORE AND MEDALS.', COL.pale],
+          [u ? u.text : m.sel === UPGRADES.length ? 'CANNON, SECOND WEAPON AND WEAPON RANKS.' : m.sel === UPGRADES.length + 1 ? 'TAKES EVERY UPGRADE OFF AGAIN.' : 'SALVAGE COMES FROM SCORE AND MEDALS.', COL.pale],
           [u ? (l >= u.max ? 'FITTED IN FULL.' : s.salvage < COST[l] ? 'NEEDS ' + (COST[l] - s.salvage) + ' MORE SALVAGE.' : 'PRESS TO FIT LEVEL ' + (l + 1) + '.') : '', COL.steel]];
+      },
+    });
+    return m;
+  }
+
+  // ---- 0.25 (W6, W7, W10): the weapons bench. All of it a suggestion: the brief names no cannon types, no second weapon and no weapon ranks.
+  private weaponsMenu(): Menu {
+    const s = this.settings;
+    const GUN_TEXT = ['EVEN ALL ROUND. POWER-UPS TAKE IT FROM TWIN TO WIDE TO HEAVY.', 'A WIDE CONE OF SHORT-RANGE PELLETS. BEST CLOSE IN AND AGAINST A CROWD.', 'ONE SLOW-FIRING, FAST, HARD BOLT THAT GOES ON THROUGH WHAT IT HITS.'];
+    const ALT_TEXT = ['ONE STRAIGHT SHOT THROUGH EVERYTHING ON ITS LINE. READY AGAIN IN ' + ALT.rail.cool + ' SECONDS.', 'STRIKES WHAT IS NEAREST THE CROSSHAIR, THEN JUMPS TO UP TO FOUR MORE. ' + ALT.chain.cool + ' SECONDS.', 'A SHELL THAT BURSTS BESIDE ITS TARGET AND CLEARS ENEMY SHOTS AROUND IT. ' + ALT.flak.cool + ' SECONDS.'];
+    const rk = (arm: ArmId) => { const n = s.arms[arm] ?? 0, r = rankOfArm(arm, n), k = arm === 'cannon' ? RANKS.cannonK : 1; return 'RANK ' + r + '  +' + Math.round(r * RANKS.per * 100) + '%' + (r < RANKS.at.length ? '   NEXT AT ' + RANKS.at[r] * k + ' KILLS (' + n + ')' : '   ' + n + ' KILLS'); };
+    const how = (): string => { const d = this.input.device; return d === 'pad' ? 'RIGHT STICK CLICK' : d === 'touch' ? 'THE ALT BUTTON' : this.input.keyLabel('alt') + ' OR THE MIDDLE MOUSE BUTTON'; };
+    const m: Menu = new Menu('WEAPONS', [
+      ...GUNS.names.map((name, i) => ({
+        label: () => 'CANNON  ' + name.padEnd(9, ' ') + (s.gun === i ? 'FITTED' : s.guns.includes(i) ? 'OWNED' : String(GUNS.cost[i]).padStart(4, ' ')),
+        act: () => {
+          if (!s.guns.includes(i)) { if (s.salvage < GUNS.cost[i]) { this.audio.deny(); return; } s.salvage -= GUNS.cost[i]; s.guns.push(i); }
+          s.gun = i; saveSettings(s); this.audio.pickup();
+        },
+        quiet: true,
+      })),
+      ...ALT.names.map((name, i) => ({
+        label: () => 'SECOND  ' + name.padEnd(16, ' ') + (s.alt === i ? 'FITTED' : ''),
+        act: () => { s.alt = i; saveSettings(s); this.audio.pickup(); },
+        quiet: true,
+      })),
+      { label: () => 'BACK', act: () => this.back() },
+    ], {
+      w: 300, back: () => this.back(), screen: 'hangar',
+      card: (): Card => {
+        const g = m.sel < 3, a = m.sel >= 3 && m.sel < 6, i = g ? m.sel : m.sel - 3;
+        return {
+          art: 'sunlanceSheet', heading: 'WEAPONS', sub: 'SALVAGE ' + s.salvage + '   /   ' + GUNS.names[s.gun] + ' AND ' + ALT.names[s.alt],
+          rows: RANKS.arms.map((arm) => [RANKS.names[arm], rk(arm)] as [string, string]),
+          textHead: g ? GUNS.names[i] + ' CANNONS' : a ? ALT.names[i] : 'WEAPON RANKS',
+          text: g ? [GUN_TEXT[i], s.guns.includes(i) ? (s.gun === i ? 'FITTED.' : 'PRESS TO FIT.') : s.salvage < GUNS.cost[i] ? 'NEEDS ' + (GUNS.cost[i] - s.salvage) + ' MORE SALVAGE.' : 'PRESS TO BUY AND FIT FOR ' + GUNS.cost[i] + ' SALVAGE.']
+            : a ? [ALT_TEXT[i], 'FIRED WITH ' + how() + '.'] : ['EVERY KILL WITH A WEAPON COUNTS TOWARD ITS NEXT RANK. EACH RANK ADDS ' + Math.round(RANKS.per * 100) + '% TO ITS DAMAGE, FOR GOOD.'],
+        };
+      },
+      lines: (): [string, string][] => {
+        const g = m.sel < 3, a = m.sel >= 3 && m.sel < 6, i = g ? m.sel : m.sel - 3;
+        return [['SALVAGE  ' + s.salvage, COL.amber],
+          [g ? GUN_TEXT[i] : a ? ALT_TEXT[i] : 'EACH RANK: +' + Math.round(RANKS.per * 100) + '% DAMAGE FOR THAT WEAPON.', COL.pale],
+          ...RANKS.arms.map((arm) => [RANKS.names[arm].padEnd(14, ' ') + rk(arm), COL.steel] as [string, string])];
       },
     });
     return m;
@@ -473,18 +519,23 @@ class Game {
         ['LEFT CLICK / ' + k('fire') + '  FIRE     RIGHT CLICK / ' + k('lock') + '  HOLD LOCK', COL.white],
         [k('missile') + '  MISSILE, NEEDS A LOCK     ' + k('bomb') + '  PLASMA BOMB', COL.white],
         [k('dodgeL') + ' ' + k('dodgeR') + ' OR DOUBLE-TAP A SIDE KEY  BARREL ROLL, DEFLECTS FIRE', COL.white],
+        [k('alt') + ' / MIDDLE CLICK  SECOND WEAPON     ' + k('order') + '  WING DRONES: ATTACK OR GUARD', COL.white],
         ['ARROWS  MOVE WITHOUT MOUSE   ESC  PAUSE   HOLD R  RESTART   ' + k('view').split('/')[0] + '  CAMERA', COL.white],
         ['CONTROLLER', COL.cyan],
         ['LEFT STICK / D-PAD MOVE AND AIM  RIGHT STICK BANK  RT FIRE  LT LOCK', COL.white],
-        ['A MISSILE  Y BOMB  X / B OR STICK CLICK BARREL ROLL  LB BRAKE  RB BOOST', COL.white],
+        ['A MISSILE  Y BOMB  X / B BARREL ROLL  LB BRAKE  RB BOOST', COL.white],
+        ['RIGHT STICK CLICK  SECOND WEAPON     LEFT STICK CLICK  DRONE ORDERS', COL.white],
         ['BACK / VIEW BUTTON  CAMERA: CHASE, FAR, COCKPIT', COL.white],
         ['TOUCH', COL.cyan],
         ['LEFT STICK MOVE AND AIM  <ROLL ROLL> BARREL ROLL  FIRE MSL BMB BST BRK LCK  CAM', COL.white],
+        ['ALT SECOND WEAPON  DRN DRONE ORDERS', COL.white],
         ['FLYING', COL.cyan],
         ['THE CANYON IS ON RAILS: MOVE TO DODGE AND AIM, BRAKE TO LINE UP.', COL.pale],
         ['AT THE RIG YOU FLY FREE. LEAVE THE ARENA AND THE SHIP ROLLS BACK.', COL.pale],
         ['HOLD FIRE: CANNONS KEEP FIRING, A BLAST CHARGES. LET GO TO LAUNCH.', COL.pale],
         ['HOLD LOCK AND SWEEP UP TO FOUR TARGETS. LET GO: ONE MISSILE AT EACH.', COL.pale],
+        ['KEEP FIRE HELD PAST FULL FOR A BIGGER BLAST. KEEP ONE LOCK 2 SECONDS: TORPEDO.', COL.pale],
+        ['HOLD THE BOMB BUTTON TO THROW IT FURTHER. SET OFF LOW, IT LEAVES FIRE.', COL.pale],
         ['QUICK KILLS BUILD A CHAIN TO X5. A HIT BREAKS IT. SHOOT A LEADER FIRST.', COL.pale],
         ['PICK-UPS: GUN CANNONS, M MISSILES, B BOMBS, + ARMOUR, SHLD BUBBLE,', COL.pale],
         ['BOOST, RAPID FIRE, WING DRONES, 1UP. GOLD RINGS IN A ROW: MORE ARMOUR.', COL.pale],
@@ -535,6 +586,7 @@ class Game {
       tog('CAST SHADOWS', () => s.shadows, (v) => (s.shadows = v)),
       tog('REFLECTIONS', () => s.mirrors, (v) => (s.mirrors = v)),
       tog('IMPACT FRAMES', () => s.impact, (v) => (s.impact = v)),
+      tog('FREEZE ON A KILL', () => s.hitStop, (v) => (s.hitStop = v)),
       tog('CAMERA MOVES', () => s.camMoves, (v) => (s.camMoves = v)),
       tog('SCALING', () => s.integer, (v) => (s.integer = v), 'INTEGER ONLY', 'FILL WINDOW'),
       num('MOUSE SENSITIVITY', () => s.sens, (v) => (s.sens = v), 0.1, 0.3, 2.5, (v) => v.toFixed(1)),
@@ -706,6 +758,8 @@ class Game {
     const slow = fx.slowT > 0 && this.mode === 'play' && !this.menu;
     this.audio.slow(slow ? Math.min(1, fx.slowT / 0.35) : 0); // and the sound drops with it
     if (slow) { fx.slowT = Math.max(0, fx.slowT - dt); dt *= 1 - 0.68 * Math.min(1, fx.slowT / 0.35); }
+    // 0.25 (W1): a kill holds the picture still for a few hundredths of a second
+    if (fx.stopT > 0) { if (this.mode === 'play' && !this.menu && !this.frozen) { fx.stopT = Math.max(0, fx.stopT - real); dt *= 0.04; } else fx.stopT = 0; }
 
     // debug keys
     if (inp.keyHit('F3')) this.debug = !this.debug;
@@ -740,7 +794,9 @@ class Game {
       if (!this.endShown && (w.complete || w.failed) && !this.menu) {
         this.endShown = true; w.freezePlayer = true;
         this.newPaints = this.earnPaints();
-        this.settings.kills += w.stats.kills; saveSettings(this.settings); // 0.24 (S9): every kill counts toward the marks under the canopy
+        this.settings.kills += w.stats.kills;
+        for (const arm of RANKS.arms) this.settings.arms[arm] = w.arms.total(arm); // 0.25 (W10): and toward the rank of the weapon that made it
+        w.arms.got = {}; saveSettings(this.settings); // 0.24 (S9): every kill counts toward the marks under the canopy
         if (w.complete) this.record();
         this.open(this.endMenu(w.complete), false);
       }
@@ -929,12 +985,12 @@ class Game {
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
         if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch && !w.brief) {
-          h.text('HOLD FIRE TO CHARGE A BLAST, LET GO TO FIRE IT', h.w / 2, h.h - 58, COL.cyan, 1);
+          h.text('HOLD FIRE TO CHARGE A BLAST, LET GO TO FIRE IT', h.w / 2, h.h - 72, COL.cyan, 1);   // clear of the fourth weapon plate
           const d = this.input.device;
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']
             : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT RED BRACKETS   TAP ROLL TO BARREL ROLL']
             : ['MOUSE OR ARROWS MOVE AND AIM   S BRAKE   SHIFT BOOST', 'CLICK OR J FIRE   SPACE MISSILE   ' + this.input.keyLabel('dodgeL') + ' / ' + this.input.keyLabel('dodgeR') + ' BARREL ROLL'];
-          h.text(l[0], h.w / 2, h.h - 78, COL.white, 1); h.text(l[1], h.w / 2, h.h - 68, COL.pale, 1);
+          h.text(l[0], h.w / 2, h.h - 92, COL.white, 1); h.text(l[1], h.w / 2, h.h - 82, COL.pale, 1);
         }
         if (this.debug) h.debug(w, this.fps, this.tris);
         if (this.menu && !dom) h.dither();
@@ -964,7 +1020,7 @@ function boot(): void {
         sound: { spoken, REC },
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames
-        sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.bomb = false; cc.dodge = 0; } },
+        sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.bomb = false; cc.dodge = 0; cc.alt = false; cc.order = false; } },
       };
     }
   } catch (e) {

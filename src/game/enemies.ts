@@ -7,6 +7,7 @@ import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, SHIELDER_SCAL
 import { voxMaterial } from '../render/materials';
 import { VoxModel } from '../render/voxel';
 import { D2R, Target, clamp, ease, faceAlong, rand, turnToward } from './types';
+import { FEEL } from '../config';
 import type { RailPoint } from './flight';
 import type { World } from './world';
 
@@ -191,7 +192,9 @@ export class Enemy implements Target {
     this.hp -= dmg; this.flash = 1;
     // sparks thrown back toward whoever fired
     v1.copy(at).sub(this.w.flight.pos).normalize();
-    this.w.particles.hit(at.x, at.y, at.z, v1.x, v1.y, v1.z, C.orange, 5);
+    // 0.25 (W1): more sparks the harder the hit, and the machine is knocked back for a moment (a look only: where it can be hit does not move)
+    this.w.particles.hit(at.x, at.y, at.z, v1.x, v1.y, v1.z, C.orange, clamp(Math.round(3 + dmg * 0.3), 3, 16));
+    this.flinch = FEEL.flinch; this.flinchK = clamp(0.35 + dmg / 30, 0.35, 1); this.flinchDir.copy(v1); this.flinchSide = Math.random() < 0.5 ? -1 : 1; this.flinches++;
     if (this.hp <= 0) { this.die(); return; }
     this.wear();
     this.w.audio.hit(this.pos);
@@ -272,7 +275,19 @@ export class Enemy implements Target {
     this.w.onEnemyEscaped(this);
   }
 
+  // 0.25 (W1): the flinch. Seconds left, how hard, which way it was knocked, which way it rolls, and how many it has had (tests).
+  flinch = 0; flinches = 0; private flinchK = 0; private flinchDir = new THREE.Vector3(); private flinchSide = 1;
   update(dt: number): void {
+    this.move(dt);
+    if (this.flinch <= 0) return;
+    this.flinch = Math.max(0, this.flinch - dt);
+    if (!this.alive || this.kind === 'turret') return;
+    // out and back: quick away from the shot, slower home
+    const q = 1 - this.flinch / FEEL.flinch, k = Math.sin(Math.min(1, q * 1.6) * Math.PI) * (1 - q * 0.5) * this.flinchK;
+    this.group.position.addScaledVector(this.flinchDir, k * FEEL.push * this.size);
+    if (this.kind !== 'shielder') this.group.rotateZ(k * 0.22 * this.flinchSide);
+  }
+  private move(dt: number): void {
     this.flash = Math.max(0, this.flash - dt * 6);
     this.shieldFlash = Math.max(0, this.shieldFlash - dt * 5);
     this.mat.uniforms.uFlash.value = this.flash > 0.3 ? 1 : 0;

@@ -11,6 +11,8 @@ await p.waitForFunction('window.__palax', null, { timeout: 60000 });
 await p.waitForTimeout(500);
 await p.evaluate(() => { window.__palax.world.skipIntro = false; }); // the pilot sits through the boss intro like a player
 // BOSS=1 starts at the arena; HURT=1 lists what hit the ship (dev server only: it reads function names)
+// GUN=0..2 and ALT=0..2 fit a cannon and a second weapon (0.25); the pilot fires the second weapon whenever it is ready
+if (process.env.GUN || process.env.ALT) await p.evaluate(([g, a]) => { const w = window.__palax.world; w.fit.gun = g; w.fit.alt = a; w.pw.gun = g; w.arms.alt = a; window.__fit = [g, a]; }, [+(process.env.GUN || 0), +(process.env.ALT || 0)]);
 if (process.env.BOSS) await p.evaluate(() => { window.__palax.world.warp(5); });
 if (process.env.HURT) await p.evaluate(() => { const w = window.__palax.world, d0 = w.damagePlayer.bind(w); window.__hurt = []; w.damagePlayer = (n, ...r) => { const hp = w.hp; d0(n, ...r); if (w.hp < hp) { const st = (new Error().stack || '').split('\n').slice(2, 5).map((l) => l.trim().split(' ')[1]).join(' < '); const o = w.boss.origin, f = w.flight.pos; window.__hurt.push(`t=${w.time.toFixed(1)} -${(hp - w.hp).toFixed(0)} ${w.boss.state} at ${Math.round(f.x - o.x)},${Math.round(f.y - o.y)},${Math.round(f.z - o.z)} ${st}`); } }; });
 await p.evaluate((skill) => {
@@ -56,7 +58,7 @@ await p.evaluate((skill) => {
       const z = f.railZ + f.speed * look, r = f.rail(z), x = r.x - f.offX, y = r.y + f.offY;
       if (w.ground(x, z) > y - 12 || w.level.solidAt(x, y, z, 11)) { yaw = cl(-f.offX / 8, -1, 1); pitch = cl(-f.offY / 8, -1, 1); if (Math.abs(f.offX) < 6 && Math.abs(f.offY) < 6) pitch = 1; break; }
     }
-    const c = { pitch, yaw, roll: 0, throttle: 0, boost: false, fire, lock: false, missile: w.locked && w.missileCd <= 0, bomb: false, dodge: 0 };
+    const c = { pitch, yaw, roll: 0, throttle: 0, boost: false, fire, lock: false, missile: w.locked && w.missileCd <= 0, bomb: false, dodge: 0, alt: fire && !!tgt && w.arms.altCd <= 0 };
     // brake to line up on something tough
     if (tgt && tgt.hp > 60 && best < 420) c.throttle = -1;
     // plasma bomb on the gunship or on a group
@@ -97,7 +99,7 @@ await p.evaluate((skill) => {
     if (pos.y > 235) d.y -= (pos.y - 235) * 0.04;
     d.normalize();
     const l = d.applyQuaternion(f.q.clone().invert());
-    const c = { pitch: cl(l.y * 3.2, -1, 1), yaw: cl(-l.x * 3.2, -1, 1), roll: 0, throttle: 0, boost: false, fire: !!tgt && !fetch && l.z > 0.99, lock: false, missile: w.locked && w.missileCd <= 0, bomb: false, dodge: 0 };
+    const c = { pitch: cl(l.y * 3.2, -1, 1), yaw: cl(-l.x * 3.2, -1, 1), roll: 0, throttle: 0, boost: false, fire: !!tgt && !fetch && l.z > 0.99, lock: false, missile: w.locked && w.missileCd <= 0, bomb: false, dodge: 0, alt: !!tgt && !fetch && l.z > 0.99 && w.arms.altCd <= 0 };
     if (l.z < 0) c.yaw = l.x > 0 ? -1 : 1;
     if (w.bombs > 0 && !w.bomb.active && tgt && !fetch && best < 330 && best > 160 && l.z > 0.985) { c.bomb = true; window.__bot.bombs++; }
     if (skill > 0.5 && f.barrelCd <= 0 && w.bolts.some((q) => q.active && q.owner === 1 && Math.hypot(q.x - pos.x, q.y - pos.y, q.z - pos.z) < 60)) c.dodge = Math.random() < 0.5 ? 1 : -1;

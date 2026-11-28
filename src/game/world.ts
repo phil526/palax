@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { ARENA, ARENA_WAVES, CHAIN, FIGHT, LEADER, MULTI, PLAYER, POWER, TUNE, WEAPON } from '../config';
+import { ARENA, ARENA_WAVES, ArmId, BOMBAIM, CHAIN, FIGHT, LEADER, MOD, MULTI, PLAYER, POWER, TORPEDO, TUNE, WEAPON } from '../config';
 import { C } from '../palette';
 import { Audio } from '../audio';
 import { nero } from '../entities/models';
 import { Fit, GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, turntableModel } from '../entities/sunlance';
 import { ShipLook } from './shiplook';
+import { Arms } from './arms';
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
 import { far, ins } from '../level/far';
 import { MOMENTS, RADIO } from '../story';
@@ -17,7 +18,7 @@ import { LANE, PILLARS, routeAt, setTerrain } from '../level/terrain';
 import { ARENAS, TURRET_SPOTS } from '../level/arenas';
 import { Arena } from './arena';
 import { Ambient } from './ambient';
-import { BoltRenderer, PLASMA, Particles } from '../render/effects';
+import { BLUE, BoltRenderer, PLASMA, Particles } from '../render/effects';
 import { setTheme, shared, voxMaterial } from '../render/materials';
 import { Boss, makeBoss } from './bosses';
 import { Briefing, Phase } from './briefing';
@@ -27,7 +28,7 @@ import { Fx } from './fx';
 import { Controls } from './input';
 import { Powers } from './powers';
 import { Props } from './props';
-import { Arm, Bolt, D2R, Missile, Target, clamp, rand, turnToward } from './types';
+import { Arm, Bolt, BoltOpt, D2R, Missile, Target, clamp, rand, turnToward } from './types';
 
 export interface Encounter { zone: number; trigZ: number; endZ: number; label: string; active: boolean; cleared: boolean; enemies: Enemy[]; spawned: boolean; wave: number; gapT: number }
 // Waves on the rails come from the level's table, per area: where along the route each one
@@ -44,6 +45,7 @@ const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (
 export interface Stats { kills: number; sent: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number; score: number; ally: number; fight: number; chain?: number; bestChain?: number; leaders?: number; scenery?: number }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), nrm = new THREE.Vector3();
+const vh = new THREE.Vector3(), vb = new THREE.Vector3(); // 0.25: where a hit landed, kept clear of the working vectors
 const UPV = new THREE.Vector3(0, 1, 0);
 const PROBES = [new THREE.Vector3(0, -0.4, 9), new THREE.Vector3(0, 0, -6), new THREE.Vector3(6, -0.3, -4), new THREE.Vector3(-6, -0.3, -4), new THREE.Vector3(0, -1.4, 0)];
 const PAD_REST = 5.1; // the ship's middle above the pad when it stands on its gear (0.24: it stood 4.6 on its belly)
@@ -63,6 +65,10 @@ export class World {
   fx: Fx;
   amb: Ambient; // 0.23: weather, the far battle, and what blasts leave on the ground
   look: ShipLook; // 0.24: the ship ideas S1 to S10 (looks only)
+  arms: Arms; // 0.25: the second weapon, the burning patch, drone guard, hit feel and weapon ranks
+  // 0.25: what the hangar has fitted (W6, W7), whether a kill freezes the picture for a moment (W1), and the weapon whose hit is being worked out (W10)
+  fit = { gun: 0, alt: 0 }; hitStop = true; arm: ArmId | null = null;
+  torpT = 0; torpReady = false; torps = 0; // W4: seconds the lock has been held on one target, and torpedoes fired
   want = { art: 0, marks: 0, bosses: 0 }; // 0.24 (S9): nose art, kill marks and boss marks, from the saved campaign
   boss!: Boss;
   arena!: Arena; // the boss arena's cover, devices and changing ground (0.19)
@@ -111,7 +117,7 @@ export class World {
   pickups: Pickup[] = [];
   missileLevel = 1; bombs = WEAPON.bombStart;
   private saved = { missileLevel: 1, bombs: WEAPON.bombStart };
-  bomb = { active: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0 };
+  bomb = { active: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, held: 0, hold: false, mark: new THREE.Vector3() }; // 0.25 (W5): held: seconds the throw has been stretched; mark: where it will go off
   flashT = 0; // plasma flash
   got: { kind: PickupKind; t: number } = { kind: 'bomb', t: 0 }; // the pick-up just collected (HUD icon)
   private pickupMat = voxMaterial({ unlit: true, fogAmt: 0.5 });
@@ -147,6 +153,7 @@ export class World {
     this.fx = new Fx(this);
     this.amb = new Ambient(this); this.scene.add(this.amb.dull.mesh, this.amb.scarMesh);
     this.look = new ShipLook(this);
+    this.arms = new Arms(this);
     this.particles.onBoom = (x, y, z, size, col) => { this.fx.boom(x, y, z, size, col); this.look.boom(x, y, z, size, col); };
     this.reset(false);
   }
@@ -294,6 +301,7 @@ export class World {
     this.hitCd = 1; this.hurtFlash = 0; this.hurtDir.t = 0; this.deadT = 0; this.missileCd = 0;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
     this.marks.length = 0; this.markCand = null; this.markT = 0; this.lockHeld = false; this.volleys = 0;
+    this.arms.reset(keep); this.arms.alt = this.fit.alt; this.torpT = 0; this.torpReady = false; this.arm = null; if (!keep) this.torps = 0;
     Object.assign(this.chain, keep ? { n: 0, mult: 1, t: 0, pop: 0, lost: 0 } : { n: 0, mult: 1, t: 0, best: 1, sum: 0, kills: 0, bonus: 0, pop: 0, lost: 0 }); this.partsSeen = 0;
     if (!keep) this.leaderHints = 0;
     this.props.reset(keep ? CHECKPOINT.z : -1e9);
@@ -610,7 +618,8 @@ export class World {
     this.updateLock(dt, c);
     this.updateMarks(dt, c);
     this.updateBolts(dt);
-    this.updateBomb(dt);
+    this.updateBomb(dt, c);
+    this.arms.update(dt);
     this.specials();
     this.pw.update(dt);
     this.updateMissiles(dt);
@@ -860,22 +869,24 @@ export class World {
   }
 
   // ---- weapons -----------------------------------------------------------------------
-  spawnBolt(x: number, y: number, z: number, dir: THREE.Vector3, speed: number, dmg: number, owner: number, col: number, len: number, wid: number, life = 0): void {
+  spawnBolt(x: number, y: number, z: number, dir: THREE.Vector3, speed: number, dmg: number, owner: number, col: number, len: number, wid: number, life = 0, o?: BoltOpt): void {
     if (owner === 1 && this.rails && z < this.flight.pos.z + 12) return; // nothing fires from behind on the rails
     for (const b of this.bolts) {
       if (b.active) continue;
       b.active = true; b.tgt = null; b.x = x; b.y = y; b.z = z; b.vx = dir.x * speed; b.vy = dir.y * speed; b.vz = dir.z * speed;
       b.life = life > 0 ? life : owner === 0 || owner === 2 ? WEAPON.boltLife : owner === 3 ? 1.1 : ENEMY_BOLT_LIFE; b.dmg = dmg; b.owner = owner; b.col = col; b.len = len; b.wid = wid;
+      b.life0 = b.life; b.kind = o?.kind ?? 0; b.pierce = o?.pierce ?? 0; b.mod = o?.mod ?? 0; b.share = o?.share ?? 1; b.last = null;
       return;
     }
   }
 
-  private spawnMissile(pos: THREE.Vector3, dir: THREE.Vector3, owner: number, target: Target | null, speed: number, turn: number, dmg: number, life: number, drop = 0): void {
+  private spawnMissile(pos: THREE.Vector3, dir: THREE.Vector3, owner: number, target: Target | null, speed: number, turn: number, dmg: number, life: number, drop = 0): Missile | null {
     for (const m of this.missiles) {
       if (m.active) continue;
-      m.active = true; m.pos.copy(pos); m.dir.copy(dir).normalize(); m.owner = owner; m.target = target; m.speed = speed; m.turn = turn; m.dmg = dmg; m.life = life; m.smokeT = 0; m.tracking = true; m.drop = drop;
-      return;
+      m.active = true; m.pos.copy(pos); m.dir.copy(dir).normalize(); m.owner = owner; m.target = target; m.speed = speed; m.turn = turn; m.dmg = dmg; m.life = life; m.smokeT = 0; m.tracking = true; m.drop = drop; m.torp = false;
+      return m;
     }
+    return null;
   }
   spawnEnemyMissile(pos: THREE.Vector3, dir: THREE.Vector3): void {
     if (this.rails && pos.z < this.flight.pos.z + 60) return;
@@ -890,6 +901,7 @@ export class World {
     if (c.missile) {
       if (this.missileCd > 0) { /* still cooling */ }
       else if (this.marks.length > 1) this.volley();
+      else if (this.locked && this.lockTarget && this.lockTarget.alive && this.torpReady) this.torpedo(this.lockTarget);
       else if (this.locked && this.lockTarget && this.lockTarget.alive) {
         this.missileCd = this.missileCool;
         // one homing missile per power level, spread over what is in view
@@ -908,11 +920,41 @@ export class World {
       if (this.bomb.active) this.detonate();
       else if (this.bombs > 0) {
         this.bombs--;
-        const b = this.bomb; b.active = true; b.life = WEAPON.bombFuse; b.speed = fl.speed + 190; b.dir.copy(fl.fwd);
+        const b = this.bomb; b.active = true; b.life = WEAPON.bombFuse; b.speed = fl.speed + 190; b.dir.copy(fl.fwd); b.held = 0; b.hold = true;
         v1.set(0, -1.2, 7); fl.local(v1, b.pos);
         this.audio.bombAway(); this.shake(0.25);
       } else { this.say('NO PLASMA BOMBS', C.red, 0.9); this.audio.deny(); }
     }
+    this.arms.fire(c);
+    // 0.25 (W9): the wing drones change between attacking with the ship and guarding it
+    if (c.order) {
+      if (this.pw.wingT > 0) { this.pw.guard = !this.pw.guard; this.say(this.pw.guard ? 'WING DRONES: GUARD' : 'WING DRONES: ATTACK', C.pale, 1.6); this.audio.order(); }
+      else { this.say('NO WING DRONES', C.red, 0.9); this.audio.deny(); }
+    }
+  }
+
+  // ---- 0.25: every hit by one of the ship's own weapons comes through here, so that the hit can be felt (W1)
+  // and the weapon credited (W10). `weak`: the multiplier for a weapon used on what it is best against.
+  strike(t: Target, dmg: number, at: THREE.Vector3, arm: ArmId, weak = 1): boolean {
+    const was = t.alive, hp = t.hp, prev = this.arm;
+    vh.copy(at);
+    this.arm = arm;
+    t.hit(dmg * this.arms.grow(arm) * weak, vh);
+    this.arm = prev;
+    const killed = was && !t.alive;
+    this.arms.landed(t, weak > 1, killed, killed || t.hp < hp, dmg * weak, vh);
+    return killed;
+  }
+
+  // ---- 0.25 (W4): the heavy torpedo. A lock held on one target for two seconds turns the salvo into one slow, hard shot.
+  private torpedo(t: Target): void {
+    const fl = this.flight;
+    this.missileCd = this.missileCool * TORPEDO.cool; this.torpT = 0; this.torpReady = false; this.torps++;
+    v1.set(0, (RACK.y - 1) * SUNLANCE_SCALE, RACK.z * SUNLANCE_SCALE); fl.local(v1, v1);
+    const m = this.spawnMissile(v1, fl.fwd, 0, t, fl.speed + 20, TORPEDO.turn, TORPEDO.damage + TORPEDO.perLevel * (this.missileLevel - 1), TORPEDO.life, 0.22);
+    if (m) m.torp = true;
+    this.say('TORPEDO AWAY', C.amber, 1.2);
+    this.audio.torpedo(); this.shake(0.45);
   }
 
   // ---- 0.22 (C3): multi-lock. One missile for each marked target; spare missiles of the rack double up.
@@ -983,19 +1025,45 @@ export class World {
   }
 
   // ---- plasma bomb: a slow orb that bursts on contact, at the end of its fuse, or on a second press
-  private updateBomb(dt: number): void {
+  private updateBomb(dt: number, c: Controls): void {
     const b = this.bomb;
     if (!b.active) return;
     b.life -= dt;
+    // 0.25 (W5): while the button stays down the throw is stretched; it goes off a moment after the button is let go
+    if (b.hold && c.bombHeld && b.held < BOMBAIM.max && this.playerAlive) { b.held += dt; b.life = Math.max(b.life, BOMBAIM.after); } else b.hold = false;
     b.pos.addScaledVector(b.dir, b.speed * dt);
     let boom = b.life <= 0 || b.pos.y < this.ground(b.pos.x, b.pos.z) + 2 || !!this.solidHit(b.pos.x, b.pos.y, b.pos.z, 1.5);
     if (!boom) for (const t of this.targets) if (t.pos.distanceTo(b.pos) < t.radius + 9) { boom = true; break; }
     if (boom) { this.detonate(); return; }
+    this.bombMark(b.hold ? Math.max(b.life, BOMBAIM.after) : b.life);
     const pulse = 3.2 + Math.sin(this.time * 30) * 0.7;
     this.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, pulse, pulse, C.teal);
     this.boltR.add(b.pos.x, b.pos.y, b.pos.z, b.dir, pulse * 0.55, pulse * 0.55, C.pale);
     this.fx.light(b.pos.x, b.pos.y, b.pos.z, C.teal, 95, 0, 1.1);
     this.particles.spawn({ x: b.pos.x + rand(-1.5, 1.5), y: b.pos.y + rand(-1.5, 1.5), z: b.pos.z, life: 0.4, s0: 2.2, s1: 0.4, c0: C.pale, c1: C.teal, a0: 1, a1: 0.3 });
+  }
+
+  // W5: a ring on the ground under the place the bomb will go off, and a line down to it. The ring is the
+  // size of the patch it will leave burning when that place is low enough.
+  private bombMark(left: number): void {
+    const b = this.bomb, R = this.boltR, m = b.mark;
+    m.copy(b.pos).addScaledVector(b.dir, b.speed * left);
+    const g = this.ground(m.x, m.z); if (m.y < g + 2) m.y = g + 2;
+    const low = m.y - g < BOMBAIM.low, r = low ? BOMBAIM.patch : 22, n = low ? 20 : 10, col = low ? C.teal : C.blue;
+    const wide = Math.max(1, m.distanceTo(this.flight.pos) * 0.011); // far away the ring is drawn thicker, or it would be thinner than a pixel
+    const gap = Math.floor(this.time * 10) % 4;
+    for (let i = 0; i < n; i++) {
+      if (i % 4 === gap) continue; // one dash in four is missing, and the gaps run round the ring
+      const a0 = (i / n) * Math.PI * 2, a1 = a0 + (Math.PI * 2) / n, x0 = m.x + Math.cos(a0) * r, z0 = m.z + Math.sin(a0) * r, x1 = m.x + Math.cos(a1) * r, z1 = m.z + Math.sin(a1) * r;
+      v1.set(x1 - x0, 0, z1 - z0); const l = v1.length(); v1.divideScalar(l);
+      const y = this.ground((x0 + x1) / 2, (z0 + z1) / 2) + 1.2 + wide * 0.5;
+      R.add((x0 + x1) / 2, y, (z0 + z1) / 2, v1, l, wide, col);
+      if (low) R.add((x0 + x1) / 2, y + 0.1, (z0 + z1) / 2, v1, l, wide * 0.4, C.pale);
+    }
+    // a small cross in the middle of the ring: the place itself
+    v1.set(1, 0, 0); R.add(m.x, g + 1.4 + wide * 0.5, m.z, v1, r * 0.3, wide, col);
+    v1.set(0, 0, 1); R.add(m.x, g + 1.4 + wide * 0.5, m.z, v1, r * 0.3, wide, col);
+    if (m.y - g > 6) R.add(m.x, (m.y + g) / 2, m.z, UPV, m.y - g, wide * 0.5, col);
   }
 
   // 0.20 (B8): each of the ship's special weapons does double damage to what it is best against.
@@ -1019,7 +1087,8 @@ export class World {
     b.active = false;
     this.fx.impact(b.pos.x, b.pos.y, b.pos.z);
     if (b.pos.y - this.ground(b.pos.x, b.pos.z) < 70) this.amb.scar(b.pos.x, b.pos.z, 24, 5); // 0.23 (G7): a plasma bomb marks the ground under it
-    for (const t of [...this.targets]) if (t.alive && t.pos.distanceTo(b.pos) < R + t.radius) t.hit(WEAPON.bombDamage * this.vs('bomb', t), t.pos);
+    for (const t of [...this.targets]) if (t.alive && t.pos.distanceTo(b.pos) < R + t.radius) this.strike(t, WEAPON.bombDamage, t.pos, 'bomb', this.vs('bomb', t));
+    if (b.pos.y - this.ground(b.pos.x, b.pos.z) < BOMBAIM.low) this.arms.burn(b.pos.x, b.pos.z); // 0.25 (W5): set off low, it leaves the ground burning
     if (!this.rails) this.arena.blast(b.pos, R * 0.7, WEAPON.bombDamage);
     for (const q of this.bolts) if (q.active && q.owner === 1 && Math.hypot(q.x - b.pos.x, q.y - b.pos.y, q.z - b.pos.z) < R * 1.15) q.active = false;
     for (const m of this.missiles) if (m.active && m.owner === 1 && m.pos.distanceTo(b.pos) < R * 1.15) m.active = false;
@@ -1041,13 +1110,17 @@ export class World {
     const angDist = (t: Target): [number, number] => { v3.copy(t.pos).sub(fl.pos); const d = v3.length(); return [Math.acos(clamp(v3.dot(fl.fwd) / Math.max(d, 0.01), -1, 1)) / D2R, d]; };
     if (this.locked && this.lockTarget) {
       const t = this.lockTarget;
-      if (!t.alive || !t.targetable || t.shielded) { this.locked = false; this.lockTarget = null; this.lockProgress = 0; return; }
+      if (!t.alive || !t.targetable || t.shielded) { this.locked = false; this.lockTarget = null; this.lockProgress = 0; this.torpT = 0; this.torpReady = false; return; }
       const [a, d] = angDist(t);
       const cone = c.lock ? 55 : WEAPON.lockCone;
       if (a < cone && d < WEAPON.lockRange * 1.35) this.lockLost = 0; else this.lockLost += dt;
       if (this.lockLost > WEAPON.lockLose) { this.locked = false; this.lockTarget = null; this.lockProgress = 0; }
+      // 0.25 (W4): the lock kept on one target arms the torpedo
+      if (this.locked && this.marks.length <= 1 && this.missileCd <= 0) { this.torpT += dt; if (this.torpT >= TORPEDO.hold && !this.torpReady) { this.torpReady = true; this.audio.torpReady(); } }
+      else if (!this.locked) { this.torpT = 0; this.torpReady = false; }
       return;
     }
+    this.torpT = 0; this.torpReady = false;
     let best: Target | null = null, bestA = WEAPON.lockCone;
     for (const t of this.targets) {
       if (!t.targetable || t.shielded || t.role === 'prop') continue; // scenery is never locked on its own: it can be marked in a volley
@@ -1105,12 +1178,17 @@ export class World {
       if (b.owner === 3) {
         if (this.wing.alive && near(this.wing.pos, 7)) { b.active = false; this.particles.sparks(v4.x, v4.y, v4.z, C.orange, 3, 30); continue; }
       } else if (b.owner === 0 || b.owner === 2 || b.owner === 4) {
-        let done = false;
+        let done = false, on = false;
         for (const t of this.targets) {
           if (b.owner === 2 && !(t instanceof Enemy)) continue;
-          if (near(t.pos, t.radius * 1.15 + 0.8 + (b.wid > 2 ? 1.5 : 0))) { t.hit(b.dmg, v4); if (b.owner === 0) this.stats.hits++; done = true; break; }
+          if (t === b.last || !near(t.pos, t.radius * 1.15 + 0.8 + (b.wid > 2 ? 1.5 : 0))) continue;
+          if (b.owner !== 0) { t.hit(b.dmg, v4); done = true; break; }
+          vb.copy(v4);
+          this.strike(t, b.dmg, vb, 'cannon'); this.stats.hits += b.share ?? 1; b.share = 0;
+          done = !this.boltOn(b, t, vb); on = !done;
+          break;
         }
-        if (!done && b.owner === 0) for (const m of this.missiles) {
+        if (!done && !on && b.owner === 0) for (const m of this.missiles) {
           if (m.active && m.owner === 1 && near(m.pos, 4)) { m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.red]); this.audio.explosion(false, m.pos); done = true; break; }
         }
         if (done) { b.active = false; continue; }
@@ -1125,11 +1203,18 @@ export class World {
       let seen = sp;
       if (b.owner === 1 && this.rails) { v1.set(b.vx - fl.vel.x, b.vy - fl.vel.y, b.vz - fl.vel.z); seen = v1.length() || 1; v1.multiplyScalar(1 / seen); }
       else v1.set(b.vx / sp, b.vy / sp, b.vz / sp);
+      // 0.25 (W2, W6): each of the ship's guns has its own shape of bolt
+      const kd = b.owner === 0 ? b.kind ?? 0 : 0;
       R.add(b.x, b.y, b.z, v1, b.len, b.wid, b.col);
-      if (b.wid > 2) R.add(b.x, b.y, b.z, v1, b.len * 0.6, b.wid * 0.5, C.pale);
+      if (kd === 1) R.add(b.x + v1.x * b.len * 0.38, b.y + v1.y * b.len * 0.38, b.z + v1.z * b.len * 0.38, v1, b.len * 0.3, b.wid * 2.3, C.pale); // dart: a broad head
+      else if (kd === 2) { R.add(b.x, b.y, b.z, v1, b.len * 0.55, b.wid * 0.5, C.cyan); R.add(b.x - v1.x * b.len * 0.42, b.y - v1.y * b.len * 0.42, b.z - v1.z * b.len * 0.42, v1, b.len * 0.22, b.wid * 1.7, C.blue); } // slug: a collar behind it
+      else if (kd === 3) R.add(b.x, b.y, b.z, v1, b.len * 0.5, b.wid * 0.5, C.white); // pellet
+      else if (kd === 4) R.add(b.x - v1.x * b.len * 0.15, b.y - v1.y * b.len * 0.15, b.z - v1.z * b.len * 0.15, v1, b.len * 1.25, b.wid * 2.6, C.blue); // lance: a long sheath
+      else if (b.wid > 2) R.add(b.x, b.y, b.z, v1, b.len * 0.6, b.wid * 0.5, C.pale);
       else R.add(b.x + v1.x * b.len * 0.2, b.y + v1.y * b.len * 0.2, b.z + v1.z * b.len * 0.2, v1, b.len * 0.5, b.wid * 0.45, C.pale); // hot core
+      if (b.owner === 0 && b.mod === 2) R.add(b.x + v1.x * b.len * 0.5, b.y + v1.y * b.len * 0.5, b.z + v1.z * b.len * 0.5, v1, 1.6, b.wid * 2.6 + 1, C.white); // explosive rounds: a bright tip
       // a dimmer tail behind it, as long as the distance it has flown allows
-      const tl = Math.min(b.len * 2.4, ((b.owner === 0 || b.owner === 2 ? WEAPON.boltLife : b.owner === 3 ? 1.1 : ENEMY_BOLT_LIFE) - b.life) * seen - b.len);
+      const tl = kd === 3 ? 0 : Math.min(b.len * 2.4, ((b.life0 ?? (b.owner === 0 || b.owner === 2 ? WEAPON.boltLife : b.owner === 3 ? 1.1 : ENEMY_BOLT_LIFE)) - b.life) * seen - b.len);
       if (tl > 1.5) { const o = b.len * 0.5 + tl * 0.5; R.add(b.x - v1.x * o, b.y - v1.y * o, b.z - v1.z * o, v1, tl, b.wid * 0.5, b.owner === 0 ? C.blue : b.owner === 2 ? C.teal : C.darkred); }
       if (b.owner === 0) { if (!lNew || b.life > lNew.life) lNew = b; if (!lFar || b.life < lFar.life) lFar = b; }
       else if (b.owner === 1) { const d2 = (b.x - fl.pos.x) ** 2 + (b.y - fl.pos.y) ** 2 + (b.z - fl.pos.z) ** 2; if (d2 < enD) { enD = d2; lEn = b; } }
@@ -1162,18 +1247,20 @@ export class World {
         const hitR = m.owner === 0 ? (m.target!.radius + 3.5) : 5;
         if (d < hitR) {
           m.active = false;
+          if (m.torp) { this.torpBlast(m); continue; }
           this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 5, [C.graphite, C.orange]);
           this.audio.explosion(false, m.pos);
-          if (m.owner === 0) { m.target!.hit(m.dmg * this.vs('missile', m.target!), m.pos); this.stats.hits++; } else if (!fl.deflecting) this.damagePlayer(m.dmg, v3.copy(m.pos).addScaledVector(m.dir, -40));
+          if (m.owner === 0) { this.strike(m.target!, m.dmg, m.pos, 'missile', this.vs('missile', m.target!)); this.stats.hits++; } else if (!fl.deflecting) this.damagePlayer(m.dmg, v3.copy(m.pos).addScaledVector(m.dir, -40));
           continue;
         }
         if (m.owner === 1 && fl.deflecting && d < 170) m.tracking = false;
         if (m.owner === 1 && this.rails && m.pos.z < fl.pos.z - 12) { m.tracking = false; m.life = Math.min(m.life, 0.5); }
       }
-      const vmax = m.owner === 0 ? Math.max(WEAPON.missileSpeed + 120, fl.speed + 170) : 178;
-      m.speed = Math.min(vmax, m.speed + (m.owner === 0 ? 420 : 40) * dt);
+      const vmax = m.torp ? fl.speed + TORPEDO.speed : m.owner === 0 ? Math.max(WEAPON.missileSpeed + 120, fl.speed + 170) : 178;
+      m.speed = Math.min(vmax, m.speed + (m.torp ? 150 : m.owner === 0 ? 420 : 40) * dt);
       m.pos.addScaledVector(m.dir, m.speed * dt);
       if (m.life <= 0 || m.pos.y < this.ground(m.pos.x, m.pos.z) || this.solidHit(m.pos.x, m.pos.y, m.pos.z, 0.5)) {
+        if (m.torp) { m.active = false; m.target = null; this.torpBlast(m); continue; }
         m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.orange]);
         this.audio.explosion(false, m.pos);
         if (!this.rails) this.arena.blast(m.pos, 14, m.dmg);
@@ -1184,6 +1271,13 @@ export class World {
         m.smokeT = 0.025;
         this.particles.spawn({ x: m.pos.x - m.dir.x * 2, y: m.pos.y - m.dir.y * 2, z: m.pos.z - m.dir.z * 2, life: 0.5, s0: 1.3, s1: 2.4, c0: m.owner === 0 ? C.pale : C.orange, c1: m.owner === 0 ? C.steel : C.smoke, a0: 0.9, a1: 0.15 });
       }
+      if (m.torp) {
+        // the torpedo: a long white body in a blue glow
+        R.add(m.pos.x, m.pos.y, m.pos.z, m.dir, 9, 2.6, C.white); R.add(m.pos.x - m.dir.x * 2, m.pos.y - m.dir.y * 2, m.pos.z - m.dir.z * 2, m.dir, 13, 4.4, C.blue);
+        R.add(m.pos.x - m.dir.x * 7, m.pos.y - m.dir.y * 7, m.pos.z - m.dir.z * 7, m.dir, 4, 2.4, C.cyan);
+        this.fx.light(m.pos.x, m.pos.y, m.pos.z, C.cyan, 70, 0, 1.1);
+        continue;
+      }
       R.add(m.pos.x, m.pos.y, m.pos.z, m.dir, 4.5, 1.3, m.owner === 0 ? C.white : C.darkred);
       R.add(m.pos.x - m.dir.x * 3, m.pos.y - m.dir.y * 3, m.pos.z - m.dir.z * 3, m.dir, 2, 1, m.owner === 0 ? C.orange : C.yellow);
       if (m.pos.distanceToSquared(fl.pos) < 420 * 420) this.fx.light(m.pos.x - m.dir.x * 3, m.pos.y - m.dir.y * 3, m.pos.z - m.dir.z * 3, m.owner === 0 ? C.orange : C.red, 30, 0, 0.9);
@@ -1192,6 +1286,45 @@ export class World {
     this.fx.draw();
     this.amb.draw();
     R.end();
+  }
+  // W4: the torpedo goes off: all of it on what it struck, half on everything close by.
+  private torpBlast(m: Missile): void {
+    const p = m.pos, t = m.target;
+    if (t && t.alive) { this.strike(t, m.dmg, p, 'missile', this.vs('missile', t)); this.stats.hits++; }
+    for (const q of [...this.targets]) if (q !== t && q.alive && q.pos.distanceTo(p) < TORPEDO.radius + q.radius) this.strike(q, m.dmg * TORPEDO.splash, q.pos, 'missile');
+    if (!this.rails) this.arena.blast(p, TORPEDO.radius * 0.6, m.dmg);
+    this.particles.explosion(p.x, p.y, p.z, 13, [C.white, C.pale, C.cyan, C.graphite], 0, 0, 0, BLUE);
+    for (let i = 0; i < 30; i++) {
+      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), sp = TORPEDO.radius / 0.3;
+      this.particles.spawn({ x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * s * sp, vy: u * sp, vz: Math.sin(a) * s * sp, life: 0.3, s0: 3, s1: 0.8, c0: C.white, c1: C.cyan, a0: 1, a1: 0.4 });
+    }
+    this.fx.light(p.x, p.y, p.z, C.cyan, 220, 0.4, 1.4);
+    this.audio.explosion(true, p); this.shake(0.8);
+  }
+  // W8 and W6: what one of the ship's bolts does after it has struck. True when it flies on.
+  private boltOn(b: Bolt, t: Target, at: THREE.Vector3): boolean {
+    if (b.mod === 2) {
+      // explosive rounds: a small blast on what was struck and everything beside it
+      b.mod = 0;
+      for (const q of [...this.targets]) if (q.alive && (q === t || q.pos.distanceTo(at) < MOD.boom + q.radius)) this.strike(q, b.dmg * MOD.boomK, q === t ? at : q.pos, 'cannon');
+      this.particles.explosion(at.x, at.y, at.z, 4, [C.pale, C.white, C.cyan], 0, 0, 0, BLUE);
+      this.audio.explosion(false, at);
+    } else if (b.mod === 1) {
+      // ricochet rounds: on to the nearest other thing, a little weaker
+      let best: Target | null = null, bd = MOD.bounce;
+      for (const q of this.targets) { if (q === t || !q.alive || !q.targetable || q.shielded) continue; const d = q.pos.distanceTo(at) - q.radius; if (d < bd) { bd = d; best = q; } }
+      if (best) {
+        // aimed at where that target will be when the bolt gets there
+        const sp = Math.hypot(b.vx, b.vy, b.vz), lead = best.pos.distanceTo(at) / sp;
+        v2.copy(best.pos).addScaledVector(best.vel, lead).sub(at); const d = v2.length() || 1;
+        b.x = at.x; b.y = at.y; b.z = at.z; b.vx = (v2.x / d) * sp; b.vy = (v2.y / d) * sp; b.vz = (v2.z / d) * sp;
+        b.dmg *= MOD.bounceK; b.mod = 0; b.last = t; b.life = Math.max(b.life, d / sp + 0.15); b.life0 = b.life;
+        this.particles.sparks(at.x, at.y, at.z, C.teal, 5, 50);
+        return true;
+      }
+    }
+    if ((b.pierce ?? 0) > 0) { b.pierce!--; b.last = t; return true; }
+    return false;
   }
 
   // ---- mission flow ---------------------------------------------------------------------
@@ -1226,6 +1359,7 @@ export class World {
   onCloseUp: ((x: number, y: number, z: number) => void) | null = null;
   onEnemyKilled(e: Enemy): void {
     this.stats.kills++; this.chainKill(e.stats.score);
+    if (this.arm) this.arms.credit(this.arm); // 0.25 (W10): the weapon that made the kill
     // 0.22 (C2): the leader shot down before any of its wing: the rest break formation and hold their fire
     if (e.leader) {
       const wing = e.wing.filter((q) => q.alive);
