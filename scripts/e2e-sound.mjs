@@ -48,6 +48,13 @@ const fxr = await ev(() => { const a = window.__palax.game.audio, R = window.__p
     if (pk < 0.2 || pk > 1 || Math.abs(buf.duration - R.sfx.clips[name][k][1]) > 0.01 || head < 0.02) off.push(name + k + ':' + pk.toFixed(2) + '/' + head.toFixed(2)); });
   return { n, off }; });
 check('the effects decode and lie where the list says: each clip starts on its attack, none silent or over level', fxr.n >= 80 && fxr.off.length === 0, JSON.stringify(fxr));
+// 0.21: the menu confirm is a chime: three bells (E6, B6, E7) left to ring, in both sound sets, and no longer the two-note blip
+const chime = await ev(() => { const a = window.__palax.game.audio, out = {};
+  const tone = (d, sr, f) => { let re = 0, im = 0; const n = Math.min(d.length, Math.round(sr * 0.6)); for (let i = 0; i < n; i++) { re += d[i] * Math.cos(2 * Math.PI * f * i / sr); im += d[i] * Math.sin(2 * Math.PI * f * i / sr); } return Math.hypot(re, im) / n; };
+  const look = (d, sr) => { const bells = [1319, 1976, 2637].map((f) => tone(d, sr, f)), old = [660, 990].map((f) => tone(d, sr, f)); let tail = 0; for (let i = Math.round(sr * 0.5); i < Math.min(d.length, Math.round(sr * 0.6)); i++) tail = Math.max(tail, Math.abs(d[i])); return { dur: +(d.length / sr).toFixed(2), bells: bells.map((x) => +x.toFixed(4)), old: old.map((x) => +x.toFixed(4)), tail: +tail.toFixed(3) }; };
+  out.made = look(a.raw.get('select')[0], 32000); const r = a.bankR.get('select')[0]; out.rec = look(r.getChannelData(0), r.sampleRate); return out; });
+const bell = (c) => c.dur >= 0.8 && c.dur <= 1.3 && Math.min(...c.bells) > 5 * Math.max(...c.old) && c.tail > 0.01;
+check('the menu confirm is a chime in both sound sets: three bells that ring on for most of a second', bell(chime.made) && bell(chime.rec), JSON.stringify(chime));
 const vor = await ev(async () => { const a = window.__palax.game.audio, R = window.__palax.sound.REC; const off = []; let n = 0;
   for (const id of Object.keys(R.voice.packs)) { await a.pack(id); const pk = a.packsR.get(id); if (!pk) { off.push('no pack ' + id); continue; }
     const d = pk.b.getChannelData(0), sr = pk.b.sampleRate, rms = (t0, t1) => { let s = 0, c = 0; for (let i = Math.max(0, Math.round(t0 * sr)); i < Math.min(d.length, Math.round(t1 * sr)); i++) { s += d[i] * d[i]; c++; } return Math.sqrt(s / Math.max(1, c)); };

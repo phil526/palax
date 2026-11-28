@@ -210,9 +210,9 @@
   "takes": 2
  },
  "select": {
-  "dur": 0.28,
+  "dur": 0.97,
   "peak": 0.55,
-  "rms": 0.1864,
+  "rms": 0.2227,
   "takes": 1
  },
  "servo": {

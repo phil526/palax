@@ -20,6 +20,13 @@ export interface Beam { ch?: { on: boolean }; on: number; t: number; warn: numbe
 // A drifting mine (a spore, a shard): it soaks up shots and bursts if flown into.
 export interface Mine extends Target { mesh: THREE.Mesh; a: number; rad: number; y: number; life: number; w: number }
 // A stream of slow bolts swung across the arena.
+// 0.21 (suggestions M1 to M10): the look of the thing. A plate of armour that blows off below a share of
+// the boss's armour and leaves a wound; cracks that open the same way; places that burn; small things
+// that circle it and show how big it is.
+export interface Plate { mesh: THREE.Mesh; scar: THREE.Mesh | null; at: number; gone: boolean; t: number; v: THREE.Vector3; home: THREE.Vector3; spin: number }
+interface Crack { mesh: THREE.Mesh; at: number }
+interface Fire { x: number; y: number; z: number; at: number; host: THREE.Object3D }
+export interface Mote { mesh: THREE.Mesh; a: number; r: number; y: number; w: number; e: number; cx: number; cz: number; bob: number }
 interface Sweep { t: number; dur: number; a0: number; a1: number; pitch: number; next: number; src: (out: THREE.Vector3) => void; speed: number; dmg: number; col: number }
 
 export const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
@@ -30,6 +37,17 @@ const DIE = 5.6;
 function lineDist(p: THREE.Vector3, a: THREE.Vector3, dir: THREE.Vector3, len: number): number {
   const k = clamp(v3.copy(p).sub(a).dot(dir), 0, len);
   return v3.copy(a).addScaledVector(dir, k).distanceTo(p);
+}
+
+// 0.21: a model cut in two across x, for a hull that breaks. Boxes that straddle the cut are divided.
+export function splitX(m: VoxModel, x0: number): [VoxModel, VoxModel] {
+  const lo = new VoxModel(), hi = new VoxModel();
+  for (const b of m.boxes) {
+    const a0 = b.x - b.w / 2, a1 = b.x + b.w / 2;
+    if (a1 <= x0) lo.boxes.push({ ...b }); else if (a0 >= x0) hi.boxes.push({ ...b });
+    else { lo.boxes.push({ ...b, x: (a0 + x0) / 2, w: x0 - a0 }); hi.boxes.push({ ...b, x: (x0 + a1) / 2, w: a1 - x0 }); }
+  }
+  return [lo, hi];
 }
 
 // The frame every boss after the Scrap-Hauler is built on. A boss stands where it is (it never
@@ -78,6 +96,20 @@ export abstract class BossBase implements Boss {
   protected rageText: [string, string] = ['IT IS RUNNING WILD', 'FINISH THE CORE']; protected rageCol = C.magma;
   protected rageRadio: string[] | null = null; protected openRadio: string[] | null = null;
   protected escorts = [3, 2];
+  // 0.21: armour plates, cracks and fires (M2), the eased steps of its change of shape (M3), where it is
+  // looking (M6), its heartbeat (M7), the small things round it (M8) and how far gone it is as it dies (M10)
+  woundMat = voxMaterial({ ink: true });
+  plates: Plate[] = []; motes: Mote[] = []; private cracks: Crack[] = []; private fires: Fire[] = [];
+  protected lit = false;
+  kst = [0, 0, 0]; k2 = 0; k3 = 0; kd = 0; beat = 0; private beatPh = 0;
+  get k1(): number { return this.kst[0]; }
+  gaze = { yaw: 0, pitch: 0, lid: 1, blink: 3 };
+  protected facePos = new THREE.Vector3(0, 100, -20); // model units: where its eyes are
+  protected glowCols: [number, number, number] = [C.amber, C.orange, C.magma]; // the light it throws on the floor: guarded, core open, raging
+  protected runaway = true; // the core swells and flickers as it dies
+  get health(): number { return this.totalHp / this.totalMax; }
+  // 0 whole, 1 cracked, 2 failing, 3 a wreck
+  get wear(): number { return this.state === 'dead' ? 3 : this.health < 0.4 ? 2 : this.plates.some((q) => q.gone) || this.cracks.some((q) => q.mesh.visible) ? 1 : 0; }
   private mineGeo: THREE.BufferGeometry | null = null; private mineMat = voxMaterial({ unlit: true, fogAmt: 0.4 });
 
   constructor(protected w: World) { this.pat = new Patterns(w); this.pat.onBreak = () => { if (this.stag.cd <= 0) { this.stag.trip(); this.stun('ATTACK BROKEN'); } else if (!this.stag.on && this.w.playerAlive) this.w.banner('ATTACK BROKEN', 'IT HAS ITS FOOTING: NO STAGGER THIS TIME', 2.2); }; }
@@ -86,13 +118,110 @@ export abstract class BossBase implements Boss {
   protected hull(m: VoxModel, mat: THREE.Material = this.hullMat, solid = true): THREE.Mesh {
     const mesh = m.mesh(mat, 1);
     this.group.add(mesh);
-    if (solid) for (const b of m.boxes) {
-      if (!b.solid || b.w * b.h * b.d < 300) continue;
-      this.solids.push({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, y0: b.y - b.h / 2, y1: b.y + b.h / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 });
-    }
+    if (solid) this.solid(m);
     if (mat === this.hullMat) for (const c of m.colours()) if (!this.colours.includes(c) && this.colours.length < 8) this.colours.push(c);
     return mesh;
   }
+  // What the ship and its shots strike: the big boxes of a model, whether or not it is drawn as one piece.
+  protected solid(m: VoxModel): void {
+    for (const b of m.boxes) {
+      if (!b.solid || b.w * b.h * b.d < 300) continue;
+      this.solids.push({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, y0: b.y - b.h / 2, y1: b.y + b.h / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 });
+    }
+  }
+  // ---- 0.21: dressing (none of it can be struck) ----------------------------------------------------
+  // A moving part: `m` is built round its own pivot and set at (x, y, z) on `host`.
+  protected part(m: VoxModel, x = 0, y = 0, z = 0, host: THREE.Object3D = this.group, mat: THREE.Material = this.hullMat): THREE.Mesh {
+    const mesh = m.mesh(mat, 1); mesh.position.set(x, y, z); host.add(mesh);
+    if (mat === this.glowMat) this.glow.push(mesh);
+    return mesh;
+  }
+  protected pivot(x: number, y: number, z: number, host: THREE.Object3D = this.group): THREE.Group { const g = new THREE.Group(); g.position.set(x, y, z); host.add(g); return g; }
+  // A plate of armour, built where it sits on `host`. Below `at` of the boss's armour it is blown off the
+  // way (vx, vy, vz) points and the wound under it (`scar`) shows.
+  protected plate(m: VoxModel, at: number, vx: number, vy: number, vz: number, scar?: VoxModel, host: THREE.Object3D = this.group): Plate {
+    let cx = 0, cy = 0, cz = 0; for (const b of m.boxes) { cx += b.x; cy += b.y; cz += b.z; }
+    const n = Math.max(1, m.boxes.length); cx /= n; cy /= n; cz /= n;
+    const mesh = new VoxModel().add(m, -cx, -cy, -cz).mesh(this.hullMat, 1); mesh.position.set(cx, cy, cz); host.add(mesh);
+    let sc: THREE.Mesh | null = null;
+    if (scar) { sc = scar.mesh(this.woundMat, 1); sc.visible = false; host.add(sc); }
+    const p: Plate = { mesh, scar: sc, at, gone: false, t: 0, v: new THREE.Vector3(vx, vy, vz), home: new THREE.Vector3(cx, cy, cz), spin: 0 };
+    this.plates.push(p); return p;
+  }
+  // Cracks that open below `at` of its armour: lit, and beating with the rest of it.
+  protected crack(m: VoxModel, at: number, host: THREE.Object3D = this.group): THREE.Mesh {
+    const mesh = m.mesh(this.woundMat, 1); mesh.visible = false; host.add(mesh); this.cracks.push({ mesh, at }); return mesh;
+  }
+  // A place that burns once its armour is below `at`.
+  protected fireAt(x: number, y: number, z: number, at: number, host: THREE.Object3D = this.group): void { this.fires.push({ x, y, z, at, host }); }
+  // Something small that circles it: `r` out from (cx, cz), `y` up, `w` turns a second, `e` the squash of its path front to back.
+  protected mote(m: VoxModel, r: number, y: number, w: number, a = 0, e = 1, cx = 0, cz = 0, bob = 3, mat: THREE.Material = this.hullMat): Mote {
+    const mesh = m.mesh(mat, 1); this.group.add(mesh);
+    const q: Mote = { mesh, a, r, y, w, e, cx, cz, bob }; this.motes.push(q); return q;
+  }
+  private shed(p: Plate, loud = true): void {
+    const w = this.w;
+    p.gone = true; p.t = 1.6; p.spin = rand(-5, 5); if (p.scar) p.scar.visible = true;
+    p.mesh.getWorldPosition(v3);
+    w.particles.sparks(v3.x, v3.y, v3.z, C.yellow, 8, 70);
+    w.particles.explosion(v3.x, v3.y, v3.z, 6, this.colours);
+    if (loud) { w.audio.explosion(false, v3); if (w.flight.pos.distanceTo(v3) < 700) w.shake(0.3); }
+  }
+  // Every frame: plates, cracks and fires follow its armour; its shape follows the fight; its eyes follow
+  // the ship; its lights beat faster the nearer it is to the end, and throw their colour on the floor.
+  private dress(dt: number, dist: number): void {
+    const w = this.w, f = this.health, st = this.state, gone = st === 'dead', dying = st === 'dying', stun = this.stag.on;
+    for (const p of this.plates) {
+      if (!p.gone && f < p.at && st !== 'dormant') this.shed(p, !gone);
+      if (p.gone && p.t > 0) {
+        p.t -= dt; p.mesh.position.addScaledVector(p.v, dt); p.v.y -= 70 * dt; p.mesh.rotation.x += dt * p.spin; p.mesh.rotation.z += dt * p.spin * 0.6;
+        if (p.t <= 0) p.mesh.visible = false;
+      }
+    }
+    for (const c of this.cracks) c.mesh.visible = f < c.at && !gone && st !== 'dormant';
+    if (dist < 1500) for (const q of this.fires) {
+      if (f >= q.at || st === 'dormant' || Math.random() > dt * (gone ? 3 : 7)) continue;
+      q.host.updateWorldMatrix(true, false); v3.set(q.x, q.y, q.z).applyMatrix4(q.host.matrixWorld);
+      if (gone) w.particles.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: rand(2, 9), vy: rand(14, 26), vz: rand(-3, 3), life: rand(1.6, 2.6), s0: 5, s1: 13, c0: C.shadow, c1: C.smoke, a0: 0.8, a1: 0.05 });
+      else w.particles.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: rand(-4, 8), vy: rand(18, 34), vz: rand(-4, 4), life: rand(0.7, 1.3), s0: rand(4, 7), s1: 9, c0: Math.random() < 0.5 ? C.yellow : C.orange, c1: C.smoke, a0: 0.95, a1: 0.05 });
+    }
+    // shape: each guard stage passed, the core open, rage
+    const e2 = ease(dt, 0.55), past = st !== 'dormant' && st !== 'turrets';
+    for (let i = 0; i < 3; i++) this.kst[i] += ((st !== 'dormant' && (this.stage > i || past) ? 1 : 0) - this.kst[i]) * e2;
+    this.k2 += ((past ? 1 : 0) - this.k2) * e2; this.k3 += ((this.rage ? 1 : 0) - this.k3) * e2;
+    if (gone) this.kd = 1; else if (!dying) this.kd = 0;
+    // eyes
+    const g = this.gaze, P = w.flight.pos, awake = this.lit && !gone && !dying;
+    this.wp(this.facePos.x, this.facePos.y, this.facePos.z, v3);
+    const dx = P.x - v3.x, dy = P.y - v3.y, dz = P.z - v3.z;
+    const yaw = awake ? clamp(Math.atan2(-dx, -dz), -1.1, 1.1) : 0, pitch = awake ? clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.6, 0.6) : gone || dying ? -0.5 : 0;
+    const sp = ease(dt, stun ? 1.6 : 0.22);
+    g.yaw += (yaw - g.yaw) * sp; g.pitch += (pitch - g.pitch) * sp;
+    g.blink -= dt; if (g.blink < -0.13) g.blink = rand(2.4, 6);
+    let lid = 0;
+    if (!this.lit || gone) lid = 1; else if (dying) lid = clamp(0.3 + this.kd * 1.6, 0, 1);
+    else if (stun) lid = Math.sin(this.time * 23) > 0 ? 0.85 : 0.3;
+    else if (this.rage) lid = 0.55; else if (this.pat.busy || this.beams.some((b) => b.on === 1)) lid = 0.5;
+    if (awake && !stun && g.blink < 0) lid = 1;
+    g.lid += (lid - g.lid) * ease(dt, 0.06);
+    // heartbeat: two thumps, faster as its armour goes
+    this.beatPh += dt * (0.85 + (1 - f) * 1.5 + (this.rage ? 0.5 : 0));
+    const ph = this.beatPh % 1, th = (x: number) => (x < 0 ? 0 : Math.exp(-x * 9));
+    this.beat = this.lit && !gone ? Math.max(th(ph), 0.6 * th(ph - 0.2)) : 0;
+    const live = this.lit && !gone && !dying;
+    this.glowMat.uniforms.uFlash.value = live ? this.beat * 0.3 : 0; (this.glowMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.pale);
+    const col = this.rage ? this.glowCols[2] : past ? this.glowCols[1] : this.glowCols[0];
+    this.woundMat.uniforms.uFlash.value = gone ? 0.7 : 0.1 + this.beat * 0.35; (this.woundMat.uniforms.uFlashCol.value as THREE.Color).setHex(gone ? C.navy : col);
+    if (live && dist < 1600) { this.wp(0, 0, this.dims.faceZ, v3); w.fx.light(v3.x, this.origin.y - this.hover + 16, v3.z, col, 150 + this.beat * 70, 0.05, 0.5 + this.beat * 0.5); }
+    // the small things round it
+    this.motes.forEach((q, i) => {
+      if (!q.mesh.visible) return;
+      q.a += q.w * dt;
+      q.mesh.position.set(q.cx + Math.cos(q.a) * q.r, q.y + Math.sin(this.time * 1.3 + i * 2.1) * q.bob, q.cz + Math.sin(q.a) * q.r * q.e); q.mesh.rotation.y = -q.a + (q.w > 0 ? 0 : Math.PI);
+      if ((dying && this.kd > 0.15 + i * 0.07) || gone) { q.mesh.visible = false; q.mesh.getWorldPosition(v3); w.particles.sparks(v3.x, v3.y, v3.z, C.pale, 4, 40); }
+    });
+  }
+  protected hover = 0;
   // A lamp or lit part that is dark until the boss wakes.
   protected lamp(m: VoxModel): THREE.Mesh { const mesh = m.mesh(this.glowMat, 1); this.group.add(mesh); this.glow.push(mesh); return mesh; }
   // Something to shoot off: `m` is built round its own centre and placed at (x, y, z).
@@ -137,7 +266,7 @@ export abstract class BossBase implements Boss {
   }
   // Call last in the subclass constructor.
   protected ready(hover = 0): void {
-    const o = this.origin;
+    const o = this.origin; this.hover = hover;
     o.y = this.w.ground(o.x, o.z) + hover;
     this.group.scale.setScalar(this.S);
     this.group.position.copy(o);
@@ -166,12 +295,12 @@ export abstract class BossBase implements Boss {
   escort(i: number, n: number, out: THREE.Vector3): void { this.wp((i - (n - 1) / 2) * 30, this.dims.y * 1.5, 10, out); }
   dispose(): void {
     for (const g of [this.group, this.field]) g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
-    for (const m of [this.hullMat, this.glowMat, this.coreMat, this.mineMat]) m.dispose();
+    for (const m of [this.hullMat, this.glowMat, this.coreMat, this.mineMat, this.woundMat]) m.dispose();
     for (const n of [...this.nodes, ...this.weapons]) n.mat.dispose();
   }
 
   // ---- state -------------------------------------------------------------------------------
-  protected lights(on: boolean): void { for (const g of this.glow) g.visible = on; }
+  protected lights(on: boolean): void { this.lit = on; for (const g of this.glow) g.visible = on; }
   private place(): void {
     for (const n of this.nodes) this.wp(n.lx, n.ly, n.lz, n.pos);
     for (const n of this.weapons) { if (n.host) { n.host.updateWorldMatrix(true, false); n.pos.set(n.lx, n.ly, n.lz).applyMatrix4(n.host.matrixWorld); } else this.wp(n.lx, n.ly, n.lz, n.pos); }
@@ -192,6 +321,11 @@ export abstract class BossBase implements Boss {
     for (const b of this.beams) b.on = 0;
     this.sweeps.length = 0;
     for (const m of this.minor) { m.alive = false; m.targetable = false; m.mesh.visible = false; }
+    for (const p of this.plates) { p.gone = false; p.t = 0; p.mesh.visible = true; p.mesh.position.copy(p.home); p.mesh.rotation.set(0, 0, 0); if (p.scar) p.scar.visible = false; }
+    for (const c of this.cracks) c.mesh.visible = false;
+    for (const q of this.motes) q.mesh.visible = true;
+    this.kst = [0, 0, 0]; this.k2 = 0; this.k3 = 0; this.kd = 0; this.beat = 0; this.gaze.yaw = 0; this.gaze.pitch = 0; this.gaze.lid = 1;
+    this.woundMat.uniforms.uFlash.value = 0; this.glowMat.uniforms.uFlash.value = 0;
     this.power = awake ? 1 : 0;
     this.lights(awake);
     this.group.position.copy(this.origin);
@@ -535,6 +669,7 @@ export abstract class BossBase implements Boss {
       (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(this.rageCol);
     }
     const dist = P.distanceTo(this.core.pos);
+    this.dress(dt, dist);
     this.animate(dt, dist);
     this.attacks(dt);
     switch (this.state) {
@@ -571,7 +706,7 @@ export abstract class BossBase implements Boss {
       case 'dying': this.die(dt); break;
       case 'dead':
         // the wreck burns
-        if (Math.random() < dt * 9 && dist < 1500) { const d = this.dims; this.wp(rand(-d.x, d.x) * 0.6, rand(d.y * 0.4, d.y * 1.4), rand(-d.z, d.z) * 0.6); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(2, 10), vy: rand(16, 30), vz: rand(-3, 3), life: rand(1.8, 2.8), s0: 6, s1: 15, c0: C.shadow, c1: C.smoke, a0: 0.8, a1: 0.05 }); }
+        if (this.wreckSmoke && Math.random() < dt * 9 && dist < 1500) { const d = this.dims; this.wp(rand(-d.x, d.x) * 0.6, rand(d.y * 0.4, d.y * 1.4), rand(-d.z, d.z) * 0.6); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(2, 10), vy: rand(16, 30), vz: rand(-3, 3), life: rand(1.8, 2.8), s0: 6, s1: 15, c0: C.shadow, c1: C.smoke, a0: 0.8, a1: 0.05 }); }
         break;
     }
   }
@@ -602,36 +737,48 @@ export abstract class BossBase implements Boss {
   protected onCore(): void { /* subclass */ }
   protected onRage(): void { /* subclass */ }
   protected onDead(): void { /* subclass */ }
+  // 0.21 (M10): a death of its own. `dying` runs every frame of it (e seconds in, `at(x)` true on the frame
+  // x is passed); `boom` is one of the blasts that walk across it; `finale` is what is thrown up at the end.
+  protected wreckSmoke = true; protected deathBlast = true;
+  protected dying(_e: number, _dt: number, _at: (x: number) => boolean): void { /* subclass */ }
+  protected boom(_e: number): void {
+    const w = this.w, d = this.dims;
+    this.wp(rand(-d.x, d.x) * 0.8, rand(d.y * 0.2, d.y * 1.7), rand(-d.z, d.z) * 0.8);
+    w.particles.explosion(v1.x, v1.y, v1.z, rand(8, 15), this.colours);
+    w.audio.explosion(Math.random() < 0.3, v1); w.shake(0.35);
+  }
+  protected finale(): void {
+    const w = this.w, o = this.origin, d = this.dims;
+    for (let i = 0; i < 14; i++) { this.wp(rand(-d.x, d.x), rand(d.y * 0.2, d.y * 1.8), rand(-d.z, d.z)); w.particles.explosion(v1.x, v1.y, v1.z, rand(22, 32), this.colours); }
+    const gy = w.ground(o.x, o.z) + 3;
+    for (let i = 0; i < 44; i++) { const an = (i / 44) * Math.PI * 2; w.particles.spawn({ x: o.x + Math.cos(an) * 60, y: gy, z: o.z + Math.sin(an) * 60, vx: Math.cos(an) * 250, vy: rand(4, 18), vz: Math.sin(an) * 250, life: 1.3, s0: 9, s1: 22, c0: C.pale, c1: w.def.theme.dust[1], a0: 0.95, a1: 0.03, drag: 1.1 }); }
+    for (let i = 0; i < 50; i++) { this.wp(rand(-d.x, d.x) * 0.7, rand(d.y * 0.4, d.y * 1.6), rand(-d.z, d.z) * 0.7); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-130, 130), vy: rand(80, 260), vz: rand(-130, 130), life: rand(1.6, 2.8), s0: rand(3, 9), s1: 2, c0: this.colours[i % this.colours.length], grav: 120, drag: 0.2 }); }
+  }
 
   // Death: explosions walk across it, the core runs away, and the whole thing goes up.
   private die(dt: number): void {
-    const w = this.w, o = this.origin, d = this.dims, e0 = DIE - this.t;
+    const w = this.w, e0 = DIE - this.t;
     this.t -= dt; this.boomT -= dt;
     const e = DIE - this.t, at = (x: number) => e >= x && e0 < x;
-    if (this.boomT <= 0) {
-      this.boomT = e < 3.2 ? 0.16 : 0.3;
-      this.wp(rand(-d.x, d.x) * 0.8, rand(d.y * 0.2, d.y * 1.7), rand(-d.z, d.z) * 0.8);
-      w.particles.explosion(v1.x, v1.y, v1.z, rand(8, 15), this.colours);
-      w.audio.explosion(Math.random() < 0.3, v1); w.shake(0.35);
-    }
+    this.kd = clamp(e / DIE, 0, 1);
+    if (this.boomT <= 0) { this.boomT = e < 3.2 ? 0.16 : 0.3; this.boom(e); }
     if (at(1.6)) { this.lights(Math.random() < 0.5); w.audio.explosion(true); w.shake(0.9); }
     if (at(3.0)) this.lights(false);
     if (at(3.3) || at(4.3)) w.audio.charge();
     if (e > 3.2) {
       const k = clamp((e - 3.2) / (DIE - 3.2), 0, 1);
-      this.coreMesh.scale.setScalar(1 + k * 1.1 + Math.sin(e * 40) * 0.1 * k);
+      if (this.runaway) this.coreMesh.scale.setScalar(1 + k * 1.1 + Math.sin(e * 40) * 0.1 * k);
       this.coreMat.uniforms.uFlash.value = Math.sin(e * (20 + k * 50)) > 0 ? k : 0;
       this.hullMat.uniforms.uFlash.value = Math.sin(e * (16 + k * 44)) > 0.3 ? 0.1 + k * 0.5 : 0.04;
       (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(k > 0.6 ? C.pale : C.amber);
     }
+    this.dying(e, dt, at);
     if (this.t > 0) return;
-    this.state = 'dead'; this.rage = false;
-    for (let i = 0; i < 14; i++) { this.wp(rand(-d.x, d.x), rand(d.y * 0.2, d.y * 1.8), rand(-d.z, d.z)); w.particles.explosion(v1.x, v1.y, v1.z, rand(22, 32), this.colours); }
-    const gy = w.ground(o.x, o.z) + 3;
-    for (let i = 0; i < 44; i++) { const an = (i / 44) * Math.PI * 2; w.particles.spawn({ x: o.x + Math.cos(an) * 60, y: gy, z: o.z + Math.sin(an) * 60, vx: Math.cos(an) * 250, vy: rand(4, 18), vz: Math.sin(an) * 250, life: 1.3, s0: 9, s1: 22, c0: C.pale, c1: w.def.theme.dust[1], a0: 0.95, a1: 0.03, drag: 1.1 }); }
-    for (let i = 0; i < 50; i++) { this.wp(rand(-d.x, d.x) * 0.7, rand(d.y * 0.4, d.y * 1.6), rand(-d.z, d.z) * 0.7); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(-130, 130), vy: rand(80, 260), vz: rand(-130, 130), life: rand(1.6, 2.8), s0: rand(3, 9), s1: 2, c0: this.colours[i % this.colours.length], grav: 120, drag: 0.2 }); }
+    this.state = 'dead'; this.rage = false; this.kd = 1;
+    this.finale();
+    for (const p of this.plates) if (!p.gone) this.shed(p, false); // what armour it had left goes with it
     this.lights(false);
-    w.audio.explosion(true); w.audio.bomb(); w.audio.slam(); w.shake(2.4); w.flashT = 1;
+    if (this.deathBlast) { w.audio.explosion(true); w.audio.bomb(); } w.audio.slam(); w.shake(this.deathBlast ? 2.4 : 1.4); w.flashT = 1;
     w.fx.slowT = 2.2;
     this.coreMesh.visible = false; this.coreMat.uniforms.uFlash.value = 0;
     this.hullMat.uniforms.uFlash.value = 0.62;

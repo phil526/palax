@@ -6,6 +6,7 @@ import { TURRET_SCALE } from '../entities/models';
 import {
   CLEAT_PITCH, RIG, RIG_SCALE as RS, boulder, rigArmBoom, rigArmFore, rigBeacons, rigCleats, rigCrane, rigEye, rigFurnace, rigGrinder, rigHull,
   rigJaw, rigLights, rigPlate, rigPlinth, rigRadar, rigShield, rigSponson, rigStack, rigStackGlow, rigStackStub,
+  rigBird, rigCap, rigClaw, rigCracks, rigCrownPlate, rigDress, rigDressGlow, rigFin, rigLid, rigPennant,
 } from '../entities/scraphauler';
 import { VoxModel } from '../render/voxel';
 import { voxMaterial } from '../render/materials';
@@ -79,6 +80,17 @@ export class ScrapHauler {
   crushed = 0; // boulders ground up under the treads
   t = 0; shellT = 2; volleyT = 3; missileT = 5; smokeT = 0; charging = false; boomT = 0; flash = 0;
   private armHitT = 0; private emberT = 0; private dripT = 0; private stage = 0;
+  // 0.21 (M1 to M10): eyelids, crown plates, the claws on the core's cage, the crest that rises in its rage,
+  // its flag, cracks that glow, birds overhead, and the same eased steps, gaze and heartbeat the other bosses have
+  glowMat!: THREE.ShaderMaterial; woundMat = voxMaterial({ ink: true });
+  private lids: THREE.Mesh[] = []; private crownPlates: THREE.Mesh[] = []; private claws: THREE.Mesh[] = []; private fins: THREE.Mesh[] = []; private caps: THREE.Mesh[] = [];
+  private pennant!: THREE.Mesh; private cracks: THREE.Mesh[] = [];
+  motes: { mesh: THREE.Mesh; a: number; r: number; y: number; w: number }[] = [];
+  kst = [0, 0, 0]; k2 = 0; k3 = 0; kd = 0; beat = 0; private beatPh = 0;
+  get k1(): number { return this.kst[0]; }
+  gaze = { yaw: 0, pitch: 0, lid: 1, blink: 3 };
+  get health(): number { return this.totalHp / this.totalMax; }
+  get wear(): number { return this.state === 'dead' ? 3 : this.health < 0.4 ? 2 : this.plateOn.some((q) => !q) || this.cracks.some((q) => q.visible) ? 1 : 0; }
   private solids: AABB[] = []; // in world units, relative to the origin
   private rocks: Rock[] = [];
   private base = BOSS_POS.clone();
@@ -148,8 +160,21 @@ export class ScrapHauler {
     this.group.add(this.shield);
     this.cleats = rigCleats().mesh(this.hullMat, 1); this.group.add(this.cleats);
     for (let i = 0; i < 4; i++) { const pm = rigPlate(i); this.plateCols.push(pm.colours()); const mesh = pm.mesh(this.hullMat, 1); this.plates.push(mesh); this.group.add(mesh); }
-    const glow = voxMaterial({ ink: true });
-    this.lights = rigLights().mesh(glow, 1); this.group.add(this.lights);
+    const glow = voxMaterial({ ink: true }); this.glowMat = glow;
+    this.lights = new VoxModel().add(rigLights()).add(rigDressGlow()).mesh(glow, 1); this.group.add(this.lights);
+    // 0.21: the dress from the painting, and the new moving parts
+    this.group.add(rigDress().mesh(this.hullMat, 1));
+    const lidG = rigLid().geometry(1), finG = rigFin().geometry(1), capG = rigCap().geometry(1), birdG = rigBird().geometry(1);
+    for (const sx of [1, -1]) {
+      const lid = new THREE.Mesh(lidG, this.hullMat); lid.position.set(sx * RIG.eye.x, 77.8, -80.7); this.lids.push(lid); this.group.add(lid);
+      const cp = rigCrownPlate(sx).mesh(this.hullMat, 1); cp.position.set(sx * 32, 91, -62); this.crownPlates.push(cp); this.group.add(cp);
+      for (const sz of [1, -1]) { const c = rigClaw(sx, sz).mesh(this.hullMat, 1); c.position.set(sx * 21.5, 86, RIG.core.z + sz * 21.5); c.userData = { sx, sz }; this.claws.push(c); this.group.add(c); }
+      const cap = new THREE.Mesh(capG, this.hullMat); cap.position.set(sx * 54, 82.2, 91); this.caps.push(cap); this.group.add(cap);
+    }
+    for (let k = -2; k <= 2; k++) { const f = new THREE.Mesh(finG, this.hullMat); f.position.set(k * 12, 74, -48.5); this.fins.push(f); this.group.add(f); }
+    this.pennant = rigPennant().mesh(this.hullMat, 1); this.pennant.position.set(-24, 127, 90); this.group.add(this.pennant);
+    for (let i = 0; i < 3; i++) { const c = rigCracks(i).mesh(this.woundMat, 1); c.visible = false; this.cracks.push(c); this.group.add(c); }
+    for (let k = 0; k < 4; k++) { const mesh = new THREE.Mesh(birdG, this.hullMat); this.group.add(mesh); this.motes.push({ mesh, a: k * 1.7, r: 84 + k * 14, y: 150 + k * 12, w: (k % 2 ? -1 : 1) * (0.34 + k * 0.04) }); }
     this.beacons = rigBeacons().mesh(glow, 1); this.group.add(this.beacons);
     this.furnace = rigFurnace().mesh(glow, 1); this.group.add(this.furnace);
     for (const sx of [1, -1]) {
@@ -347,6 +372,9 @@ export class ScrapHauler {
     this.rackMesh.visible = true; this.rackMat.uniforms.uFlash.value = 0;
     this.lost = 0; this.tSig = 7; this.sigI = 0; this.gape = null; this.stag.reset(); this.stag.need = 150; this.pat.clear(); this.mk.reset(); this.last = false; this.lastT = 0;
     for (const r of this.rocks) { r.alive = true; r.grow = 1; r.mesh.visible = true; r.mesh.scale.setScalar(r.s); }
+    this.kst = [0, 0, 0]; this.k2 = 0; this.k3 = 0; this.kd = 0; this.beat = 0; this.gaze.yaw = 0; this.gaze.pitch = 0; this.gaze.lid = 1;
+    this.pennant.visible = true; for (const q of this.motes) q.mesh.visible = true; for (const c of this.cracks) c.visible = false;
+    this.glowMat.uniforms.uFlash.value = 0; this.woundMat.uniforms.uFlash.value = 0;
     for (const t of this.turrets) { t.hp = t.maxHp; t.alive = true; t.targetable = true; t.head!.visible = true; t.group.visible = true; t.fireT = 1.5; }
     for (const q of this.systems) { q.hp = q.maxHp; q.alive = true; q.targetable = false; q.mesh.visible = true; q.flash = 0; q.mat.uniforms.uFlash.value = 0; if (q.stub) q.stub.visible = false; if (q.solid) q.solid.y1 = 102 * RS; }
     this.wake(awake);
@@ -650,12 +678,55 @@ export class ScrapHauler {
     }
   }
 
+  // 0.21: what the new parts do each frame. Its shape steps with the fight (crown plates up once the turrets
+  // are gone, the claws off the cage when the shutters drop, the crest out in its rage); its eyelids come
+  // down when it is about to strike and when it is raging, and it blinks; its lights beat with what
+  // armour it has left and throw the furnace's colour on the ground in front of its mouth.
+  private dress(dt: number): void {
+    const w = this.w, t = w.time, st = this.state, gone = st === 'dead', dying = st === 'dying', f = this.health, stun = this.stag.on, lit = this.lights.visible;
+    const e2 = ease(dt, 0.55), past1 = st !== 'dormant' && st !== 'turrets', past2 = past1 && st !== 'systems';
+    this.kst[0] += ((past1 ? 1 : 0) - this.kst[0]) * e2; this.kst[1] = this.kst[2] = this.kst[0];
+    this.k2 += ((past2 ? 1 : 0) - this.k2) * e2; this.k3 += ((this.rage ? 1 : 0) - this.k3) * e2;
+    this.kd = dying ? clamp((DIE - this.t) / DIE, 0, 1) : gone ? 1 : 0;
+    const g = this.gaze, P = w.flight.pos, awake = lit && !gone && !dying;
+    this.wp(0, RIG.eye.y, RIG.eye.z, v2);
+    const dx = P.x - v2.x, dy = P.y - v2.y, dz = P.z - v2.z;
+    g.yaw += ((awake ? clamp(Math.atan2(-dx, -dz), -1.1, 1.1) : 0) - g.yaw) * ease(dt, 0.22); g.pitch += ((awake ? clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.6, 0.6) : 0) - g.pitch) * ease(dt, 0.22);
+    g.blink -= dt; if (g.blink < -0.13) g.blink = rand(2.4, 6);
+    let lid = 0;
+    if (!lit || gone) lid = 1; else if (dying) lid = clamp(0.3 + this.kd * 1.6, 0, 1);
+    else if (stun) lid = Math.sin(t * 23) > 0 ? 0.85 : 0.3;
+    else if (this.rage) lid = 0.45; else if (this.pat.busy || this.gape?.on || this.breathing > 0 || this.charging) lid = 0.4;
+    if (awake && !stun && g.blink < 0) lid = 1;
+    g.lid += (lid - g.lid) * ease(dt, 0.06);
+    this.lids.forEach((m, i) => { m.position.y = 78.2 - g.lid * (this.eyeDead[i] ? 12.4 : 9); });
+    this.beatPh += dt * (0.85 + (1 - f) * 1.5 + (this.rage ? 0.5 : 0));
+    const ph = this.beatPh % 1, th = (x: number) => (x < 0 ? 0 : Math.exp(-x * 9));
+    this.beat = lit && !gone ? Math.max(th(ph), 0.6 * th(ph - 0.2)) : 0;
+    this.glowMat.uniforms.uFlash.value = awake ? this.beat * 0.25 : 0; (this.glowMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.pale);
+    this.woundMat.uniforms.uFlash.value = gone ? 0.7 : 0.1 + this.beat * 0.35; (this.woundMat.uniforms.uFlashCol.value as THREE.Color).setHex(gone ? C.navy : this.rage ? C.red : C.orange);
+    if (awake) { this.wp(0, 0, RIG.mouth.z - 34, v2); w.fx.light(v2.x, this.origin.y + 16, v2.z, this.rage ? C.red : C.orange, 150 + this.beat * 70, 0.05, 0.5 + this.beat * 0.5); }
+    this.cracks.forEach((c, i) => { c.visible = !gone && st !== 'dormant' && f < [0.66, 0.42, 0.2][i]; });
+    this.crownPlates.forEach((m, i) => { m.rotation.z = -(i ? -1 : 1) * this.kst[0] * 0.95; });
+    for (const c of this.claws) { const a = this.k2 * 1.15; c.rotation.z = -c.userData.sx * a; c.rotation.x = c.userData.sz * a; }
+    this.fins.forEach((m, i) => { m.position.y = 74 + this.k3 * 17 + (this.k3 > 0.5 ? Math.sin(t * 26 + i) * 0.3 : 0); });
+    this.caps.forEach((m, i) => { m.rotation.x = awake ? Math.max(0, Math.sin(t * (5 + this.k3 * 6) + i * 2.4)) * 0.7 : 0; });
+    this.pennant.rotation.y = Math.sin(t * 2.1) * 0.22 + Math.sin(t * 5.3) * 0.06 * (1 + this.k3 * 2) + clamp(this.driveV * 0.03, -0.3, 0.3);
+    if (dying && this.kd > 0.3 && this.pennant.visible) { this.pennant.visible = false; this.pennant.getWorldPosition(v2); w.particles.explosion(v2.x, v2.y, v2.z, 7, [C.orange, C.white, C.graphite]); }
+    this.motes.forEach((q, i) => {
+      if (!q.mesh.visible) return;
+      q.a += q.w * dt; q.mesh.position.set(Math.cos(q.a) * q.r, q.y + Math.sin(t * 1.3 + i * 2.1) * 5, Math.sin(q.a) * q.r); q.mesh.rotation.y = -q.a + (q.w > 0 ? 0 : Math.PI); q.mesh.rotation.z = Math.sin(t * 7 + i) * 0.25;
+      if ((dying && this.kd > 0.1 + i * 0.06) || gone) q.mesh.visible = false; // they have somewhere else to be
+    });
+  }
+
   update(dt: number): void {
     const w = this.w, P = w.flight.pos;
     this.crawl(dt);
     this.swing(dt);
     this.watch(dt);
     this.pose();
+    this.dress(dt);
     const o = this.origin;
     // 0.19: stagger, the weapons that can be shot off, and the set pieces
     const was = this.stag.on; this.stag.update(dt);

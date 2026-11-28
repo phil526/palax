@@ -285,7 +285,8 @@ const beep: Make = () => done(tone(0.11, 880), 0.6, 0.004);
 const buzz: Make = () => done(amp(filt(osc(0.13, 300, 'sq'), 'lp', 1500), hump(0.13, 0.3)), 0.55, 0.004);
 const deny: Make = () => done(mix([amp(filt(osc(0.09, 170, 'sq'), 'lp', 1100), hump(0.09, 0.3)), 1], [amp(filt(osc(0.12, 128, 'sq'), 'lp', 1100), hump(0.12, 0.3)), 1, 0.11]), 0.6, 0.004);
 const menu: Make = (seed) => { const r = rng(seed); return done(mix([amp(osc(0.05, 900), decay(0.012)), 1], [amp(filt(noise(0.02, r), 'hp', 3000), decay(0.002)), 0.3]), 0.45, 0.004); };
-const select: Make = () => done(seq([[660, 0], [990, 0.05]], 0.3, 0.07, 0.25), 0.55, 0.03);
+// Menu confirm: a chime. Three small bells a fifth and an octave apart, struck one after another and left to ring.
+const select: Make = () => done(mix([bellNote(1.0, 1319, 0.3), 1], [bellNote(0.95, 1976, 0.34), 0.8, 0.085], [bellNote(0.8, 2637, 0.22), 0.3, 0.17]), 0.55, 0.15);
 const bell: Make = () => done(mix([bellNote(0.7, 880, 0.16), 1], [bellNote(0.7, 1320, 0.1), 0.4, 0.05]), 0.7, 0.05);
 const pickup: Make = (seed) => { const r = rng(seed); return done(mix([seq([[784, 0], [1047, 0.055], [1319, 0.11], [1568, 0.165]], 0.5, 0.1), 1], [filt(grains(0.5, 14, r, { from: 0.05, f0: 5000, f1: 9000, tau0: 0.002, tau1: 0.005, fall: 2 }), 'hp', 4000), 0.12]), 0.7, 0.05); };
 const clear: Make = () => done(seq([[523, 0], [659, 0.1], [784, 0.2], [1047, 0.3]], 0.9, 0.22, 0.8), 0.65, 0.1);

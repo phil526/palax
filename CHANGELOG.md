@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.21, 28 November 2026
+
+Boss models: all ten of the model ideas (M1 to M10), on all five bosses, and a new sound for confirming a menu choice. Everything here is a suggestion until it is confirmed. No sound was bought: the chime is worked out by the game's own tools.
+
+**The ten ideas**
+
+- **M1. Moving parts everywhere.** Every boss now has a dozen or more parts in motion while it simply stands there. The Scrap-Hauler: pennant, crown plates, claws round the core, crest fins, stack caps. The Thorn Spine: ten vertebrae that sway one after the other, hackles, ribs, a head on a neck, a jaw, a crown. The Magma Titan: stacks that pump, pauldron tops, clamps, a reactor cap, fins, spinning barrels, banners. The Dreadnought: a radar dish, running lights that chase along the keel, gun-port lids, keel and stern fins, a main gun on a sled that recoils. The Signal Core: an upper shaft that floats, a crown of four shards, frost slabs, veins that flash a pattern, a beam into the sky.
+- **M2. Damage you can see.** Each boss carries seven to ten armour plates (the Scrap-Hauler keeps its four) that blow off one at a time as its total armour falls, leaving a wound that glows. Cracks open at about two thirds, two fifths and one fifth; fires start low down. Whole, cracked, failing and wreck are four different pictures.
+- **M3. A change of shape at each phase.** Three steps on every boss: when its first guards fall, when the core opens, and when it rages. Examples: the Thorn Spine raises its hackles, then spreads its ribs; the Titan's pauldrons lift, its chest clamps open and the reactor cap rises, then its fins fan out; the Dreadnought drops its gun ports, lowers its keel fins, then stands six heat radiators up out of its deck; the Signal Core's frost leans away, its upper shaft lifts off and floats, then its crown breaks into four shards that circle the tip.
+- **M4. Redrawn from the paintings.** The Dreadnought was rebuilt from its painting: pale armour over a dark lower hull, a long wedge bow, a superstructure with a visor and a red stripe, the trident and a hull number. The Scrap-Hauler was brought toward its painting: grey slabs with orange panels and the white triangle emblem, a command deck with window bars, masts and a pennant. **It keeps its treads and its skull**; the painting's walking legs were not built (see Not built yet). The Thorn Spine and the Signal Core have no painting, so their look is still this build's.
+- **M5. Finer detail.** Heads, weapons and weak points were redrawn at a smaller box size. The bosses are drawn with between one and a half times and four times as many faces as in 0.20.
+- **M6. A face that reacts.** Every boss has eyes (the Dreadnought a sensor bar on its visor, the Signal Core one eye of light). They follow the ship, blink, narrow when it rages or charges an attack, flicker when it is stunned, and go dark when it dies. The Thorn Spine and the Titan turn their heads as well.
+- **M7. Glow that tells the story.** The glow of every boss beats like a heart, about one and a half thumps a second when whole and faster as its armour runs out, and throws a moving light on the floor in its own colour, which changes when the core opens and again when it rages.
+- **M8. Signs of size.** Ladders, walkways, rails, hatches, a survey camp at the foot of the Thorn Spine and the Signal Core, and small things that circle each boss: birds round the rig, moths, repair drones, shuttles, motes of light.
+- **M9. Faction and story marks.** The Legion's trident on the Titan (chest, shoulder, two armour plates, two banners) and on the Dreadnought with its hull number 07; kill tallies on the rig, the Titan and the Dreadnought; the Raiders' emblem and a skull rail on the rig; a dead survey probe on the Thorn Spine; a frozen fighter at the foot of the Signal Core. All invented for this build.
+- **M10. A death of its own.** The Scrap-Hauler keeps its death and now loses its pennant and its birds. The Thorn Spine withers: it sags bone by bone, browns, and lets go of its spores, with no smoke after. The Magma Titan dies on its feet: it bows forward, the reactor blows out of its back and the cannon arm falls. The Dreadnought breaks its back: blasts walk from bow to stern and the two halves fold apart as it settles. The Signal Core goes silent: the beam cuts out, the veins go dark from the tip down, the rings stop, the crown drops shard by shard and the top slides off, with no blast.
+
+**Menus**
+
+- **The confirm sound is a chime.** Three bell notes going up (an E, a B and the E above, at 1319, 1976 and 2637 Hz), a little over a second long. It replaces the two-note tone. The old take is kept in `audio/originals/retired/`.
+
+**Kept**
+
+- Nothing closes in on the ship. None of the new parts can be hit or flown into: what can be struck is where it was in 0.20, apart from the Signal Core's upper shaft, which now lifts nine units when the core opens and takes its solid parts with it. No boss moves toward the ship, and the fights, attacks and numbers are those of 0.20.
+
+Checks: a new suite of 89 on the ten ideas (`scripts/e2e-models.mjs`), one more on the sound (the chime), with the 128 on Koran, 108 on the campaign, 35 on the painted screens, 17 on the sound, 57 on the 0.19 arenas and 67 on the 0.20 fights.
+
 ## 0.20, 28 November 2026
 
 Boss arenas and boss fights: the other twelve of the twenty ideas (A4, A6, A7, A8, A9, A10, B4, B6, B7, B8, B9, B10). Everything here is a suggestion until it is confirmed. No new sound was bought.

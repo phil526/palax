@@ -16,6 +16,7 @@
   "select": {
    "takes": 1,
    "seconds": 1,
+   "made": "in the game (src/audio/sounds.ts, select), not by the model: a three-bell chime rendered to audio/originals/sfx/select_0.mp3 on 28 Nov 2026. The model take it replaced (two rising notes) is in audio/originals/retired/.",
    "prompt": "Single bright retro synth confirm chirp, two quick rising notes, cockpit computer interface, dry"
   },
   "heavy": {
@@ -220,7 +221,6 @@
   "menu": "Single very short soft retro computer menu tick, 1980s anime cockpit interface blip, dry, one click only"
  },
  "retaken": {
-  "select": "Video game menu confirm sound: two quick bright synthesizer notes rising in pitch, clean square wave tones, loud and clear, retro 1980s arcade, no music, no voice",
   "clear": "Short triumphant synthesizer fanfare stinger, ta-da, arcade video game area cleared, loud and bright",
   "charged": "Loud bright power-up chime with a quick rising shimmer and a ringing ping at the end, arcade video game",
   "lockOn": "Two loud short electronic beeps, beep beep, like a digital alarm, clean high tones, close and dry",

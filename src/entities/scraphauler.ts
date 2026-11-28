@@ -28,6 +28,8 @@ export const RIG = {
   fires: [{ x: 62, y: 46, z: 40 }, { x: -62, y: 46, z: 50 }, { x: 10, y: 66, z: 94 }, { x: -6, y: 86, z: -80 }, { x: 20, y: 100, z: 50 }, { x: -44, y: 54, z: 10 }, { x: 40, y: 54, z: -60 }, { x: -30, y: 60, z: 78 }],
 };
 
+// 0.21 (M4, a suggestion): the white triangle from the rig's painting, point down.
+export const RIG_EMBLEM = ['1111111', '1000001', '0101010', '0100010', '0010100', '0001000'];
 // Rixa's own mark: crossed blades over a fang. 1 = painted cell.
 export const RIXA_MARK = ['1000001', '0100010', '0010100', '0001000', '0010100', '0101010', '1001001'];
 
@@ -69,8 +71,8 @@ export function rigHull(): VoxModel {
   // skirt armour over the chassis
   for (const [z, len, col] of [[-70, 30, C.rust], [-30, 34, C.desert], [12, 30, C.rust], [52, 36, C.rustDeep]] as [number, number, number][]) m.sym(57.2, 24, z, 2, 14, len, col, false, false);
   // patched plating forward of the big side plates, different on each side
-  for (const [z, y, d, h, col] of [[-60, 41, 26, 12, C.sand], [-28, 43, 18, 8, C.darkred]] as number[][]) m.box(62.6, y, z, 1.6, h, d, col, false, false);
-  for (const [z, y, d, h, col] of [[-52, 41, 20, 10, C.desert2], [-70, 43, 12, 8, C.darkred]] as number[][]) m.box(-62.6, y, z, 1.6, h, d, col, false, false);
+  // (0.21: grey slabs from the painting now stand here, in rigDress(); one old patch is left showing each side)
+  m.box(62.5, 44, -76, 1.2, 7, 8, C.darkred, false, false); m.box(-62.5, 38, 14, 1.2, 8, 6, C.sand, false, false);
   // what the big side plates hide: a dark bay of pipes, a flywheel and hot wiring
   for (const sx of [1, -1]) {
     m.box(sx * 62.3, 41, 44, 0.8, 14, 58, C.shadow, false, false);
@@ -147,7 +149,7 @@ export function rigHull(): VoxModel {
   // command tower, set to one side
   m.box(20, 68, 54, 44, 36, 36, C.graphite);
   m.box(20, 76, 35.4, 36, 7, 1, C.shadow, false, false);
-  m.box(20, 92, 52, 52, 12, 44, C.rust);
+  m.box(20, 92, 52, 52, 12, 44, C.orange);
   m.box(20, 92, 29.6, 46, 7, 1, C.shadow, false, false);
   m.box(20, 99.5, 52, 40, 3, 32, C.gunmetal);
   m.box(30, 103, 60, 10, 4, 10, C.graphite, false, false);
@@ -230,10 +232,14 @@ export function rigPlate(i: number): VoxModel {
   const m = new VoxModel(), p = RIG.plates[i];
   if (i < 2) {
     const sx = i === 0 ? 1 : -1;
-    m.box(p.x, p.y, p.z, 2.4, 16, 60, i === 0 ? C.rust : C.desert2, false, false);
-    m.box(p.x + sx * 1.3, p.y + 3, p.z - 14, 0.6, 6, 22, i === 0 ? C.sand : C.rustDeep, false, false);
-    m.box(p.x + sx * 1.3, p.y - 4, p.z + 16, 0.6, 5, 18, C.darkred, false, false);
-    for (const z of [-26, 0, 26]) for (const y of [-6, 6]) m.box(p.x + sx * 1.4, p.y + y, p.z + z, 0.6, 1.6, 1.6, C.steel, false, false);
+    // 0.21 (M4): from the painting: a grey slab with an orange panel and the white triangle on it
+    const zo = i === 0 ? -17 : 17;
+    m.box(p.x, p.y, p.z, 2.4, 16, 60, C.steel, false, false);
+    m.box(p.x + sx * 1.3, p.y, p.z - zo * 0.18, 0.5, 16, 0.8, C.gunmetal, false, false);
+    m.box(p.x + sx * 1.3, p.y, p.z + zo, 0.6, 14, 22, C.orange, false, false);
+    for (let r = 0; r < RIG_EMBLEM.length; r++) for (let c = 0; c < 7; c++) if (RIG_EMBLEM[r][c] === '1') m.box(p.x + sx * 1.7, p.y + 4.8 - r * 1.9, p.z + zo + (c - 3) * 2.2, 0.5, 1.9, 2.2, C.white, false, false);
+    m.box(p.x + sx * 1.3, p.y - 5, p.z - zo, 0.6, 4, 18, i === 0 ? C.rust : C.darkred, false, false); // a patch welded on since
+    for (const z of [-27, 27]) for (const y of [-6, 6]) m.box(p.x + sx * 1.4, p.y + y, p.z + z, 0.6, 1.6, 1.6, C.gunmetal, false, false);
   } else if (i === 2) {
     m.box(p.x, p.y, p.z, 48, 14, 2, C.rustDeep, false, false);
     for (const x of [-16, 0, 16]) m.box(x, p.y, p.z + 1.2, 3, 12, 0.6, C.graphite, false, false);
@@ -458,3 +464,72 @@ export function boulder(): VoxModel {
   m.box(-0.35, 0.3, 0.3, 0.6, 0.6, 0.5, C.rust, false, false);
   return m;
 }
+
+// ---- 0.21 (suggestions M1 to M10) --------------------------------------------------------------------
+// The rig drawn toward its painting, as far as a machine on treads with a skull for a face can be: grey
+// slab armour along the flanks with orange panels and the white triangle, a forest of masts over an
+// orange command deck with lit windows, and finer work on the skull. None of this can be struck.
+export function rigDress(): VoxModel {
+  const m = new VoxModel(), B = (x: number, y: number, z: number, w: number, h: number, d: number, col: number) => m.box(x, y, z, w, h, d, col, false, false);
+  for (const sx of [1, -1]) {
+    [[-66, 22], [-42, 22], [-18, 22], [4, 18]].forEach(([z, len], k) => { B(sx * 62.7, 41, z, 1.2, 15, len - 1, (k + (sx > 0 ? 0 : 1)) % 2 ? C.steel : C.gunmetal); for (const dy of [-5.6, 5.6]) for (const dz of [-len / 2 + 2, len / 2 - 2]) B(sx * 63.4, 41 + dy, z + dz, 0.4, 1.2, 1.2, C.graphite); });
+    const pz = sx > 0 ? -18 : 4;
+    B(sx * 63.5, 41, pz, 0.5, 12, 14, C.orange);
+    for (let r = 0; r < RIG_EMBLEM.length; r++) for (let c = 0; c < 7; c++) if (RIG_EMBLEM[r][c] === '1') B(sx * 63.9, 44.6 - r * 1.5, pz + (c - 3) * 1.6, 0.4, 1.5, 1.6, C.white);
+  }
+  // the command deck: trim, window bars, a rail and a hatch
+  B(20, 98.4, 29.5, 52, 1.2, 1.2, C.steel); B(20, 86.2, 29.5, 52, 1.2, 1.2, C.steel); B(46.4, 98.4, 52, 1.2, 1.2, 44, C.steel); B(-6.4, 92, 52, 1.2, 12, 44, C.steel);
+  for (let k = -3; k <= 3; k++) { B(20 + k * 6, 92, 28.9, 0.8, 5, 0.6, C.shadow); if (Math.abs(k) < 3) B(20 + k * 6, 76, 34.7, 0.8, 5, 0.6, C.shadow); }
+  B(20, 102.6, 31, 40, 0.5, 0.5, C.steel); for (let k = -2; k <= 2; k++) B(20 + k * 10, 101.8, 31, 0.5, 2, 0.5, C.steel);
+  for (let r = 0; r < RIG_EMBLEM.length; r++) for (let c = 0; c < 7; c++) if (RIG_EMBLEM[r][c] === '1') B(20 + (3 - c) * 2, 101.2, 60 - r * 2.2, 2, 0.4, 2.2, C.white); // the triangle on the roof, for whoever flies over
+  // a forest of masts and aerials
+  for (const [x, z, h] of [[8, 40, 14], [14, 66, 22], [26, 36, 10], [40, 44, 18], [4, 58, 9], [-24, 90, 62]]) { B(x, (x < 0 ? 66 : 101) + h / 2, z, x < 0 ? 1.6 : 1, h, x < 0 ? 1.6 : 1, x < 0 ? C.graphite : C.steel); if (h > 12 && x > 0) B(x, 101 + h * 0.7, z, 5, 0.6, 0.6, C.steel); }
+  B(14, 114, 66, 0.6, 0.6, 8, C.steel); B(40, 112, 44, 0.6, 0.6, 6, C.steel);
+  // rungs up the tower's ladder, a rail across the top of the skull (M8)
+  for (let k = 0; k < 11; k++) B(-3.5, 52 + k * 3.2, 50, 0.6, 0.6, 3.6, C.pale);
+  B(0, 97.6, -70.6, 44, 0.5, 0.5, C.steel); for (let k = -2; k <= 2; k++) B(k * 10.5, 96, -70.6, 0.5, 3, 0.5, C.steel);
+  // the skull, finer (M5): bars in the nose, a weld across the forehead, rivets on the cheeks, one gold tooth
+  for (const x of [-3, 0, 3]) B(x, 55.5, -79.2, 1, 9, 1, C.steel);
+  B(0, 85.4, -84.2, 76, 0.8, 0.6, C.steel);
+  for (let k = 0; k < 5; k++) m.sym(9 + k * 6.4, 52.4, -84.2, 1.2, 1.2, 0.6, C.steel, false, false);
+  for (let k = 0; k < 4; k++) m.sym(40.8, 58 + k * 5, -84.2, 1.2, 1.2, 0.6, C.steel, false, false);
+  B(-11, 38.4, -117.2, 7, 7.4, 6, C.amber); B(-11, 41.4, -120.1, 5, 1, 0.6, C.yellow);
+  // three more kills on the other cheek (M9)
+  for (let i = 0; i < 3; i++) B(66.4, 33, -104 + i * 3, 0.6, 7, 1, C.pale);
+  return m;
+}
+// What of it is lit: crew lamps along the rails and the ladder, lamps on the masts, light under the crown plates.
+export function rigDressGlow(): VoxModel {
+  const m = new VoxModel(), G = (x: number, y: number, z: number, w: number, h: number, d: number, col: number) => m.box(x, y, z, w, h, d, col, true, false);
+  for (let k = -2; k <= 2; k++) G(k * 10.5, 98.2, -70.6, 1, 1, 1, C.pale);
+  for (let k = -2; k <= 2; k += 2) G(20 + k * 10, 103.2, 31, 1, 1, 1, C.pale);
+  G(-3.9, 88.6, 50, 0.8, 1.2, 1.2, C.amber); G(14, 124, 66, 1.6, 1.6, 1.6, C.amber); G(40, 120, 44, 1.4, 1.4, 1.4, C.teal); G(8, 116, 40, 1.2, 1.2, 1.2, C.amber);
+  m.sym(27.5, 91.2, -62, 6, 0.5, 22, C.orange, true, false); m.sym(27.5, 91.4, -62, 2.4, 0.5, 16, C.yellow, true, false);
+  return m;
+}
+// The rig's flag (M9): orange, the white triangle on both faces, a notch cut from its fly. Round the top of its mast.
+export function rigPennant(): VoxModel {
+  const m = new VoxModel();
+  m.box(8, -7, 0, 16, 14, 0.8, C.orange, false, false); m.box(19, -3.5, 0, 6, 5, 0.8, C.orange, false, false); m.box(19, -10.5, 0, 6, 5, 0.8, C.orange, false, false);
+  for (const z of [-0.6, 0.6]) for (let r = 0; r < RIG_EMBLEM.length; r++) for (let c = 0; c < 7; c++) if (RIG_EMBLEM[r][c] === '1') m.box(8 + (c - 3) * 1.8, -2.6 - r * 1.7, z, 1.8, 1.7, 0.4, C.white, false, false);
+  m.box(0, 1.4, 0, 2.4, 2.4, 2.4, C.steel, false, false);
+  return m;
+}
+export function rigLid(): VoxModel { const m = new VoxModel(); m.box(0, 0, 0, 28, 8.6, 0.8, C.gunmetal, false, false); m.box(0, -3.8, -0.5, 28, 1, 0.6, C.rustDeep, false, false); return m; }
+// A plate on the crown of the skull, round the edge it hinges on: it lifts once the turrets are gone.
+export function rigCrownPlate(sx: number): VoxModel { const m = new VoxModel(); m.box(-sx * 4.6, 0.7, 0, 9.2, 1.4, 26, C.rustDeep, false, false); m.box(-sx * 8.8, 0.9, 0, 1, 1.8, 26, C.steel, false, false); for (const z of [-10, 0, 10]) m.box(-sx * 4.6, 1.6, z, 6, 0.5, 1.4, C.gunmetal, false, false); return m; }
+// One of four claws that hold the cage over the core, round its foot: they fold away when the shutters drop.
+export function rigClaw(sx: number, sz: number): VoxModel { const m = new VoxModel(); m.box(0, 16, 0, 3, 32, 3, C.steel, false, false); m.box(-sx * 2.6, 31, -sz * 2.6, 7, 3, 7, C.steel, false, false); m.box(0, 8, 0, 3.6, 3, 3.6, C.darkred, false, false); m.box(0, 1, 0, 6, 2, 6, C.gunmetal, false, false); return m; }
+// A blade of the crest that rises out of the skull when the rig runs red hot.
+export function rigFin(): VoxModel { const m = new VoxModel(); m.box(0, 8, 0, 3, 16, 7, C.steel, false, false); m.box(0, 15.4, -1, 3.4, 4, 5, C.darkred, false, false); m.box(0, 5, -3.7, 1.4, 8, 0.6, C.orange, true, false); return m; }
+export function rigCap(): VoxModel { const m = new VoxModel(); m.box(0, 0.7, -5, 10, 1.4, 10, C.gunmetal, false, false); m.box(0, 1.6, -9, 4, 0.8, 2, C.steel, false, false); return m; }
+// Cracks that open and glow as its armour goes (M2): 0 below two thirds, 1 below four tenths, 2 near the end.
+export function rigCracks(i: number): VoxModel {
+  const m = new VoxModel(), K = (x: number, y: number, z: number, w: number, h: number, d: number, col: number = C.magma) => m.box(x, y, z, w, h, d, col, true, false);
+  if (i === 0) { K(-30, 46, -120.2, 14, 1.2, 0.6); K(-24, 49, -120.2, 1.2, 5, 0.6, C.orange); K(63.6, 26, 0, 0.6, 1.2, 12); K(63.6, 29, 5, 0.6, 6, 1.2, C.orange); K(-63.6, 28, -62, 0.6, 1.2, 10); }
+  else if (i === 1) { K(30, 80, -84.4, 12, 1.2, 0.6, C.orange); K(35, 76, -84.4, 1.2, 8, 0.6); K(41.6, 66, -66, 0.6, 12, 1.2); K(41.6, 70, -62, 0.6, 1.2, 8, C.orange); K(-16, 60, 94.6, 1.2, 10, 0.6); K(-11, 64, 94.6, 9, 1.2, 0.6, C.orange); }
+  else { K(-14, 90, -84.4, 1.4, 8, 0.6, C.yellow); K(-9, 86.6, -84.4, 10, 1.4, 0.6, C.yellow); K(44, 47, -120.2, 1.4, 6, 0.6, C.yellow); K(-63.6, 44, -6, 0.6, 1.4, 14, C.yellow); K(63.6, 46, -40, 0.6, 8, 1.4, C.yellow); }
+  return m;
+}
+// Signs of how big it is (M8): carrion birds that circle over it.
+export function rigBird(): VoxModel { const m = new VoxModel(); m.box(0, 0, 0, 1.6, 1.4, 4.4, C.shadow, false, false); m.sym(3.4, 0.5, 0.4, 5.2, 0.5, 2.6, C.graphite, false, false); m.box(0, 0.2, -2.6, 1, 1, 1, C.pale, false, false); return m; }

@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.20, the whole campaign: five worlds, each with its own boss and its own boss arena, wingmen, grades and ship upgrades, the approved 1990s cel-anime artwork on every screen outside the cockpit, and since 0.18 a recorded soundtrack, recorded effects and a voice for every line. Since 0.19 the arenas have cover that breaks and ground that changes during the fight, and the bosses have weapons to shoot off, a stagger meter and attacks that can be broken while they charge. Since 0.20 each arena also has a hazard of its own, spans and rings to fly through and supply drops, and each boss has weak points that open in turn, a last stand and a scored fight. A voxel, low-resolution arcade flight shooter: on rails to the boss, free flight in the arena.
+Prototype 0.21, the whole campaign: five worlds, each with its own boss and its own boss arena, wingmen, grades and ship upgrades, the approved 1990s cel-anime artwork on every screen outside the cockpit, and since 0.18 a recorded soundtrack, recorded effects and a voice for every line. Since 0.19 the arenas have cover that breaks and ground that changes during the fight, and the bosses have weapons to shoot off, a stagger meter and attacks that can be broken while they charge. Since 0.20 each arena also has a hazard of its own, spans and rings to fly through and supply drops, and each boss has weak points that open in turn, a last stand and a scored fight. Since 0.21 the five bosses have been redrawn: moving parts, armour that comes off as it is hurt, a new shape at each phase, eyes that follow the ship, a glow that beats like a heart, and a death of its own for each. A voxel, low-resolution arcade flight shooter: on rails to the boss, free flight in the arena.
 
 The flying is original and built in code: models are made from boxes. Since 0.18 the music, the effects and the voices are recordings generated on Higgsfield in the style of a 1980s sci-fi anime (`docs/AUDIO.md`); the computed sound is still there as SOUND SET: CLASSIC. The title screen, menus, briefing, results, gallery and prologue use the supplied art pack (`art/originals/`, see `docs/ART_ASSETS.md`); the HUD in flight stays pixel art in the same colours and shapes.
 
@@ -34,9 +34,10 @@ npm run dev                                   # in one terminal
 node scripts/e2e.mjs http://localhost:5173/   # 128 acceptance checks on Koran
 node scripts/e2e-campaign.mjs http://localhost:5173/   # 108 checks on the campaign, the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
 node scripts/e2e-art.mjs http://localhost:5173/        # 35 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, and that every picture loads
-node scripts/e2e-sound.mjs http://localhost:5173/      # 16 checks on the recorded sound: every effect, tune and line has its recording, the files decode and line up, the loops join, and the game plays them
+node scripts/e2e-sound.mjs http://localhost:5173/      # 17 checks on the recorded sound: every effect, tune and line has its recording, the files decode and line up, the loops join, and the game plays them
 node scripts/e2e-arena.mjs http://localhost:5173/ [world ...]   # 57 checks on the 0.19 arenas and boss fights: layout, cover, changing ground, arena devices, weapons shot off, stagger, broken attacks, set pieces
 node scripts/e2e-fight.mjs http://localhost:5173/ [world ...]   # 67 checks on the 0.20 arenas and boss fights: hazards, spans, rings, supply drops, the edge, light and weather, shots sent back, weak points, cover broken, weapon jobs, last stand, scored fights
+node scripts/e2e-models.mjs http://localhost:5173/ [world ...]  # 89 checks on the 0.21 boss models: moving parts, damage that shows, a shape for each phase, paint and marks, detail, eyes, heartbeat and floor light, things that circle, each boss's own death
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -169,6 +170,19 @@ The other twelve ideas: A4, A6, A7, A8, A9, A10, B4, B6, B7, B8, B9 and B10. All
 - **Last stand**: once, when the core falls below 15%. Remaining weapons fall away unscored, 1.3 seconds with nothing getting through, then stagger needs 110 and the set piece comes every 6 seconds.
 - **Fight score**: 100 a part, 400 a clean phase, 6 a second under 170 seconds. Up to 5 grade points: three fifths for the share of clean phases, two fifths for beating 170 seconds.
 
+### The boss models (0.21)
+
+All ten model ideas, M1 to M10, on all five bosses. All of it is a suggestion until confirmed. The shared parts are in `src/game/bosskit.ts` (plates, cracks, fires, the three shape steps, the eyes, the heartbeat, the floor light, the things that circle, the hooks for each death); each boss's own drawing is in its file, and the Scrap-Hauler's in `src/entities/scraphauler.ts` and `src/game/boss.ts`.
+
+- **Armour plates** come off by total armour left, from the top of each boss down: the first at about nine tenths, the last at between a fifth and a third. Each leaves a wound that glows with the heartbeat. The Scrap-Hauler keeps the four plates it had.
+- **Cracks** at 66%, 42% and 20%. **Whole, cracked, failing (under 40%) and wreck** are the four states.
+- **Shape steps**: first guards down, core open, rage (the last 35% of the core). The Scrap-Hauler's are turrets down, systems down, rage.
+- **Eyes**: follow the ship up to about 60 degrees to either side, blink every 2.4 to 6 seconds, half close in a rage or while charging, flicker when stunned, shut when dead.
+- **Heartbeat**: two thumps a beat, 0.85 beats a second when whole, rising by up to 1.5 as armour is lost and by 0.5 more in a rage. The floor light is one of the game's four moving lights, in the boss's colour for guarded, core open and raging; an explosion close by can take the light for a moment.
+- **Nothing new can be hit or flown into.** The solid parts are those of 0.20; the Signal Core's upper shaft lifts nine units with its solid parts when the core opens.
+- **Deaths**: see the changelog. The Thorn Spine and the Signal Core leave no smoke, and the Signal Core has no final blast.
+- **The menu confirm sound** is a three-note chime made in code (`src/audio/sounds.ts`, `select`).
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -179,6 +193,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
 - The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
+- Everything in the 0.21 section above: every moving part, the plates and wounds, the three shapes of each boss, the eyes, the heartbeat, the camps, drones, birds and shuttles, the tridents, tallies, hull number, dead probe and frozen fighter, and each death. The Scrap-Hauler and the Dreadnought follow their paintings only as far as described there; the Thorn Spine and the Signal Core have no painting.
 - Everything in the 0.20 section above: the hazards and their names, the spans and rings, the supply drops, the fence, the changes of light, the wrecks of the lost squadron (the brief says nothing of what became of it), and every number in the boss rules.
 - Everything in the 0.19 section above: the arena names and layouts, the cover and devices, how the ground changes, which weapons can be shot off, the stagger rules and every set-piece attack with its name and numbers.
 - Faction paint on the new worlds (Verdant, Legion and Frost versions of the Koran enemies), every radio line, every menu and results line, the names of fixed guns and boss parts.
@@ -285,8 +300,8 @@ src/entities/models.ts Razorwing, Sandsting, Hunter Drone, Shield Drone, Sand Sk
 src/entities/pickups.ts power-up cubes, wing drone and score ring models
 src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, rapid fire, wing drones, rings, extra life
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
-src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines
-src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses
+src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines; 0.21: plates, cracks, shape steps, eyes, heartbeat, floor light
+src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses (0.21: redrawn, with their moving parts and their deaths)
 src/game/wingman.ts    the friendly fighter of each mission: chased, saved or lost, then alongside
 src/game/grade.ts, upgrades.ts   mission grades, medals and salvage; the six ship upgrades
 src/level/far.ts       where the three new stretches of each route lie
@@ -405,11 +420,17 @@ These were decided to keep the build moving. None is fixed.
 93. **No new sound for 0.20.**
 94. **Supply drops now matter in the arena.** With nothing lying there at the start, a pilot who never fetches a drop has a harder fight than in 0.19: the scripted pilot lost Draxis twice until it was taught to go for them, and then won it with 78 and 90 armour. Whether that is the right pressure is for a person to judge.
 95. **The way through an arch is kept clear.** The scripted pilot kept clipping a pillar that stood about a second past an arch, so the arches on Koran, Draxis and Lyria were moved, and one pillar on Koran and one trunk on Velta moved inward. A check now fails if cover stands in line within 175 units of an arch.
+96. **"Do all 10" (boss models) was read as all ten model ideas on all five bosses**, not on one.
+97. **The Scrap-Hauler keeps its treads and its skull.** Its painting shows a walker on four legs. Legs would change where it can be hit, how it crawls the arena and how its boulders work, so 0.21 took the painting's colours, emblem, command deck, masts and pennant and left the body plan. Legs are listed under Not built yet.
+98. **New parts cannot be hit.** Everything added in 0.21 is dressing: the parts that can be struck and flown into are where they were, so the fights play as in 0.20.
+99. **One floor light per boss.** The game has four moving lights; the boss's heartbeat uses one of them each frame and gives way to an explosion that needs it.
+100. **The chime was made in code**, not recorded, so it cost nothing. A recorded chime would cost Higgsfield credits and needs a yes first.
+101. **The Thorn Spine and the Signal Core die without a fireball**, and the Signal Core without a blast at all: a plant withers and a signal stops.
 
 ## Not built yet
 
-- The ten boss model ideas (M1 to M10), waiting to be picked from.
-
+- Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
+- The four combat ideas picked (kill chain, flight leaders, multi-lock missiles, scenery to use), the ten graphics ideas and the ten ship ideas: next, in that order. The ten weapon ideas wait to be picked from.
 - The Hunter Drone's ECM burst.
 - Piercing rail shot, chain lightning and flak burst (offered, not picked).
 - A sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
