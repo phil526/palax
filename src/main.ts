@@ -31,7 +31,7 @@ const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, f
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.21';
+export const VERSION = '0.22';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -471,6 +471,8 @@ class Game {
         ['THE CANYON IS ON RAILS: MOVE TO DODGE AND AIM, BRAKE TO LINE UP.', COL.pale],
         ['AT THE RIG YOU FLY FREE. LEAVE THE ARENA AND THE SHIP ROLLS BACK.', COL.pale],
         ['HOLD FIRE: CANNONS KEEP FIRING, A BLAST CHARGES. LET GO TO LAUNCH.', COL.pale],
+        ['HOLD LOCK AND SWEEP UP TO FOUR TARGETS. LET GO: ONE MISSILE AT EACH.', COL.pale],
+        ['QUICK KILLS BUILD A CHAIN TO X5. A HIT BREAKS IT. SHOOT A LEADER FIRST.', COL.pale],
         ['PICK-UPS: GUN CANNONS, M MISSILES, B BOMBS, + ARMOUR, SHLD BUBBLE,', COL.pale],
         ['BOOST, RAPID FIRE, WING DRONES, 1UP. GOLD RINGS IN A ROW: MORE ARMOUR.', COL.pale],
       ],
@@ -594,6 +596,7 @@ class Game {
       ['ENEMIES DESTROYED  ' + st.kills + ' OF ' + Math.max(st.sent, st.kills), COL.white],
       [two('TIME TAKEN ' + this.fmtTime(st.time), 'DAMAGE ' + Math.round(st.damage)), COL.white],
       [two('OBJECTIVES ' + st.objectives + ' / 6', 'ACCURACY ' + acc + '%'), COL.white],
+      ...((st.bestChain ?? 1) > 1 || (st.leaders ?? 0) > 0 || (st.scenery ?? 0) > 0 ? [[two('BEST CHAIN X' + (st.bestChain ?? 1), 'LEADERS ' + (st.leaders ?? 0) + '  SCENERY ' + (st.scenery ?? 0)), COL.yellow] as [string, string]] : []),
       ...(this.world.fight.bonus > 0 ? [[two('BOSS FIGHT +' + this.world.fight.bonus, this.world.fight.clean + ' CLEAN PHASE' + (this.world.fight.clean === 1 ? '' : 'S')), COL.cyan] as [string, string]] : []),
       [two(st.ally > 0 ? 'WINGMAN SAVED' : st.ally < 0 ? 'WINGMAN LOST' : 'NO WINGMAN MET', DIFF[this.settings.difficulty]), st.ally > 0 ? COL.cyan : COL.steel],
     ];
@@ -621,7 +624,7 @@ class Game {
           heading: won ? this.world.def.won : this.world.def.lost,
           sub: done ? 'ALL FIVE FLOWN. WELCOME HOME.   CAMPAIGN SCORE ' + total : DIFF[this.settings.difficulty] + ' DIFFICULTY' + (st.ally > 0 ? '   /   WINGMAN SAVED' : st.ally < 0 ? '   /   WINGMAN LOST' : ''),
           rows: [['ENEMIES DESTROYED', st.kills + ' OF ' + Math.max(st.sent, st.kills)], ['TIME TAKEN', this.fmtTime(st.time)], ['OBJECTIVES COMPLETED', st.objectives + ' / 6'],
-            ['DAMAGE RECEIVED', String(Math.round(st.damage))], ...(won && this.world.fight.bonus > 0 ? [['BOSS FIGHT BONUS', '+' + this.world.fight.bonus] as [string, string]] : []), ['SCORE', String(st.score)], ...(g ? [['SALVAGE', '+' + g.salvage] as [string, string]] : [])],
+            ['DAMAGE RECEIVED', String(Math.round(st.damage))], ...((st.bestChain ?? 1) > 1 ? [['BEST KILL CHAIN', 'X' + st.bestChain + '  (+' + this.world.chain.bonus + ')'] as [string, string]] : []), ...(won && this.world.fight.bonus > 0 ? [['BOSS FIGHT BONUS', '+' + this.world.fight.bonus] as [string, string]] : []), ['SCORE', String(st.score)], ...(g ? [['SALVAGE', '+' + g.salvage] as [string, string]] : [])],
           medal: g ? g.rank : null, medalNote: g ? MEDAL[g.rank] + (g.best ? '  /  NEW BEST' : '') : '',
           textHead: won ? 'FOUND AFTERWARDS (STORY DRAFT)' : paints.length ? 'EARNED' : undefined,
           text: [...(won ? [STORY[this.level].debrief.join(' ')] : []), ...paints],
@@ -818,7 +821,7 @@ class Game {
     const w = this.world, st = w.stats, got: Paint[] = [];
     const earn = (p: Paint, ok: boolean) => { if (ok && !this.hasPaint(p)) { this.settings.paints.push(p); got.push(p); } };
     earn('graphite', w.complete);
-    earn('gold', st.score >= PAINT_GOALS.score);
+    earn('gold', st.score - w.chain.bonus >= PAINT_GOALS.score);
     earn('camo', st.kills >= PAINT_GOALS.kills);
     if (got.length) saveSettings(this.settings);
     return got;
@@ -830,7 +833,8 @@ class Game {
     if (!s.cleared.includes(id)) s.cleared.push(id);
     if (sc > (s.best[id] ?? 0)) s.best[id] = sc;
     // the grade, the medal that goes with it, and the salvage the run brought home
-    const pts = points(this.world.stats, s.difficulty), rank = rankOf(pts), sal = salvage(sc, rank), best = better(rank, s.grades[id] as Rank | undefined);
+    // (0.22) salvage and the gold paint are worked out without the kill chain's extra, so upgrades cost what they did
+    const pts = points(this.world.stats, s.difficulty), rank = rankOf(pts), sal = salvage(sc - this.world.chain.bonus, rank), best = better(rank, s.grades[id] as Rank | undefined);
     if (best) s.grades[id] = rank;
     s.salvage += sal;
     this.lastGrade = { pts, rank, salvage: sal, best };

@@ -38,6 +38,7 @@ node scripts/e2e-sound.mjs http://localhost:5173/      # 17 checks on the record
 node scripts/e2e-arena.mjs http://localhost:5173/ [world ...]   # 57 checks on the 0.19 arenas and boss fights: layout, cover, changing ground, arena devices, weapons shot off, stagger, broken attacks, set pieces
 node scripts/e2e-fight.mjs http://localhost:5173/ [world ...]   # 67 checks on the 0.20 arenas and boss fights: hazards, spans, rings, supply drops, the edge, light and weather, shots sent back, weak points, cover broken, weapon jobs, last stand, scored fights
 node scripts/e2e-models.mjs http://localhost:5173/ [world ...]  # 89 checks on the 0.21 boss models: moving parts, damage that shows, a shape for each phase, paint and marks, detail, eyes, heartbeat and floor light, things that circle, each boss's own death
+node scripts/e2e-combat.mjs http://localhost:5173/ [world ...]  # 92 checks on the 0.22 combat: the kill chain, flight leaders, multi-lock missiles, scenery you can use, and that a broken flight never closes in
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -57,8 +58,8 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 | Brake, to line up a shot | S | LB | BRK |
 | Faster / boost | W / Shift | RB boosts | BST |
 | Fire; hold to charge a blast, let go to launch it | Left click or J | RT | FIRE |
-| Hold lock | Right click or L | LT | LCK |
-| Homing missiles (need a lock) | Space or K | A | MSL |
+| Hold lock; sweep over up to four enemies to mark them, let go to fire one missile at each | Right click or L | LT | LCK |
+| Homing missiles (need a lock, or fires the marks) | Space or K | A | MSL |
 | Plasma bomb (press again to set it off early) | B or F | Y | BMB |
 | Barrel roll (deflects fire) | Q / E, or double-tap A / D or the left / right arrows | X (left) / B (right), or click either stick | One tap on <ROLL or ROLL> |
 | Pause | Esc or P | Start | Pause button |
@@ -183,6 +184,16 @@ All ten model ideas, M1 to M10, on all five bosses. All of it is a suggestion un
 - **Deaths**: see the changelog. The Thorn Spine and the Signal Core leave no smoke, and the Signal Core has no final blast.
 - **The menu confirm sound** is a three-note chime made in code (`src/audio/sounds.ts`, `select`).
 
+### Combat on the rails (0.22)
+
+The four combat ideas picked from the ten: C1, C2, C3 and C5. All of it is a suggestion until confirmed. The numbers are in `src/config.ts` (`CHAIN`, `LEADER`, `MULTI`, `PROP`); the rules are in `src/game/world.ts` (the chain, leaders, marks and volleys), `src/game/enemies.ts` (a leader, a broken flight) and `src/game/props.ts` (the scenery).
+
+- **Kill chain**: the multiplier steps up every three kills in a row, to X5. A kill is paid at the multiplier already earned. Damage to the ship ends the chain; so do five seconds with something to shoot and nothing shot (ten in a boss fight, where a part shot away counts as a kill). The clock does not run when nothing is in view. Up to five grade points: the average multiplier of the mission's kills, full marks at three. Salvage and the gold paint goal leave the chain's extra score out.
+- **Flight leaders**: one in every wave with three or more unshielded fighters. Worth half as much again. Shot before any of its wing: the wing is broken for 4.5 seconds (slides apart, drops 26 units further back, does not fire) and 150 is paid.
+- **Multi-lock**: with LOCK held, whatever is within 9 degrees of the nose for 0.22 seconds is marked, up to four. Letting go fires one missile at each; a ship with a bigger rack doubles up on the first marks. Reload is the usual time, plus 35% for each target after the first. If the racks are still reloading the marks are dropped and the game says so.
+- **Scenery**: twelve on each world (a tank, a slung load and a loose block in turn, on alternate sides, spaced along each of the five stretches of enemies), placed clear of the ground, rock and buildings. Twelve points of damage sets one off. It reaches 95 units (a loose block comes down, so it reaches lower): 240 damage to anything in reach, 70 to gunships, phase hunters and scythes. 100 a kill. Not solid, harmless to the ship, never taken by the plain lock.
+- **Nothing closes in.** A broken flight only moves sideways and away.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -300,6 +311,7 @@ src/entities/models.ts Razorwing, Sandsting, Hunter Drone, Shield Drone, Sand Sk
 src/entities/pickups.ts power-up cubes, wing drone and score ring models
 src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, rapid fire, wing drones, rings, extra life
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
+src/game/props.ts      0.22: scenery beside the route that can be shot to take out what is near it
 src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines; 0.21: plates, cracks, shape steps, eyes, heartbeat, floor light
 src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses (0.21: redrawn, with their moving parts and their deaths)
 src/game/wingman.ts    the friendly fighter of each mission: chased, saved or lost, then alongside
@@ -426,11 +438,22 @@ These were decided to keep the build moving. None is fixed.
 99. **One floor light per boss.** The game has four moving lights; the boss's heartbeat uses one of them each frame and gives way to an explosion that needs it.
 100. **The chime was made in code**, not recorded, so it cost nothing. A recorded chime would cost Higgsfield credits and needs a yes first.
 101. **The Thorn Spine and the Signal Core die without a fireball**, and the Signal Core without a blast at all: a plant withers and a signal stops.
+102. **"Add 1 2 3 and 5" was read as combat ideas C1, C2, C3 and C5**, the list he had just been given.
+103. **The chain pays score but not salvage.** A chain roughly doubles a good run's score. Salvage buys upgrades, so salvage (and the gold paint's score goal) is worked out from the score without the chain's extra. High scores include it.
+104. **A chain's clock stops when nothing is in view**, so it measures quick shooting and not how the waves are spaced. In a boss fight the clock is ten seconds and parts shot away count.
+105. **Only real damage ends a chain.** A shot rolled away or taken on a shield does not.
+106. **A leader must fall first.** If any of its wing is already down, shooting the leader breaks nothing. Shielded fighters are never leaders, and a wave needs three unshielded fighters to have one.
+107. **A broken flight moves away, never nearer**, and only holds its fire: it is not stunned and can still be shot.
+108. **Letting go of LOCK fires.** Holding LOCK used only to hold a lock on longer; now whatever was marked while it was held is fired on when it is let go, including a single mark.
+109. **Scenery is dressing until it is shot.** It is not solid and cannot hurt the ship, so nothing new stands in the flight window. It is left out of the plain lock so it never takes a missile meant for an enemy.
+110. **Heavies are hurt, not destroyed, by scenery** (70 damage), so a gunship still has to be fought.
+111. **The scripted pilot gets full chain marks on every world.** It aims better than a person and is rarely hit; whether full marks at an average of three is right is for a person to judge.
 
 ## Not built yet
 
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
-- The four combat ideas picked (kill chain, flight leaders, multi-lock missiles, scenery to use), the ten graphics ideas and the ten ship ideas: next, in that order. The ten weapon ideas wait to be picked from.
+- The ten graphics ideas and the ten ship ideas: next, in that order. The ten weapon ideas wait to be picked from.
+- The six combat ideas not picked: shots sent back on the rails, weak spots on big enemies, a wave bonus, an ace in each world, a set piece in each world, overcharge.
 - The Hunter Drone's ECM burst.
 - Piercing rail shot, chain lightning and flak burst (offered, not picked).
 - A sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.

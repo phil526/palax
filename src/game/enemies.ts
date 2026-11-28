@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, ENEMY, EnemyStats } from '../config';
+import { ARENA, ENEMY, EnemyStats, LEADER } from '../config';
 import { C, V } from '../palette';
 import { PHASE_SCALE, SCYTHE_SCALE, phaseHunter, scythe } from '../entities/factions';
 import type { BoltRenderer } from '../render/effects';
@@ -158,6 +158,17 @@ export class Enemy implements Target {
 
   setSize(k: number): void { this.size = k; this.radius = this.stats.radius * k; this.group.scale.setScalar(k); }
   // A bigger, tougher guard for the boss arena.
+  // 0.22 (C2, a suggestion): the leader of a wave, the rest of its wing, and how long one of the wing
+  // is still shaken after its leader went down first: out of formation, holding its fire.
+  leader = false; wing: Enemy[] = []; shaken = 0; private shakeDir = 1; private crest: THREE.Mesh | null = null;
+  makeLeader(wing: Enemy[]): void {
+    this.leader = true; this.wing = wing;
+    this.stats = { ...this.stats, score: Math.round(this.stats.score * 1.5), name: this.stats.name + ' LEADER' }; this.name = this.stats.name;
+    // a gold crest over its back so that it can be picked out of the formation
+    const r = this.stats.radius, m = new VoxModel(); m.box(0, r * 0.95, 0, r * 0.22, r * 0.5, r * 1.1, C.yellow, true, false); m.box(0, r * 1.3, -r * 0.2, r * 0.9, r * 0.2, r * 0.5, C.amber, true, false);
+    this.crest = m.mesh(voxMaterial({ unlit: true, fogAmt: 0.4, ink: true }), 1); this.group.add(this.crest);
+  }
+  shake(sec: number, dir: number): void { this.shaken = sec; this.shakeDir = dir || 1; this.vol = 0; this.fireT = Math.max(this.fireT, sec + rand(0.2, 0.9)); this.beamS = 0; }
   heavy = false;
   makeHeavy(h: { size: number; hp: number; damage: number; fire: number; score: number }): void {
     this.heavy = true;
@@ -193,6 +204,7 @@ export class Enemy implements Target {
 
   die(): void {
     this.alive = false; this.targetable = false; this.state = 'destroyed';
+    if (this.crest) this.crest.visible = false;
     const k = this.kind, huge = k === 'gunship';
     this.beamS = 0; this.cloaked = false; this.mat.uniforms.uDither.value = 1;
     // fighters and drones often go down burning; the gunship always does
@@ -380,6 +392,9 @@ export class Enemy implements Target {
     else if (k === 'scythe') { wy = Math.sin(ph * 0.8) * 4; }
     else if (k === 'phase') { wx = Math.sin(ph * 0.9) * 0.06; wy = Math.sin(ph * 1.4) * 6; }
     else { wx = Math.sin(ph * 0.3 + 1) * 0.2; }
+    // its leader went down first: it breaks away to the side and a little further off, weaving, until its nerve comes back
+    const sh = this.shaken > 0 ? Math.min(1, this.shaken / 0.6, (LEADER.shake - this.shaken) / 0.35 + 0.15) : 0;
+    if (this.shaken > 0) { this.shaken = Math.max(0, this.shaken - dt); wx += this.shakeDir * 0.3 * sh + Math.sin(ph * 6.1) * 0.07 * sh; wy += Math.cos(ph * 4.7) * 12 * sh; D += 26 * sh; }
     const hx = fl.heading.x, hz = fl.heading.z;
     const lat = (r: RailPoint) => { const fw = Math.min(r.hw, 120); return clamp((this.sx + wx) * fw + fl.offX * (skiff ? 0.2 : 0.4), -fw, fw); }; // the formation drifts part of the way with the player
     // round a bend the canyon ahead swings off to one side: close up a little, slowly, so the
@@ -459,6 +474,7 @@ export class Enemy implements Target {
       const lv = this.vel.x - ((r2.x - r.x) / 12) * fl.vel.z;
       roll = clamp(lv * 0.012, -0.6, 0.6) * (big ? 0.3 : 1);
     }
+    if (sh > 0) roll += Math.sin(ph * 7.3) * 0.9 * sh;
     this.bank += (roll - this.bank) * ease(dt, 0.12);
     this.group.position.copy(this.pos);
     faceAlong(this.group.quaternion, this.fwd, this.bank);
@@ -478,7 +494,7 @@ export class Enemy implements Target {
       }
       return;
     }
-    if (leaving || this.state !== 'swarm' || !w.playerAlive || dist > 620 || k === 'shielder') return;
+    if (leaving || this.state !== 'swarm' || !w.playerAlive || dist > 620 || k === 'shielder' || this.shaken > 0) return;
     if (k === 'scythe') this.beam(dt); else if (k === 'phase') this.phase(dt); else this.fireRail(dt, dist);
   }
 

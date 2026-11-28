@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { POWER, TUNE, WEAPON } from '../config';
+import { CHAIN, MULTI, POWER, TUNE, WEAPON } from '../config';
 import { PICKUP_INFO } from '../entities/pickups';
 import { CANNON_NAMES } from '../game/powers';
 import { C, css } from '../palette';
@@ -143,8 +143,7 @@ export class Hud {
         for (let k = 0; k < 4; k++) { const a = t * 3.4 + (k * Math.PI) / 2; this.rect(p.x + Math.cos(a) * (s + 7) - 1, p.y + Math.sin(a) * (s + 7) - 1, 2, 2, k % 2 ? COL.white : COL.amber); }
         this.rect(p.x - s - 1, p.y, 3, 1, COL.amber); this.rect(p.x + s - 1, p.y, 3, 1, COL.amber);
         this.rect(p.x, p.y - s - 1, 1, 3, COL.amber); this.rect(p.x, p.y + s - 1, 1, 3, COL.amber);
-        this.text('LOCK', p.x, p.y + s + 3, COL.amber, 1);
-        this.text(Math.round(d) + '', p.x, p.y - s - 10, COL.amber, 1);
+        if (w.marks.length === 0) { this.text('LOCK', p.x, p.y + s + 3, COL.amber, 1); this.text(Math.round(d) + '', p.x, p.y - s - 10, COL.amber, 1); } // a volley being marked writes its own numbers
       } else if (e === w.lockTarget && w.lockProgress > 0) {
         const k = 1 - Math.min(1, w.lockProgress / WEAPON.lockTime);
         this.brackets(p.x, p.y, s + 2 + k * 14, blink ? COL.white : COL.amber, 3);
@@ -160,6 +159,13 @@ export class Hud {
       } else if (e.role === 'device') {
         this.brackets(p.x, p.y, s, COL.green, 2);
         if (d < 300 || e === w.lockTarget) this.text(e.name, p.x, p.y - s - 9, COL.green, 1);
+      } else if (e.role === 'prop') {
+        // 0.22: scenery that can be set off: it flashes when something is within its reach
+        const near = (e as { near?: number }).near ?? 0, hot = near > 0 && blink;
+        this.brackets(p.x, p.y, s + (hot ? 2 : 0), hot ? COL.white : COL.orange, 2);
+        this.rect(p.x - 1, p.y - s - 3, 3, 1, COL.orange); this.rect(p.x, p.y - s - 4, 1, 3, COL.orange);
+        if (near > 0) this.text('NOW X' + near, p.x, p.y + s + 3, blink ? COL.white : COL.yellow, 1);
+        else if (d < 520) this.text(e.name, p.x, p.y + s + 3, COL.orange, 1);
       } else if (e.role === 'weapon') {
         this.brackets(p.x, p.y, s, COL.orange, 2);
         if (d < 420) { this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.orange); }
@@ -168,10 +174,25 @@ export class Hud {
         this.brackets(p.x, p.y, s + (blink ? 1 : 0), blink ? COL.white : COL.amber, 3);
         this.text('OPEN', p.x, p.y - s - 9, blink ? COL.white : COL.amber, 1);
         this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.amber);
+      } else if ((e as { leader?: boolean }).leader) {
+        // 0.22: the leader of a wave: shoot it first
+        this.brackets(p.x, p.y, s + 1, blink ? COL.white : COL.yellow, 3);
+        this.text('LEADER', p.x, p.y - s - 10, COL.yellow, 1);
       } else {
-        this.brackets(p.x, p.y, s, (e as { shielded?: boolean }).shielded ? COL.teal : COL.red, 2);
+        const shaken = ((e as { shaken?: number }).shaken ?? 0) > 0;
+        if (shaken) this.text('BROKEN', p.x, p.y - s - 9, blink ? COL.white : COL.steel, 1);
+        this.brackets(p.x, p.y, s, shaken ? COL.steel : (e as { shielded?: boolean }).shielded ? COL.teal : COL.red, 2);
         // each part of a boss shows what it has left
         if (d < 520 && e.maxHp > 0 && w.boss.nodes.includes(e)) { this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.red); }
+      }
+      // 0.22: marked for a volley: a numbered diamond; and the one being marked now
+      const mi = w.marks.indexOf(e);
+      if (mi >= 0) {
+        for (let i = 0; i <= s + 4; i++) { const j = s + 4 - i; this.rect(p.x - i, p.y - j, 1, 1, COL.amber); this.rect(p.x + i, p.y - j, 1, 1, COL.amber); this.rect(p.x - i, p.y + j, 1, 1, COL.amber); this.rect(p.x + i, p.y + j, 1, 1, COL.amber); }
+        this.text(String(mi + 1), p.x - s - 8, p.y - 3, blink ? COL.white : COL.amber, 1);
+      } else if (e === w.markCand) {
+        const k = 1 - Math.min(1, w.markT / MULTI.dwell), q = Math.round(s + 4 + k * 10);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) this.rect(p.x + dx * q - 1, p.y + dy * q - 1, 2, 2, COL.amber);
       }
       // 0.20: the weapon that does double against it, as a letter in that weapon's colour
       const job = d < 520 && e.role !== 'charge' && e.role !== 'device' ? w.weakTo(e) : null;
@@ -247,6 +268,15 @@ export class Hud {
     this.label('ARMOUR', 12, 17, lowHp && blink ? COL.red : UI.pale);
     this.sbar(52, 17, hpW, 7, hpF, lowHp ? COL.red : w.hp < 60 ? COL.amber : COL.cyan);
     this.text('SCORE ' + String(w.stats.score).padStart(6, '0'), W / 2, 5, COL.pale, 1);
+    // 0.22: the kill chain beside the score: the multiplier, the kills toward the next step, and under the score the time left to make one
+    const kc = w.chain, kx = W / 2 + 40;
+    if (kc.n > 0 && !w.complete) {
+      const top = kc.mult >= CHAIN.max, win = w.fight.on ? CHAIN.bossWindow : CHAIN.window;
+      let x = kx;
+      if (kc.mult > 1) { this.text('X' + kc.mult, x, 5, kc.pop > 0.4 ? COL.white : COL.yellow); x += 15; }
+      if (!top) for (let i = 0; i < CHAIN.per; i++) { this.rect(x + i * 5, 6, 4, 4, COL.navy); if (i < kc.n % CHAIN.per) this.rect(x + i * 5 + 1, 7, 2, 2, COL.yellow); }
+      this.rect(W / 2 - 36, 13, 72, 1, COL.navy); this.rect(W / 2 - 36, 13, Math.round(72 * Math.max(0, Math.min(1, kc.t / win))), 1, kc.t < 1.5 && blink ? COL.red : COL.yellow);
+    } else if (kc.lost > 0 && blink) this.text('CHAIN LOST', kx, 5, COL.red);
     // what the ship is carrying, one line each
     let sy = touch ? 74 : 31;
     const line = (label: string, col: string, frac: number, low: boolean) => {
@@ -259,6 +289,9 @@ export class Hud {
     if (pw.rapidT > 0) line('RAPID', COL.orange, pw.rapidT / POWER.rapidTime, pw.rapidT < 2);
     if (pw.wingT > 0) line('WINGS', COL.pale, pw.wingT / POWER.wingTime, pw.wingT < 3);
     // --- top right: objective and target
+    // 0.22: a volley being marked
+    // 0.22: a volley being marked: its own line under the notices, where nothing else is written
+    if (w.marks.length > 0 && w.playerAlive) this.text('VOLLEY ' + w.marks.length + ' / ' + MULTI.max + '  LET GO TO FIRE', W / 2, 132, blink ? COL.white : COL.amber, 1);
     this.plate(W - 126, 1, 119, 11, UI.edge, 1);
     this.label('OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 15, 3, UI.pale, 2);
     const left = w.objectiveLeft;
@@ -307,7 +340,8 @@ export class Hud {
     this.label('MSL' + (w.missileLevel > 1 ? ' X' + w.missileLevel : ''), wx - 78, wy + 13, COL.amber);
     this.label('BOMB', wx - 78, bby, COL.teal);
     for (let i = 0; i < WEAPON.bombMax; i++) { const bx2 = wx - 8 - (WEAPON.bombMax - 1 - i) * 10; this.frame(bx2, bby, 7, 7, COL.teal); if (i < w.bombs) this.rect(bx2 + 2, bby + 2, 3, 3, w.bomb.active && blink ? COL.white : COL.teal); }
-    if (w.missileCd > 0) this.sbar(wx - 38, wy + 13, 36, 7, 1 - w.missileCd / w.missileCool, COL.amber);
+    if (w.missileCd > 0) this.sbar(wx - 38, wy + 13, 36, 7, Math.max(0, 1 - w.missileCd / w.missileCool), COL.amber);
+    else if (w.marks.length > 1) this.text('MARKED ' + w.marks.length, wx, wy + 13, blink ? COL.white : COL.amber, 2);
     else this.text(w.locked ? 'LOCKED' : 'READY', wx, wy + 13, w.locked ? (blink ? COL.white : COL.amber) : COL.amber, 2);
 
     // --- messages

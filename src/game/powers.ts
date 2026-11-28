@@ -135,7 +135,7 @@ export class Powers {
     const w = this.w, fl = w.flight;
     let best: Target | null = null, bestA = POWER.blastCone;
     for (const t of w.targets) {
-      if (!t.targetable || t.shielded) continue;
+      if (!t.targetable || t.shielded || t.role === 'prop') continue;
       v3.copy(t.pos).sub(fl.pos); const d = v3.length();
       if (d > POWER.blastRange) continue;
       const a = Math.acos(clamp(v3.dot(fl.fwd) / Math.max(d, 0.01), -1, 1)) / D2R;

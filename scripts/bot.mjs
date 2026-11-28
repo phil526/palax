@@ -23,7 +23,11 @@ await p.evaluate((skill) => {
   const railControls = () => {
     const f = w.flight, pos = f.pos;
     let tgt = null, best = 1e9;
-    for (const t of w.targets) { if (t.shielded) continue; const dz = t.pos.z - pos.z, d = t.pos.distanceTo(pos); if (dz > 50 && d < 640 && d < best && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; } }
+    // 0.22: as a player would: scenery only when something is within its reach, and a leader before its wing
+    let rank = 0;
+    for (const t of w.targets) { if (t.shielded) continue; if (t.role === 'prop' && !(t.near > 0)) continue;
+      const dz = t.pos.z - pos.z, d = t.pos.distanceTo(pos), rk = t.role === 'prop' ? (t.near > 1 ? 2 : 0) : t.leader && t.wing.every((q) => q.alive) ? 1 : 0;
+      if (dz > 50 && d < 640 && (rk > rank || (rk === rank && d < best)) && w.level.terrain.lineClear(pos, t.pos)) { best = d; tgt = t; rank = rk; } }
     let pick = null;
     for (const q of w.pickups) { const dz = q.pos.z - pos.z; if (q.active && !q.hidden && dz > 0 && dz < 420 && (!pick || dz < pick.pos.z - pos.z)) pick = q; }
     const rp = f.rail(f.railZ);

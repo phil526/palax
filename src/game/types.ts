@@ -10,7 +10,7 @@ export interface Target {
   targetable: boolean;
   shielded?: boolean;
   weak?: Arm; // 0.20: the weapon of the ship's that does double damage to it
-  role?: 'device' | 'weapon' | 'charge'; // 0.19: something in the arena to use, a boss weapon that can be shot off, the point an attack is charged at
+  role?: 'device' | 'weapon' | 'charge' | 'prop'; // 0.19: something in the arena to use, a boss weapon that can be shot off, the point an attack is charged at; 0.22: scenery on the run that can be set off
   name: string;
   hit(dmg: number, at: THREE.Vector3): void;
 }

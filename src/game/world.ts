@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, ARENA_WAVES, FIGHT, PLAYER, POWER, TUNE, WEAPON } from '../config';
+import { ARENA, ARENA_WAVES, CHAIN, FIGHT, LEADER, MULTI, PLAYER, POWER, TUNE, WEAPON } from '../config';
 import { C } from '../palette';
 import { Audio } from '../audio';
 import { nero } from '../entities/models';
@@ -24,6 +24,7 @@ import { Flight, RailPoint } from './flight';
 import { Fx } from './fx';
 import { Controls } from './input';
 import { Powers } from './powers';
+import { Props } from './props';
 import { Arm, Bolt, D2R, Missile, Target, clamp, rand, turnToward } from './types';
 
 export interface Encounter { zone: number; trigZ: number; endZ: number; label: string; active: boolean; cleared: boolean; enemies: Enemy[]; spawned: boolean; wave: number; gapT: number }
@@ -38,7 +39,7 @@ const SLOTS: [number, number, number][] = [[-0.34, 12, 0], [0.34, 18, 12], [0, 3
 export interface Pickup { kind: PickupKind; pos: THREE.Vector3; mesh: THREE.Mesh; active: boolean; t: number; hidden: boolean }
 const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // sent: how many enemies the mission has put in front of the ship; ally: 1 the wingman was saved, -1 lost, 0 not met
-export interface Stats { kills: number; sent: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number; score: number; ally: number; fight: number }
+export interface Stats { kills: number; sent: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number; score: number; ally: number; fight: number; chain?: number; bestChain?: number; leaders?: number; scenery?: number }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), nrm = new THREE.Vector3();
 const UPV = new THREE.Vector3(0, 1, 0);
@@ -72,6 +73,15 @@ export class World {
   time = 0; stats: Stats = { kills: 0, sent: 0, time: 0, damage: 0, objectives: 0, shots: 0, hits: 0, retries: 0, score: 0, ally: 0, fight: 0 };
   // 0.20: how the boss fight is going: seconds, damage taken this phase, phases ended and ended clean, parts shot away, shots sent back, and the bonus paid
   fight = { on: false, t: 0, hurt: 0, phases: 0, clean: 0, parts: 0, returned: 0, bonus: 0 };
+  // 0.22 (C1): the kill chain. n kills in a row, the multiplier they have earned, seconds left to make the next, the best
+  // multiplier of the mission, the sum of the multipliers every kill was made at, and what the chain has added to the score.
+  chain = { n: 0, mult: 1, t: 0, best: 1, sum: 0, kills: 0, bonus: 0, pop: 0, lost: 0 };
+  private partsSeen = 0;
+  // 0.22 (C3): targets marked for a volley while LOCK is held, and the one being marked now
+  marks: Target[] = []; markCand: Target | null = null; markT = 0; volleys = 0; private lockHeld = false; private markTick = 0;
+  // 0.22 (C5): scenery beside the run that can be set off
+  props!: Props;
+  private leaderHints = 0;
   private supplies: [PickupKind, number, number, number][] = []; // 0.20: what will be dropped into the arena, a piece at each part of the fight
   up: Levels = {}; // the ship's upgrades (set before a mission starts)
   get missileCool(): number { return WEAPON.missileCooldown * (1 - 0.15 * level(this.up, 'racks')); }
@@ -150,6 +160,8 @@ export class World {
     this.scene.add(this.boss.group, this.boss.field, ...this.boss.extras);
     this.arena = new Arena(this, def.id);
     this.scene.add(this.arena.group);
+    this.props = new Props(this, def.id);
+    this.scene.add(this.props.group);
   }
   // Change world (nothing happens if it is the one already standing).
   loadLevel(id: LevelId): void {
@@ -157,8 +169,8 @@ export class World {
     if (!def || def === this.def) return;
     for (const e of this.enemies) this.scene.remove(e.group);
     this.enemies = []; this.targets.length = 0; this.lockTarget = null; this.locked = false;
-    this.scene.remove(this.level.group, this.boss.group, this.boss.field, ...this.boss.extras, this.arena.group);
-    this.level.dispose(); this.boss.dispose(); this.arena.dispose();
+    this.scene.remove(this.level.group, this.boss.group, this.boss.field, ...this.boss.extras, this.arena.group, this.props.group);
+    this.level.dispose(); this.boss.dispose(); this.arena.dispose(); this.props.dispose();
     this.build(def);
     this.fx.snapGrade();
     this.storm = 0;
@@ -260,6 +272,10 @@ export class World {
     this.hp = this.pw.maxHp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
     this.hitCd = 1; this.hurtFlash = 0; this.hurtDir.t = 0; this.deadT = 0; this.missileCd = 0;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
+    this.marks.length = 0; this.markCand = null; this.markT = 0; this.lockHeld = false; this.volleys = 0;
+    Object.assign(this.chain, keep ? { n: 0, mult: 1, t: 0, pop: 0, lost: 0 } : { n: 0, mult: 1, t: 0, best: 1, sum: 0, kills: 0, bonus: 0, pop: 0, lost: 0 }); this.partsSeen = 0;
+    if (!keep) this.leaderHints = 0;
+    this.props.reset(keep ? CHECKPOINT.z : -1e9);
     this.bannerT = 0; this.noticeT = 0; this.msgZone = -1; this.trailInit = false;
     this.bomb.active = false; this.flashT = 0; this.got.t = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false; this.coverGrace = 0;
     this.spawnPickups(keep ? CHECKPOINT.z : -1e9);
@@ -302,6 +318,12 @@ export class World {
       const ward = made[wave.shield], big = ward.kind === 'gunship';
       const e = add('shielder', wave.shield, -1, ward.sx, ward.sy + (big ? 44 : 30), ward.row + 22, ward.entry, ward.eSide);
       e.ward = ward; ward.shieldedBy = e;
+    }
+    // 0.22 (C2): a wave of three or more fighters flies behind a leader
+    const line = made.filter((e, i) => (e.kind === 'razorwing' || e.kind === 'sandsting' || e.kind === 'drone') && i !== wave.shield);
+    if (line.length >= LEADER.min) {
+      line[0].makeLeader(line.slice(1));
+      if (this.playerAlive && this.leaderHints < 3) { this.leaderHints++; this.say('FLIGHT LEADER: SHOOT IT FIRST', C.yellow, 2.6); }
     }
     if (wave.k.includes('gunship') && this.playerAlive) { this.say(this.def.radio.heavyNote, C.red, 2.4); this.radio('gunship', 'nero', this.def.radio.heavy); }
     if (wave.k.includes('scythe')) this.radio('scythe', 'nero', RADIO.scythe);
@@ -561,7 +583,11 @@ export class World {
     if (this.boss.active) { for (const t of this.boss.nodes) if (t.alive && t.targetable) this.targets.push(t); if (this.boss.core.targetable) this.targets.push(this.boss.core); if (this.boss.minor) for (const t of this.boss.minor) if (t.alive) this.targets.push(t); for (const t of this.boss.more) if (t.alive && t.targetable) this.targets.push(t); }
     this.arena.update(dt);
     for (const d of this.arena.devices) if (d.alive && d.targetable) this.targets.push(d);
+    this.props.update(dt);
+    for (const p of this.props.list) if (p.alive && p.targetable) this.targets.push(p);
+    this.chainClock(dt);
     this.updateLock(dt, c);
+    this.updateMarks(dt, c);
     this.updateBolts(dt);
     this.updateBomb(dt);
     this.specials();
@@ -629,6 +655,7 @@ export class World {
     if (this.pw.invuln > 0 || this.pw.absorb()) return;
     dmg *= [0.6, 1, 1.35][this.difficulty] ?? 1;
     this.hp -= dmg; this.stats.damage += dmg; this.hurtFlash = 1; if (this.fight.on) this.fight.hurt += dmg;
+    this.chainEnd(true);
     if (from) {
       const fl = this.flight, dx = from.x - fl.pos.x, dy = from.y - fl.pos.y, dz = from.z - fl.pos.z;
       const x = dx * fl.right.x + dy * fl.right.y + dz * fl.right.z, y = dx * fl.up.x + dy * fl.up.y + dz * fl.up.z, l = Math.hypot(x, y);
@@ -839,6 +866,7 @@ export class World {
     this.pw.guns(dt, c);
     if (c.missile) {
       if (this.missileCd > 0) { /* still cooling */ }
+      else if (this.marks.length > 1) this.volley();
       else if (this.locked && this.lockTarget && this.lockTarget.alive) {
         this.missileCd = this.missileCool;
         // one homing missile per power level, spread over what is in view
@@ -862,6 +890,57 @@ export class World {
         this.audio.bombAway(); this.shake(0.25);
       } else { this.say('NO PLASMA BOMBS', C.red, 0.9); this.audio.deny(); }
     }
+  }
+
+  // ---- 0.22 (C3): multi-lock. One missile for each marked target; spare missiles of the rack double up.
+  private volley(): void {
+    const fl = this.flight, tg = this.marks.filter((t) => t.alive && t.targetable && !t.shielded), n = tg.length;
+    this.marks.length = 0; this.markCand = null; this.markT = 0;
+    if (n === 0 || this.missileCd > 0) return;
+    for (let i = 0; tg.length < this.missileLevel; i++) tg.push(tg[i]);
+    this.missileCd = this.missileCool * (1 + MULTI.cool * (n - 1));
+    tg.forEach((t, i) => {
+      this.missileSide = -this.missileSide;
+      v1.set(this.missileSide * RACK.xs[Math.min(2, i >> 1)] * SUNLANCE_SCALE, RACK.y * SUNLANCE_SCALE, RACK.z * SUNLANCE_SCALE); fl.local(v1, v1);
+      v3.copy(t.pos).sub(fl.pos).normalize();
+      v2.copy(fl.fwd).addScaledVector(v3, 0.5).addScaledVector(fl.right, this.missileSide * 0.1 * i).addScaledVector(fl.up, 0.06 * i).normalize();
+      this.spawnMissile(v1, v2, 0, t, fl.speed + 40, WEAPON.missileTurn, WEAPON.missileDamage, 5, 0.14 + i * 0.03);
+    });
+    this.volleys++;
+    this.audio.missile(); this.shake(0.2 + 0.08 * n);
+    if (n > 1) this.say('VOLLEY: ' + n + ' TARGETS', C.amber, 1.4);
+  }
+  // Something marked has gone (destroyed, set off, out of the fight): take its mark off.
+  dropMark(t: Target): void {
+    const i = this.marks.indexOf(t); if (i >= 0) this.marks.splice(i, 1);
+    if (this.markCand === t) { this.markCand = null; this.markT = 0; }
+    if (this.lockTarget === t) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
+  }
+  // While LOCK is held, whatever the nose rests on for a moment is marked, up to four. Letting go fires.
+  private updateMarks(dt: number, c: Controls): void {
+    const fl = this.flight, held = c.lock && this.playerAlive && !this.complete;
+    for (let i = this.marks.length - 1; i >= 0; i--) { const t = this.marks[i]; if (!t.alive || !t.targetable || t.shielded || t.pos.distanceTo(fl.pos) > WEAPON.lockRange * 1.35 || !this.targets.includes(t)) this.marks.splice(i, 1); }
+    if (held) {
+      if (!this.lockHeld && this.locked && this.lockTarget && !this.marks.includes(this.lockTarget)) this.marks.push(this.lockTarget); // what was already locked is the first mark
+      let best: Target | null = null, bestA = MULTI.cone;
+      if (this.marks.length < MULTI.max) for (const t of this.targets) {
+        if (!t.targetable || t.shielded || t.role === 'charge' || this.marks.includes(t)) continue;
+        v3.copy(t.pos).sub(fl.pos); const d = v3.length();
+        const a = Math.acos(clamp(v3.dot(fl.fwd) / Math.max(d, 0.01), -1, 1)) / D2R - Math.atan2(t.radius, d) / D2R * 0.5;
+        if (d < WEAPON.lockRange && a < bestA) { bestA = a; best = t; }
+      }
+      if (best !== this.markCand) { this.markCand = best; this.markT = 0; }
+      if (best) {
+        this.markT += dt; this.markTick -= dt;
+        if (this.markTick <= 0) { this.markTick = 0.08; this.audio.lockTick(); }
+        if (this.markT >= MULTI.dwell) { this.marks.push(best); this.markCand = null; this.markT = 0; this.audio.ring(this.marks.length * 2 + 2); }
+      }
+    } else {
+      if (this.lockHeld && this.marks.length > 0 && this.playerAlive) { if (this.missileCd <= 0) this.volley(); else { this.marks.length = 0; this.say('MISSILES NOT READY', C.red, 0.9); this.audio.deny(); } }
+      else if (!this.lockHeld) this.marks.length = 0;
+      this.markCand = null; this.markT = 0;
+    }
+    this.lockHeld = held;
   }
 
   // The locked target first, then others near the nose; spare missiles double up.
@@ -946,7 +1025,7 @@ export class World {
     }
     let best: Target | null = null, bestA = WEAPON.lockCone;
     for (const t of this.targets) {
-      if (!t.targetable || t.shielded) continue;
+      if (!t.targetable || t.shielded || t.role === 'prop') continue; // scenery is never locked on its own: it can be marked in a volley
       const [a, d] = angDist(t);
       if (d < WEAPON.lockRange && a < bestA) { bestA = a; best = t; }
     }
@@ -1089,8 +1168,46 @@ export class World {
   }
 
   // ---- mission flow ---------------------------------------------------------------------
+  // ---- 0.22 (C1): the kill chain ---------------------------------------------------------
+  // A kill worth `score`: it is paid at the multiplier already earned, and counts toward the next step.
+  private chainKill(score: number): void {
+    const ch = this.chain;
+    ch.sum += ch.mult; ch.kills++; ch.bonus += score * (ch.mult - 1); this.stats.score += score * ch.mult;
+    ch.n++; ch.t = this.fight.on ? CHAIN.bossWindow : CHAIN.window;
+    const m = Math.min(CHAIN.max, 1 + Math.floor(ch.n / CHAIN.per));
+    if (m > ch.mult) { ch.mult = m; ch.pop = 1; ch.best = Math.max(ch.best, m); this.audio.ring(m * 2); if (this.playerAlive) this.say('KILL CHAIN X' + m, C.yellow, 1.6); }
+    this.stats.bestChain = ch.best; this.stats.chain = clamp((ch.sum / ch.kills - 1) / (CHAIN.full - 1), 0, 1);
+  }
+  private chainEnd(hit: boolean): void {
+    const ch = this.chain;
+    if (ch.mult > 1) { ch.lost = 1.4; if (hit && this.playerAlive) this.say('CHAIN BROKEN', C.red, 1.4); }
+    ch.n = 0; ch.mult = 1; ch.t = 0;
+  }
+  private chainClock(dt: number): void {
+    const ch = this.chain;
+    ch.pop = Math.max(0, ch.pop - dt * 3); ch.lost = Math.max(0, ch.lost - dt);
+    // a part of a boss shot away counts as a kill for the chain
+    if (this.fight.parts > this.partsSeen) { for (let i = this.partsSeen; i < this.fight.parts; i++) this.chainKill(0); }
+    this.partsSeen = this.fight.parts;
+    if (ch.n === 0 || !this.playerAlive || this.complete) return;
+    // the clock only runs while there is something to shoot
+    if (!this.targets.some((t) => t.role === undefined)) return;
+    ch.t -= dt;
+    if (ch.t <= 0) this.chainEnd(false);
+  }
+
   onEnemyKilled(e: Enemy): void {
-    this.stats.kills++; this.stats.score += e.stats.score;
+    this.stats.kills++; this.chainKill(e.stats.score);
+    // 0.22 (C2): the leader shot down before any of its wing: the rest break formation and hold their fire
+    if (e.leader) {
+      const wing = e.wing.filter((q) => q.alive);
+      if (wing.length === e.wing.length && wing.length > 0) {
+        wing.forEach((q, i) => q.shake(LEADER.shake + i * 0.25, q.sx >= e.sx ? 1 : -1));
+        this.stats.score += LEADER.score; this.stats.leaders = (this.stats.leaders ?? 0) + 1;
+        if (this.playerAlive) this.say('LEADER DOWN: FORMATION BROKEN  +' + LEADER.score, C.yellow, 2.4);
+        this.audio.clear();
+      }
+    }
     if (e.kind === 'shielder' && this.playerAlive) this.drop('repair', e.pos);
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
     if (e.enc === 5) { if (e.kind === 'turret' && this.boss.nodes.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }

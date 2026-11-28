@@ -135,6 +135,19 @@ export const ENEMY: Record<string, EnemyStats> = {
 // 0.20: what a boss fight pays at the end: for each part shot away, for each phase flown without
 // a scratch, and for each second under par. All suggestions.
 export const FIGHT = { part: 100, clean: 400, par: 170, second: 6 };
+// 0.22: combat during the level. All suggestions.
+// Kill chain: every `per` kills made inside `window` seconds of each other raise the multiplier a step,
+// up to `max`. The clock only runs while there is something to shoot. A hit on the ship ends the chain.
+export const CHAIN = { per: 3, max: 5, window: 5, bossWindow: 10, full: 3 };
+// Flight leaders: a wave with at least `min` fighters has one. Shot down before any of its wing, the
+// rest break formation and hold their fire for `shake` seconds.
+export const LEADER = { min: 3, shake: 4.5, score: 150 };
+// Multi-lock: hold LOCK and sweep the nose: a target in the `cone` for `dwell` seconds is marked, up
+// to `max`. Release (or press MISSILE) for one missile each. Each mark after the first adds `cool`
+// of the usual wait before the next volley.
+export const MULTI = { max: 4, dwell: 0.22, cone: 9, cool: 0.35 };
+// Scenery to use: one every `every` units of a run, at most `perZone` in an area. Shot, it takes out what is within `radius`.
+export const PROP = { hp: 12, radius: 95, dmg: 240, big: 70, score: 100, perZone: 4, every: 700, see: 760 };
 export const ARENA = { start: far(5800), x: 345 * ARENA_K, z0: far(5835), z1: far(6990), y: 300, cz: far(6430) };
 
 // Reinforcements in the boss arena, one row for each part of the fight: the fight begins, a part of

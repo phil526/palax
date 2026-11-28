@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.22, 28 November 2026
+
+Combat on the way to the boss: the four ideas picked from the ten (C1, C2, C3 and C5). None of this is in the brief, so all of it is a suggestion until it is confirmed. No new sound or art was bought: the new models are built in code and the sounds are ones the game already had.
+
+- **C1. Kill chain.** Kills made quickly build a multiplier, shown beside the score with the kills toward the next step, and a thin bar under the score for the time left: X2 after three kills in a row, X3 after six, X4 after nine and X5 after twelve. Each kill is paid at the multiplier already earned. The chain ends when the ship takes damage, or when five seconds pass with enemies in view and nothing shot down. The clock stands still when there is nothing to shoot, so the quiet stretches between waves do not cost a chain. In a boss fight a part shot away counts as a kill and the clock is ten seconds. The chain adds up to five points to the mission grade (the average multiplier the kills were made at, full marks at three), and the best chain is on the results card.
+- **C2. Flight leaders.** Every flight of three or more fighters (Razorwings, Sandstings, drones) has one leader, with a gold crest on its back, a yellow bracket marked LEADER and "LEADER" in its name. It is worth half as much again. Shoot it down before any of its wing and the rest break formation for about four and a half seconds: they slide apart and drop back, hold their fire, and are marked BROKEN, and the game pays 150 more. Shoot one of the wing first and the leader is just another fighter.
+- **C3. Multi-lock missiles.** Hold LOCK and sweep the nose over the enemies: each one the nose rests on for about a fifth of a second gets a numbered mark, up to four. Let go of LOCK and one missile goes to each (or press the missile button while still holding). A bigger volley takes longer to reload: a third as long again for each extra target. A plain lock and the missile button work as before.
+- **C5. Scenery you can use.** Twelve things stand beside the route on every world, in three kinds: a tank on a post, a load slung in the air, and a loose block on a ledge. On Koran they are a fuel tank, slung cargo and a loose rock; on Velta a spore pod, a hanging seed and a dead bough; on Draxis a fuel tank, a slag ladle and a loose slab; on Nexus a power cell, a container and a loose plate; on Lyria a fuel drum, a supply crate and an ice shelf. Each has an orange bracket, which reads NOW X2 (or however many) when enemies are within its reach. Shoot it then and everything near it goes with it, for 100 a kill; heavy enemies are badly hurt, not destroyed. Shoot it with nothing near and the game says it was wasted. They are restored on a new attempt.
+
+**Also**
+
+- The first three flights with a leader and the first two pieces of scenery with enemies in reach are pointed out on screen.
+- The controls screen has two new lines, for the volley and for the chain.
+- The scripted pilot was taught to shoot leaders first and to use scenery only when something is in its reach.
+
+**Kept**
+
+- Nothing closes in on the ship. A broken flight moves sideways and away, never nearer, and comes back to where it was. Scenery is not solid: the ship can fly through it, and it never hurts the ship when it goes off. It cannot be locked by the plain lock, so it never takes a missile meant for an enemy; it can be marked in a volley.
+- **Salvage, and the gold paint's score goal, are worked out without the chain's extra score.** A chain roughly doubles a good run's score, and salvage is what upgrades are bought with, so upgrades cost in flying what they did in 0.21. High scores do include the chain, so the best scores from 0.21 are easier to beat.
+
+Checks: a new suite of 92 on the four ideas on all five worlds (`scripts/e2e-combat.mjs`), with the 128 on Koran, 108 on the campaign, 35 on the painted screens, 17 on the sound, 57 on the 0.19 arenas, 67 on the 0.20 fights and 89 on the 0.21 boss models. The scripted pilot flew all five worlds to the end with the new rules.
+
 ## 0.21, 28 November 2026
 
 Boss models: all ten of the model ideas (M1 to M10), on all five bosses, and a new sound for confirming a menu choice. Everything here is a suggestion until it is confirmed. No sound was bought: the chime is worked out by the game's own tools.

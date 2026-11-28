@@ -185,7 +185,7 @@ const CSS = `
 #anime .stage.wide .panel { left: 50%; transform: translateX(-50%); }
 #anime .stage.s-won .card, #anime .stage.s-failed .card { left: ${U(3)}; width: ${U(58)}; }
 #anime .stage.s-won .panel, #anime .stage.s-failed .panel { left: auto; right: ${U(3)}; top: auto; bottom: ${U(4.6)}; width: ${U(31)}; }
-#anime .stage.s-controls .lines { font-size: ${U(1.12)}; line-height: 1.36; }
+#anime .stage.s-controls .lines { font-size: ${U(1.12)}; line-height: 1.23; }
 #anime .stage.s-controls .ln.two { justify-content: flex-start; gap: 0; }
 #anime .stage.s-controls .ln.two span:first-child { flex: none; width: ${U(36)}; }
 #anime .stage.s-failed .pn::before { background: linear-gradient(135deg, #ff8d7f, #a8322a 30%, #a8322a 70%, #ff8d7f); }
