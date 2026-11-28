@@ -1,3 +1,4 @@
+import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
 import { C, L } from '../palette';
 import { VoxModel } from '../render/voxel';
@@ -115,7 +116,7 @@ export class SignalCore extends BossBase {
     ];
     this.coreText = 'DESTROY THE SIGNAL CORE'; this.openText = ['THE ICE IS CRACKING', 'HIT THE SIGNAL CORE'];
     this.rageText = ['THE SIGNAL IS SCREAMING', 'FINISH THE CORE']; this.rageCol = L.aurora;
-    this.openRadio = ['... YOU WERE NOT', 'MEANT TO HEAR', 'THIS ...']; this.rageRadio = ['... IT IS ALREADY', 'SENT ...'];
+    this.openRadio = BOSS_RADIO.lyria.open; this.rageRadio = BOSS_RADIO.lyria.rage;
     this.dyingText = 'SIGNAL FAILING'; this.doneText = 'SIGNAL SILENCED';
     this.mineCols = [L.ice3, L.snowHi, L.aurora];
     this.escorts = [3, 3];

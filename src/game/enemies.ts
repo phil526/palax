@@ -771,7 +771,7 @@ export class Enemy implements Target {
     const z = this.zone!;
     if (this.state === 'idle') {
       v1.copy(this.goal); v1.y += Math.sin(w.time * 0.9) * 5;
-      if (dist < 760 || w.encounterActive(this.enc)) { this.state = 'attack'; if (w.playerAlive) { w.say('HEAVY GUNSHIP AHEAD', C.red, 2.4); w.radio('gunship', 'nero', ['JACKAL GUNSHIP.', 'THAT IS WHAT HOLDS', 'THE SETTLEMENT.']); } }
+      if (dist < 760 || w.encounterActive(this.enc)) { this.state = 'attack'; if (w.playerAlive) { w.say('HEAVY GUNSHIP AHEAD', C.red, 2.4); w.radio('gunship', 'nero', w.def.radio.heavy); } }
     } else {
       // hold the middle of the route ahead of the player, sliding slowly from side to side
       const az = clamp(P.z + 340, z.z0, z.z1);

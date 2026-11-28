@@ -4,7 +4,9 @@ import { shared } from './render/materials';
 import { MEDAL, MEDAL_SHORT, Rank, better, points, rankOf, salvage } from './game/grade';
 import { COST, UPGRADES, level as upLevel, spent } from './game/upgrades';
 import * as THREE from 'three';
-import { Audio, SOUND_TEST } from './audio';
+import { Audio, MUSIC_TEST, SOUND_TEST, VOICE_TEST } from './audio';
+import { spoken } from './audio/lines';
+import { REC } from './audio/recorded';
 import { RES_PRESETS, TUNE } from './config';
 import { ChaseCamera, VIEWS } from './game/camera';
 import { Controls, Input } from './game/input';
@@ -29,7 +31,7 @@ const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, f
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.17';
+export const VERSION = '0.18';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -39,7 +41,7 @@ const KORAN_OBJECTIVE = 'BREAK THROUGH THE CANYON, DEFEAT THE DUST JACKAL DEFENC
 const DRAFT_NOTE = 'STORY DRAFT, NOT YET CONFIRMED';
 
 // One picture of a cutscene: the art, the words under it, and who is on the radio if anyone is.
-export interface SceneFrame { art: ArtKey; head?: string; text?: string[]; radio?: { art: ArtKey; name: string; text: string }; audio?: string; hold?: number }
+export interface SceneFrame { art: ArtKey; head?: string; text?: string[]; radio?: { art: ArtKey; name: string; text: string }; audio?: string; hold?: number; who?: string } // who: the voice that reads the text
 // The prologue as a cutscene: its own words (src/story.ts), one supplied keyframe to each page.
 const PROLOGUE_ART: ArtKey[] = ['systemMap', 'koran', 'flightFormation', 'neroHangar'];
 
@@ -87,7 +89,7 @@ class Game {
     this.input = new Input(hudC, this.settings, () => ({ w: this.hud.w, h: this.hud.h }));
     if (params.has('pixelmenus')) this.ui.on = false; // the menus as they were, drawn in the pixel HUD
     this.input.attach(this.ui.element);
-    this.input.onFirstGesture = () => { this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMusic(this.settings.music); };
+    this.input.onFirstGesture = () => { this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMusic(this.settings.music); this.audio.setVoice(this.settings.voice); };
     this.world = new World(this.audio);
     this.world.onPalette = (p) => this.px.setPalette(p);
     this.world.onShake = (a) => this.chase.addShake(a);
@@ -142,7 +144,7 @@ class Game {
     const s = this.settings;
     this.world.flight.autoLevel = s.autoLevel;
     this.chase.shakeOn = s.shake; this.chase.view = s.view;
-    this.audio.setVolume(s.volume); this.audio.setMusic(s.music);
+    this.audio.setVolume(s.volume); this.audio.setMusic(s.music); this.audio.setVoice(s.voice); this.audio.setRecorded(s.recorded);
     this.px.integer = s.integer; this.px.layout(); this.px.setInk(s.ink);
     saveSettings(s);
   }
@@ -179,7 +181,7 @@ class Game {
 
   // ---- menus -------------------------------------------------------------------
   private open(m: Menu, push = true): void { if (push && this.menu) this.stack.push(this.menu); this.menu = m; this.input.releaseLock(); this.input.wantLock = false; }
-  private back(): void { this.menu = this.stack.pop() ?? null; if (!this.menu && this.mode === 'play') this.resume(); }
+  private back(): void { this.menu = this.stack.pop() ?? null; this.musicTest = null; if (this.mode === 'menu') this.audio.hush(); if (!this.menu && this.mode === 'play') this.resume(); }
 
   // The title screen: the approved painting, and PRESS START. Enter, Space, the controller's A or Start, a click or a tap.
   private openTitle(): void {
@@ -262,9 +264,10 @@ class Game {
     if (!this.ui.on) { this.level = id; this.startMission(false, true); return; }
     if (id === 'koran' && !s.prologueSeen && s.intros && !this.world.skipBrief) {
       s.prologueSeen = true; saveSettings(s);
-      this.playScene('PROLOGUE', this.prologueFrames(), () => this.open(this.briefMenu(id)), 'themeA');
-    } else this.open(this.briefMenu(id));
+      this.playScene('PROLOGUE', this.prologueFrames(), () => this.openBriefing(id), 'themeA');
+    } else this.openBriefing(id);
   }
+  private openBriefing(id: LevelId): void { this.open(this.briefMenu(id)); this.audio.say('nero', STORY[id].nero); }
   private briefMenu(id: LevelId): Menu {
     const d = LEVELS[id]!, st = STORY[id], s = this.settings;
     preload(WORLD_ART[id], 'neroPortrait');
@@ -289,18 +292,22 @@ class Game {
     if (!frames.length) { after?.(); return; }
     let i = 0, t = 0;
     preload(...frames.slice(0, 2).map((f) => f.art));
-    this.audio.start(); if (music) this.audio.music(music, 0.6);
-    const end = () => { if (music) this.audio.music(null); this.back(); after?.(); };
-    const next = () => { t = 0; if (i >= frames.length - 1) end(); else { i++; if (frames[i + 1]) preload(frames[i + 1].art); this.audio.menu(); } };
+    this.audio.start(); if (music) this.audio.music(music, 0.6, true);
+    // a frame with a speaker is read aloud, and stays up at least until the reading is over
+    let spoken = 0;
+    const speak = () => { const f = frames[i]; spoken = f.who && f.text ? this.audio.say(f.who, f.text, f.who === 'narrator') : 0; };
+    const end = () => { this.audio.hush(); if (music) this.audio.music(null); this.back(); after?.(); };
+    const next = () => { t = 0; if (i >= frames.length - 1) end(); else { i++; if (frames[i + 1]) preload(frames[i + 1].art); this.audio.menu(); speak(); } };
+    speak();
     this.open(new Menu(title, [{ label: () => (i < frames.length - 1 ? 'NEXT' : 'CONTINUE'), act: next, quiet: true }], {
       screen: 'cutscene', w: 120, back: end,
-      tick: (dt) => { t += dt; if (t > (frames[i].hold ?? 10)) next(); },
+      tick: (dt) => { t += dt; if (t > Math.max(frames[i].hold ?? 10, spoken > 0 ? spoken + 1.6 : 0)) next(); },
       lines: () => (frames[i].text ?? []).map((l): [string, string] => [l, COL.pale]),
       card: (): Card => { const f = frames[i]; return { art: f.art, textHead: f.head, text: f.text, radio: f.radio ?? null, audio: f.audio, note: (i + 1) + ' / ' + frames.length }; },
       info: () => title,
     }));
   }
-  private prologueFrames(): SceneFrame[] { return PROLOGUE.map((page, i) => ({ art: PROLOGUE_ART[i % PROLOGUE_ART.length], text: page.filter((l) => l !== ''), hold: 11 })); }
+  private prologueFrames(): SceneFrame[] { return PROLOGUE.map((page, i) => ({ art: PROLOGUE_ART[i % PROLOGUE_ART.length], text: page.filter((l) => l !== ''), hold: 11, who: 'narrator' })); }
 
   hasPaint(p: Paint): boolean { return this.settings.paints.includes(p); }
 
@@ -519,12 +526,35 @@ class Game {
       tog('MISSION INTROS', () => s.intros, (v) => (s.intros = v)),
       num('VOLUME', () => s.volume, (v) => (s.volume = v), 0.1, 0, 1, (v) => Math.round(v * 100) + '%'),
       num('MUSIC', () => s.music, (v) => (s.music = v), 0.1, 0, 1, (v) => (v < 0.05 ? 'OFF' : Math.round(v * 100) + '%')),
+      num('VOICES', () => s.voice, (v) => (s.voice = v), 0.1, 0, 1, (v) => (v < 0.05 ? 'OFF' : Math.round(v * 100) + '%')),
+      tog('SOUND SET', () => s.recorded, (v) => { s.recorded = v; this.musicTest = null; }, 'RECORDED', 'CLASSIC'),
       { label: () => 'SOUND TEST'.padEnd(19, ' ') + SOUND_TEST[this.soundI][1], quiet: true, act: () => this.audio.test(SOUND_TEST[this.soundI][0]), left: () => this.soundStep(-1), right: () => this.soundStep(1) },
+      { label: () => 'MUSIC TEST'.padEnd(19, ' ') + MUSIC_TEST[this.musicI][1] + (this.musicTest === MUSIC_TEST[this.musicI][0] ? '  >' : ''), quiet: true, act: () => { this.musicTest = this.musicTest === MUSIC_TEST[this.musicI][0] ? null : MUSIC_TEST[this.musicI][0]; }, left: () => this.musicStep(-1), right: () => this.musicStep(1) },
+      { label: () => 'VOICE TEST'.padEnd(19, ' ') + VOICE_TEST[this.voiceI][1], quiet: true, act: () => this.voiceSay(), left: () => { this.voiceI = (this.voiceI + VOICE_TEST.length - 1) % VOICE_TEST.length; this.voiceSay(); }, right: () => { this.voiceI = (this.voiceI + 1) % VOICE_TEST.length; this.voiceSay(); } },
       { label: () => 'BACK', act: () => this.back() },
     ], { w: 270, back: () => this.back(), screen: 'settings', lines: () => [['LEFT / RIGHT OR CLICK TO CHANGE', COL.steel]] });
   }
 
   private soundI = 0;
+  // Settings > MUSIC TEST plays a piece of the soundtrack in place of the menu's own; VOICE TEST says a line in each voice.
+  private musicI = 0; private musicTest: string | null = null; private voiceI = 0; private voiceN = 0;
+  private musicStep(d: number): void { this.musicI = (this.musicI + d + MUSIC_TEST.length) % MUSIC_TEST.length; this.musicTest = MUSIC_TEST[this.musicI][0]; }
+  private voiceSay(): void {
+    const who = VOICE_TEST[this.voiceI][0], mine = spoken().filter((l) => l.who === who);
+    if (mine.length) { const l = mine[this.voiceN++ % mine.length]; this.audio.say(who, l.text, who === 'narrator'); }
+  }
+  // What plays behind the screens: the title theme on the menus, the briefing's own, and one each for a
+  // mission flown and a mission lost. Flying, the world chooses (World.tune); a cutscene brings its own.
+  private menuMusic(): void {
+    const a = this.audio, scr = this.menu?.o.screen;
+    if (!a.ctx || scr === 'cutscene') return;
+    let want: string | null;
+    if (this.musicTest) want = this.musicTest;
+    else if (this.mode === 'menu') want = scr === 'brief' ? 'brief' : 'title';
+    else if (this.endShown && this.menu) { if (a.stinging) return; want = this.world.complete ? 'results' : 'failed'; }
+    else return;
+    if (a.wanted !== want) a.music(want, 0.5, true);
+  }
   private soundStep(d: number): void { this.soundI = (this.soundI + d + SOUND_TEST.length) % SOUND_TEST.length; this.audio.test(SOUND_TEST[this.soundI][0]); }
 
   private pauseMenu(): Menu {
@@ -611,6 +641,7 @@ class Game {
     this.world.up = this.settings.upgrades;
     const other = this.world.def.id !== this.level;
     if (other) this.world.loadLevel(this.level);
+    this.musicTest = null;
     this.world.reset(fromCheckpoint);
     this.audio.start();
     // Koran starts off the hangar pad the first time (restarts go straight in); the other worlds are dropped onto
@@ -636,7 +667,7 @@ class Game {
     this.mode = 'play'; this.menu = null; this.stack = []; this.endShown = false; this.restartHold = 0;
   }
   private skipBrief(): void { const w = this.world; if (w.brief) { w.brief.skipAll(); w.step(0, ZERO); } }
-  pause(): void { if (!this.running) return; this.skipBrief(); if (!this.running) return; this.stack = []; this.menu = this.pauseMenu(); this.input.releaseLock(); this.input.wantLock = false; this.audio.engine(0, false, false); this.audio.quiet(); }
+  pause(): void { if (!this.running) return; this.skipBrief(); if (!this.running) return; this.stack = []; this.menu = this.pauseMenu(); this.input.releaseLock(); this.input.wantLock = false; this.audio.engine(0, false, false); this.audio.quiet(); this.audio.hush(); }
   resume(): void { this.menu = null; this.stack = []; this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock(); this.last = performance.now(); }
 
   // ---- frame --------------------------------------------------------------------
@@ -700,6 +731,7 @@ class Game {
       else updateMenu(m, inp, dt, this.audio);
       if (this.menu === m) m.o.tick?.(real);
     }
+    this.menuMusic();
     // the painted screens draw whatever menu is up, and are taken away when there is none
     const um = this.menu, live = this.mode === 'play';
     this.ui.sync(um, { live, device: inp.device, info: um?.o.info?.() ?? '', hud: this.hud.canvas, gw: this.hud.w, gh: this.hud.h });
@@ -868,6 +900,7 @@ function boot(): void {
         story: { STORY, ARCHIVE, PROLOGUE, WINGMEN, MOMENTS },
         far: { far, ins, old, LEN, CUTS, ARENA_K },
         art: { ART, GALLERY },
+        sound: { spoken, REC },
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames
         sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.bomb = false; cc.dodge = 0; } },

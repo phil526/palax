@@ -10,6 +10,8 @@ export interface Settings {
   grades: Record<string, string>; // the best grade on each mission (S A B C D)
   salvage: number; upgrades: Record<string, number>; // what upgrades are bought with, and the level of each
   music: number; // how loud the music is next to everything else, 0 to 1
+  voice: number; // how loud the spoken lines are, 0 to 1 (0: no voices)
+  recorded: boolean; // the recorded sound set (effects, soundtrack, voices); off: the sounds worked out in the browser
   view: number; // camera: 0 chase, 1 far, 2 cockpit
   ink: boolean; // dark outlines round ships, enemies and bosses
   intros: boolean; prologueSeen: boolean; // the mission intros are shown, and the prologue has been (it is shown once)
@@ -39,7 +41,7 @@ export function defaults(): Settings {
     res: RES_DEFAULT, sharp: true, integer: false, sens: 1, mouseInvert: false, stickFlight: false, autoLevel: true,
     deadzone: 0.15, volume: 0.7, mouseMode: 0, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), shake: true,
     invertX: false, invertRoll: false, upIsUp: true, paint: 'white', paints: ['white'],
-    cleared: [], best: {}, grades: {}, salvage: 0, upgrades: {}, music: 0.7, view: 0, ink: true, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
+    cleared: [], best: {}, grades: {}, salvage: 0, upgrades: {}, music: 0.7, voice: 0.9, recorded: true, view: 0, ink: true, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
   };
 }
 

@@ -6,7 +6,7 @@ import { nero } from '../entities/models';
 import { GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, turntableModel } from '../entities/sunlance';
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
 import { far, ins } from '../level/far';
-import { MOMENTS } from '../story';
+import { MOMENTS, RADIO } from '../story';
 import { Wingman } from './wingman';
 import { Levels, level } from './upgrades';
 import { AABB, CHECKPOINT, EnemyKind, LevelDef, LevelId, START, STORM, TRIG_Z, WARP_Z, Wave, ZONE_Z } from '../level/level';
@@ -190,12 +190,31 @@ export class World {
   banner(title: string, sub: string, t = 3.5): void { this.bannerTitle = title; this.bannerSub = sub; this.bannerT = t; }
   say(text: string, col: number = C.amber, t = 2.2): void { this.notice = text; this.noticeT = t; this.noticeCol = col; }
   // Radio message with a portrait. Lines are placeholder wording, not canon.
+  // Where there is a recording the line is spoken too (src/audio/recorded.ts), and a line that
+  // comes up while another is still being spoken waits its turn rather than cutting it off.
   radioWho = ''; radioLines: string[] = []; radioT = 0; private radioDone = new Set<string>();
-  radio(id: string, who: string, lines: string[], t = 4.6): void {
+  private radioBusy = 0; private radioQ: { who: string; lines: string[]; t: number; age: number }[] = [];
+  // A line on the radio. While one is being spoken the next waits its turn; one that cannot wait
+  // (a wingman's call for help, the end of the mission) breaks in and is said at once.
+  radio(id: string, who: string, lines: string[], t = 4.6, urgent = false): void {
     if (this.radioDone.has(id) || !this.playerAlive) return;
-    this.radioDone.add(id); this.radioWho = who; this.radioLines = lines; this.radioT = t;
+    this.radioDone.add(id);
+    if (urgent) this.radioQ.length = 0;
+    else if (this.radioBusy > 0) { if (this.radioQ.length < 3) this.radioQ.push({ who, lines, t, age: 0 }); return; }
+    this.radioNow(who, lines, t);
+  }
+  private radioNow(who: string, lines: string[], t: number): void {
+    const len = this.audio.say(who, lines);
+    this.radioWho = who; this.radioLines = lines; this.radioT = Math.max(t, len + 0.4); this.radioBusy = len > 0 ? len + 0.3 : 0;
     this.audio.radio();
   }
+  private radioTick(dt: number): void {
+    this.radioT = Math.max(0, this.radioT - dt); this.radioBusy = Math.max(0, this.radioBusy - dt);
+    for (const q of this.radioQ) q.age += dt;
+    while (this.radioQ.length && this.radioQ[0].age > 9) this.radioQ.shift(); // too late to be worth saying
+    if (this.radioBusy <= 0 && this.radioQ.length) { const q = this.radioQ.shift()!; this.radioNow(q.who, q.lines, q.t); }
+  }
+  private radioOff(): void { this.radioT = 0; this.radioBusy = 0; this.radioQ.length = 0; this.audio.hush(); }
 
   // ---- set-up ---------------------------------------------------------------
   reset(fromCheckpoint: boolean): void {
@@ -233,7 +252,8 @@ export class World {
     this.bannerT = 0; this.noticeT = 0; this.msgZone = -1; this.trailInit = false;
     this.bomb.active = false; this.flashT = 0; this.got.t = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false;
     this.spawnPickups(keep ? CHECKPOINT.z : -1e9);
-    this.radioT = 0; if (!keep) this.radioDone.clear();
+    this.radioOff(); if (!keep) this.radioDone.clear();
+    this.audio.pack(this.def.id); this.audio.warm('tune' + this.def.id[0].toUpperCase() + this.def.id.slice(1)); this.audio.warm('tuneBoss'); // this world's voices and music, fetched ahead
     this.wing.reset();
     this.rig.root.visible = true;
     this.syncShip(0);
@@ -273,8 +293,8 @@ export class World {
       e.ward = ward; ward.shieldedBy = e;
     }
     if (wave.k.includes('gunship') && this.playerAlive) { this.say(this.def.radio.heavyNote, C.red, 2.4); this.radio('gunship', 'nero', this.def.radio.heavy); }
-    if (wave.k.includes('scythe')) this.radio('scythe', 'nero', ['SCYTHE SHIP. WATCH', 'FOR THE RED LINE AND', 'GET OFF IT.']);
-    if (wave.k.includes('phase') && this.playerAlive) { this.say('PHASE HUNTER', C.red, 2.4); this.radio('phase', 'nero', ['PHASE HUNTER. HIT IT', 'WHILE YOU CAN SEE IT.']); }
+    if (wave.k.includes('scythe')) this.radio('scythe', 'nero', RADIO.scythe);
+    if (wave.k.includes('phase') && this.playerAlive) { this.say('PHASE HUNTER', C.red, 2.4); this.radio('phase', 'nero', RADIO.phase); }
   }
   // Bring on the next wave of an area now (tests).
   debugWave(zone: number): Enemy[] {
@@ -516,7 +536,7 @@ export class World {
     this.fx.update(dt);
     this.particles.update(dt);
     this.syncShip(dt);
-    this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioT = Math.max(0, this.radioT - dt);
+    this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioTick(dt);
     if (this.completeT >= 0) { this.completeT -= dt; if (this.completeT < 0) this.complete = true; }
     this.audio.engine(this.flight.speed * (this.rails ? 1.7 : 1), this.flight.boosting, this.playerAlive);
     // the motors of whatever is nearest, and the rig's furnace and treads
@@ -533,11 +553,11 @@ export class World {
     this.boss.draw(R);
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      if (e.kind === 'skiff' && e.pos.z - P.z < 430 && e.pos.z > P.z) this.radio('skiff', 'nero', ['SKIFFS ON THE', 'FLOOR. GET', 'LOW AND HIT THEM.']);
+      if (e.kind === 'skiff' && e.pos.z - P.z < 430 && e.pos.z > P.z) this.radio('skiff', 'nero', RADIO.skiff);
       if (e.kind === 'scythe' || e.kind === 'phase') e.drawFx(R);
       if (e.kind !== 'shielder' || !e.ward || !e.ward.alive) continue;
       const wd = e.ward, c = wd.pos;
-      if (c.z - P.z < 520 && c.z > P.z) this.radio('shield', 'nero', ['SHIELD DRONE. NOTHING', 'GETS THROUGH UNTIL', 'IT IS DOWN.']);
+      if (c.z - P.z < 520 && c.z > P.z) this.radio('shield', 'nero', RADIO.shield);
       const hit = wd.shieldFlash > 0.3, col = hit ? C.pale : C.teal, wid = hit ? 1.2 : 0.7;
       const s = wd.radius * 1.3 + 3, a = this.time * 1.4;
       for (let k = 0; k < 4; k++) {
@@ -713,10 +733,10 @@ export class World {
     this.boss.update(dt);
     this.fx.update(dt);
     this.particles.update(dt);
-    this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioT = Math.max(0, this.radioT - dt);
+    this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioTick(dt);
     this.hurtFlash = 0;
     this.audio.engine(30, false, true);
-    if (ci.t >= ci.dur) { this.cine = null; this.introSeen = true; this.radioT = Math.min(this.radioT, 1.5); this.enterArena(); }
+    if (ci.t >= ci.dur) { this.cine = null; this.introSeen = true; this.radioT = Math.min(this.radioT, Math.max(1.5, this.radioBusy)); this.enterArena(); }
   }
   private clearCanyon(): void {
     // the one time anything goes without being shot down: the picture cuts to the rig, and
@@ -1032,7 +1052,7 @@ export class World {
 
   onBossDying(): void { this.lockTarget = null; this.locked = false; this.banner(this.boss.dyingText, '', 3); for (const b of this.bolts) if (b.owner === 1) b.active = false; for (const m of this.missiles) if (m.owner === 1) m.active = false; }
   onBossDestroyed(): void {
-    this.radio('win', 'nero', this.def.radio.win, 6);
+    this.radio('win', 'nero', this.def.radio.win, 6, true);
     const enc = this.encounters[5]; if (!enc.cleared) { enc.cleared = true; this.stats.objectives++; }
     this.stats.score += 2000;
     this.completeT = 3.2; this.audio.win();
@@ -1280,7 +1300,7 @@ export class World {
     this.fx.update(dt);
     this.particles.update(dt);
     this.syncShip(dt);
-    this.radioT = 0; this.bannerT = 0; this.noticeT = 0; this.hurtFlash = 0;
+    this.radioT = 0; this.radioBusy = 0; this.radioQ.length = 0; this.bannerT = 0; this.noticeT = 0; this.hurtFlash = 0;
     const drop = !b.done && b.phase === 'drop';
     this.audio.engine(drop ? 200 : 0, drop && this.flight.boosting, drop);
     if (b.done) {
@@ -1300,7 +1320,7 @@ export class World {
     this.turntable.rotation.y = this.turn;
     this.particles.clear();
     this.radioDone.delete('launch');
-    this.radio('launch', 'nero', ['SUNLANCE N-01,', 'ENGINES HOT.', 'LIFTING OFF.'], 3.2);
+    this.radio('launch', 'nero', RADIO.launch, 3.2);
   }
   // Heading off the pad: toward the mouth of the canyon.
   launchYaw(): number { const pad = this.level.padPos, r = this.railAt(START.z + 200); return Math.atan2(r.x - pad.x, START.z + 200 - pad.z); }
@@ -1331,7 +1351,7 @@ export class World {
     P.update(dt);
     this.syncShip(dt);
     fl.speed = sp;
-    this.radioT = Math.max(0, this.radioT - dt); this.bannerT = Math.max(0, this.bannerT - dt);
+    this.radioTick(dt); this.bannerT = Math.max(0, this.bannerT - dt);
     this.audio.engine(t < 2.6 ? 30 + sm(t / 2.6) * 120 : 260, t >= 2.6, true);
     if (L.t >= L.dur) {
       this.launch = null;

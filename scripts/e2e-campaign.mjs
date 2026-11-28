@@ -139,9 +139,10 @@ if (!only.length || only.includes('frame')) {
     return { bad, who: [...new Set(ids.map((id) => S.WINGMEN[id].who))].join() }; });
   check('0.16 radio: every wingman call and story moment fits the radio box', words.bad.length === 0, JSON.stringify(words));
   await p.waitForFunction(() => window.__palax.game.audio.progress >= 1, null, { timeout: 90000 });
-  const tunes = await p.evaluate(() => { const P = window.__palax, g = P.game, a = g.audio, o = {}; o.has = ['tuneKoran', 'tuneVelta', 'tuneDraxis', 'tuneNexus', 'tuneLyria', 'tuneBoss'].map((n) => a.has(n) ? Math.round(a.bank.get(n)[0].duration) : 0);
+  const tunes = await p.evaluate(() => { const P = window.__palax, g = P.game, a = g.audio, o = {}; const six = ['tuneKoran', 'tuneVelta', 'tuneDraxis', 'tuneNexus', 'tuneLyria', 'tuneBoss'], R = P.sound.REC.music;
+    o.rec = six.map((n) => (R[n] && R[n].loop ? Math.round(R[n].loop[1] - R[n].loop[0]) : 0)); a.setRecorded(false); o.has = six.map((n) => a.has(n) ? Math.round(a.bank.get(n)[0].duration) : 0); a.setRecorded(g.settings.recorded);
     g.settings.music = 0.4; g.applySettings ? g.applySettings() : a.setMusic(0.4); o.vol = a.musicVol; a.setMusic(0.7); return o; });
-  check('0.16 music: six tunes are built with the sound bank, each a loop of half a minute or so, and the music has its own volume', tunes.has.every((d) => d >= 20 && d <= 60) && Math.abs(tunes.vol - 0.4) < 1e-6, JSON.stringify(tunes));
+  check('music: six recorded tunes, each with a loop of 40 seconds or more; the six computed ones are still built for the CLASSIC sound set; and the music has its own volume', tunes.rec.every((d) => d >= 40 && d <= 90) && tunes.has.every((d) => d >= 20 && d <= 60) && Math.abs(tunes.vol - 0.4) < 1e-6, JSON.stringify(tunes));
   await p.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
   await p.close();
 }

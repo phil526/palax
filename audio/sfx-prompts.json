@@ -1,0 +1,230 @@
+{
+ "model": "mirelo_text_to_audio",
+ "suffix": "1980s anime sci-fi sound effect, analog synthesizer character, no music, no voice",
+ "note": "takes = how many were asked for with this prompt; laser, explosion and menu each have one more take from the first trial; a sound under \"retaken\" had a silent or faint first take and the kept take came from the retake prompt (used whole, without the suffix)",
+ "sounds": {
+  "laser": {
+   "takes": 3,
+   "seconds": 1,
+   "prompt": "Single punchy retro laser cannon shot, a bright pew with a fast downward pitch sweep, starfighter cannon, dry, one shot only"
+  },
+  "explosion": {
+   "takes": 3,
+   "seconds": 2,
+   "prompt": "Single mid-size explosion of a small spacecraft, crunchy boom with debris and a short tail"
+  },
+  "select": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Single bright retro synth confirm chirp, two quick rising notes, cockpit computer interface, dry"
+  },
+  "heavy": {
+   "takes": 3,
+   "seconds": 1,
+   "prompt": "Single heavy plasma cannon shot, deep thumping zap with a bass punch, mecha weapon, one shot only"
+  },
+  "hit": {
+   "takes": 4,
+   "seconds": 1,
+   "prompt": "Single very short metallic spark hit, a laser bolt striking armour plating, tiny bright ping, dry, one hit only"
+  },
+  "enemyLaser": {
+   "takes": 3,
+   "seconds": 1,
+   "prompt": "Single enemy blaster shot, a lower, harsher buzzing zap, one shot only, dry"
+  },
+  "hurt": {
+   "takes": 2,
+   "seconds": 1,
+   "prompt": "Single heavy impact on a spaceship hull, metallic crunch with an electrical crackle, cockpit damage hit"
+  },
+  "roll": {
+   "takes": 2,
+   "seconds": 1,
+   "prompt": "Single fast whoosh of a starfighter barrel roll, airy swish with a synth doppler sweep"
+  },
+  "boostStart": {
+   "takes": 1,
+   "seconds": 2,
+   "prompt": "Afterburner ignition, a rocket boost kick with a rising roar, jet fighter"
+  },
+  "missile": {
+   "takes": 2,
+   "seconds": 2,
+   "prompt": "Single missile launch, a rocket whoosh hissing away into the distance"
+  },
+  "lockTick": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Single tiny high electronic targeting tick, one very short beep, dry"
+  },
+  "lockOn": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Target lock-on confirmation, a quick double high beep from a retro targeting computer, dry"
+  },
+  "pickup": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Power-up pickup chime, a bright rising synth arpeggio, retro arcade"
+  },
+  "bell": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Single clear bell-like synth ding, a bright bonus chime"
+  },
+  "posture": {
+   "takes": 2,
+   "seconds": 1,
+   "prompt": "Short mechanical weapon arming click with a servo whirr, a robot gun turret readying"
+  },
+  "swoop": {
+   "takes": 3,
+   "seconds": 2,
+   "prompt": "Single fast jet fighter fly-by, a doppler whoosh passing close overhead, sci-fi engine"
+  },
+  "impact": {
+   "takes": 3,
+   "seconds": 1,
+   "prompt": "Single laser bolt hitting rock, a short dusty crack and crumble of stone, one hit only"
+  },
+  "clank": {
+   "takes": 2,
+   "seconds": 1,
+   "prompt": "Single heavy metal clank, a thick steel plate struck once, industrial"
+  },
+  "deflect": {
+   "takes": 3,
+   "seconds": 1,
+   "prompt": "Single ricochet, a laser bolt deflected off armour, bright metallic ping with a zing"
+  },
+  "shield": {
+   "takes": 2,
+   "seconds": 1,
+   "prompt": "Energy shield absorbing a hit, a short electric hum and zap with a shimmering resonance, force field"
+  },
+  "charged": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Weapon fully charged cue, a short rising synth tone ending in a bright ping"
+  },
+  "blast": {
+   "takes": 2,
+   "seconds": 2,
+   "prompt": "Huge charged plasma blast being fired, a deep booming energy shot with a bass thump and a sizzling tail, beam cannon"
+  },
+  "radio": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Short radio squelch, a comms channel opening click with a brief burst of static"
+  },
+  "beep": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Single short neutral computer beep, a plain tone, dry"
+  },
+  "buzz": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Single short low warning buzz, an electronic error buzzer, dry"
+  },
+  "deny": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Access denied sound, two short low descending synth tones, retro computer, dry"
+  },
+  "bigExplosion": {
+   "takes": 3,
+   "seconds": 4,
+   "prompt": "Massive explosion of a giant war machine, a deep rumbling boom with roaring fire and falling debris, long tail"
+  },
+  "spiral": {
+   "takes": 2,
+   "seconds": 3,
+   "prompt": "Damaged aircraft spiralling down, a falling whine dropping in pitch with a sputtering engine"
+  },
+  "bombAway": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Bomb release, a heavy mechanical clunk followed by the start of a descending whistle"
+  },
+  "bomb": {
+   "takes": 1,
+   "seconds": 5,
+   "prompt": "Enormous plasma bomb detonation, a blinding energy burst, a deep shockwave boom with a long rolling rumble"
+  },
+  "clear": {
+   "takes": 1,
+   "seconds": 2,
+   "prompt": "Area cleared cue, a short bright positive synth sting of three rising notes, retro arcade"
+  },
+  "thunder": {
+   "takes": 2,
+   "seconds": 4,
+   "prompt": "Thunder clap with a long rolling rumble, a storm over a desert canyon"
+  },
+  "crack": {
+   "takes": 2,
+   "seconds": 1,
+   "prompt": "Sharp lightning crack, a very close electric snap"
+  },
+  "klaxon": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Single blast of a warning klaxon, a harsh alarm horn, spaceship alert"
+  },
+  "roar": {
+   "takes": 2,
+   "seconds": 3,
+   "prompt": "Giant machine roar, a huge engine and groaning metal bellowing like a mechanical monster, deep and menacing"
+  },
+  "slam": {
+   "takes": 2,
+   "seconds": 2,
+   "prompt": "Giant metal arm slamming into the ground, a massive impact thud with clanging steel and a rumble"
+  },
+  "crush": {
+   "takes": 2,
+   "seconds": 1,
+   "prompt": "Metal being crushed and crunched, scrap compacted, short"
+  },
+  "servo": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Large robot servo motor moving, a hydraulic whirr, mecha joint"
+  },
+  "charge": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Energy weapon charging up, a rising electric whine building"
+  },
+  "breath": {
+   "takes": 1,
+   "seconds": 2,
+   "prompt": "Jet of fire, a flamethrower roar burst, a dragon-like fire breath whoosh"
+  },
+  "sweep": {
+   "takes": 1,
+   "seconds": 1,
+   "prompt": "Soft synth sweep, an airy whoosh for a screen wipe, cockpit display transition"
+  },
+  "type": {
+   "takes": 2,
+   "seconds": 1,
+   "prompt": "Single tiny teletype text blip, one very short high click from a retro computer text readout, dry"
+  }
+ },
+ "trial": {
+  "laser": "Single punchy retro laser cannon shot, a bright 'pew' with a fast downward pitch sweep, 1980s anime sci-fi starfighter, analog synthesizer, dry, one shot only, no music",
+  "explosion": "Single mid-size explosion of a small spacecraft, 1980s anime sci-fi style, crunchy boom with debris and a short tail, no music",
+  "menu": "Single very short soft retro computer menu tick, 1980s anime cockpit interface blip, dry, one click only"
+ },
+ "retaken": {
+  "select": "Video game menu confirm sound: two quick bright synthesizer notes rising in pitch, clean square wave tones, loud and clear, retro 1980s arcade, no music, no voice",
+  "clear": "Short triumphant synthesizer fanfare stinger, ta-da, arcade video game area cleared, loud and bright",
+  "charged": "Loud bright power-up chime with a quick rising shimmer and a ringing ping at the end, arcade video game",
+  "lockOn": "Two loud short electronic beeps, beep beep, like a digital alarm, clean high tones, close and dry",
+  "lockTick": "One loud short high-pitched electronic beep, a clean tone, radar ping from a fighter jet targeting computer, no music, no voice",
+  "posture": "Loud mechanical clunk and servo whirr of a gun turret locking into position, heavy metal latch, sci-fi robot weapon, no music, no voice"
+ }
+}

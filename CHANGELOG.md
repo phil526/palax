@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.18, 28 November 2026
+
+Recorded sound in the style of a 1980s sci-fi anime (music, effects and a voice for every line), and boss arenas a quarter larger with reinforcements. See `docs/AUDIO.md`.
+
+**Sound, made on Higgsfield**
+
+- **A soundtrack**: a title theme behind every menu, briefing music, a prologue theme, a tune for each of the five worlds, one boss tune, music for the mission complete and mission failed screens, and the fanfares. Fifteen pieces, about 19 minutes; eleven of them loop.
+- **The sound effects are recordings**: 45 sounds in 80 takes, each set to the loudness of the computed sound it replaces. The engine, the wind and the enemy motors are still computed, because they change with speed and distance.
+- **Everybody speaks**: 84 lines in eight voices. Nero, Rixa, Selaen, Vorax, the Lyria signal, EMBER and ANVIL on the radio, and a narrator who reads the prologue. Radio voices are played through a cockpit-radio filter. The words are the game's own text.
+- **The radio takes turns**: a line waits for the one before it to finish, and the box stays up until the line has been said. A wingman's call for help, its thanks or loss, and Nero's line when a boss falls break in at once.
+- **The prologue is read aloud**, a page at a time, and each page waits for its reading. Nero says his line on the briefing screen.
+- **Settings**: VOICES volume, SOUND SET RECORDED / CLASSIC (the computed sound, as before), MUSIC TEST and VOICE TEST beside SOUND TEST.
+- The recordings are fetched as they are needed (about 25 MB in all; the effects and the title theme at the first press, a world's tune and voices when its mission starts). If a file cannot be had, the computed sound plays instead. The single-file copy has no recordings.
+- Nobody has listened to any of it yet: it has been measured and transcribed, not heard. The voice cast, the takes and the mix are suggestions.
+
+**Boss arenas**
+
+- **A quarter larger**: every arena is 25% longer and 25% wider.
+- **Reinforcements at every part of the fight** (a suggestion): guards when the fight begins, more guards and two ground turrets when a part of the boss is shot away, a heavy guard when the core opens, and a last wave when the boss runs hot. Never more than five guards, one heavy guard and four turrets at once. They hold their place and fire only from in front, like everything else.
+
+**Fixed**
+
+- A cutscene page with no reading no longer waits at least 1.6 seconds before moving on by the clock.
+
+Checks: 128 on Koran, 108 on the campaign, 35 on the painted screens, 16 on the sound.
+
 ## 0.17, 28 November 2026
 
 The approved art pack on every screen outside the cockpit, three camera views, and a sharper picture.

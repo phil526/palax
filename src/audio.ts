@@ -1,9 +1,12 @@
 // Sound. Every effect is computed once into a buffer (src/audio/sounds.ts) and played like a
 // recording, placed left or right and near or far, with the echo of the canyon behind it.
-// The engines, the wind and the enemies' motors are running loops. No samples are used.
+// The engines, the wind and the enemies' motors are running loops.
+// Where a recording exists for an effect, a tune or a spoken line (src/audio/recorded.ts) it is
+// played instead; the worked-out sound stays underneath as the fallback and as the CLASSIC set.
 import { canyonEcho } from './audio/dsp';
 import { ORDER, RECIPES, SR, render } from './audio/sounds';
 import BankWorker from './audio/worker?worker&inline';
+import { REC, REC_BASE, cut, syncShift, voiceKey } from './audio/recorded';
 
 type P = { x: number; y: number; z: number };
 interface Opt { vol?: number; rate?: number; vary?: number; pan?: number; p?: P | null; delay?: number; send?: number; gap?: number }
@@ -26,6 +29,14 @@ export const SOUND_TEST: [string, string][] = [
   ['explosion', 'EXPLOSION'], ['bigExplosion', 'BIG EXPLOSION'], ['hit', 'HIT ON ARMOUR'], ['impact', 'HIT ON ROCK'], ['enemyLaser', 'JACKAL GUNS'], ['swoop', 'FIGHTER PASS'],
   ['posture', 'ENEMY GUNS READY'], ['spiral', 'WRECK GOING DOWN'], ['hurt', 'HULL HIT'], ['shield', 'SHIELD HIT'], ['deflect', 'DEFLECTED'], ['roll', 'BARREL ROLL'],
   ['boostStart', 'BOOST'], ['thunder', 'THUNDER'], ['roar', 'SCRAP-HAULER ROAR'], ['slam', 'ARM SLAM'], ['breath', 'FIRE BREATH'], ['klaxon', 'KLAXON'],
+];
+
+export const MUSIC_TEST: [string, string][] = [
+  ['title', 'TITLE'], ['brief', 'BRIEFING'], ['themeA', 'PROLOGUE'], ['themeB', 'FLY-OVER'], ['tuneKoran', 'KORAN'], ['tuneVelta', 'VELTA'],
+  ['tuneDraxis', 'DRAXIS'], ['tuneNexus', 'NEXUS'], ['tuneLyria', 'LYRIA'], ['tuneBoss', 'BOSS'], ['results', 'MISSION COMPLETE'], ['failed', 'MISSION FAILED'],
+];
+export const VOICE_TEST: [string, string][] = [
+  ['nero', 'NERO'], ['rixa', 'RIXA'], ['selaen', 'SELAEN'], ['vorax', 'VORAX'], ['signal', 'THE SIGNAL'], ['ember', 'EMBER'], ['anvil', 'ANVIL'], ['narrator', 'NARRATOR'],
 ];
 
 // One running motor: a tone and a rush of air, throbbing, placed in space.
@@ -99,6 +110,7 @@ export class Audio {
       w.onmessage = (e: MessageEvent) => this.keep(e.data.name, e.data.take, e.data.data);
       w.onerror = () => { w.terminate(); this.slices(); };
     } catch { this.slices(); }
+    if (REC.sfx) void this.file(REC.sfx.file); // fetched while the first screen is up, decoded on the first press
   }
   private slicing = false;
   private slices(): void {
@@ -148,9 +160,11 @@ export class Audio {
       this.master = ctx.createGain(); this.master.gain.value = this.volume; this.master.connect(ctx.destination);
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -15; comp.knee.value = 8; comp.ratio.value = 7; comp.attack.value = 0.003; comp.release.value = 0.22;
-      comp.connect(this.master);
+      comp.connect(this.master); this.comp = comp;
       this.muffleF = ctx.createBiquadFilter(); this.muffleF.type = 'lowpass'; this.muffleF.frequency.value = 20000; this.muffleF.Q.value = 0.5; this.muffleF.connect(comp);
       this.bus = ctx.createGain(); this.bus.connect(this.muffleF);
+      this.duck = ctx.createGain(); this.duck.connect(this.bus); // the music, turned down while somebody speaks
+      this.voiceChain(ctx);
       // the canyon's echo
       this.verb = ctx.createGain();
       try {
@@ -181,6 +195,7 @@ export class Audio {
       this.sandG = gain(); loop(white).connect(filter('highpass', 3600, 0.7, this.sandG));
       for (let i = 0; i < 4; i++) this.motors.push(new Motor(ctx, pink, this.bus, this.verb));
     } catch { this.ctx = null; }
+    if (this.ctx) { void this.loadSfx(); this.pack('common'); this.musGo(); }
   }
 
   setVolume(v: number): void { this.volume = v; if (this.ctx) this.master.gain.value = v; }
@@ -192,7 +207,7 @@ export class Audio {
     this.played[name] = (this.played[name] ?? 0) + 1;
     const ctx = this.ctx;
     if (!ctx) return;
-    const takes = this.bank.get(name);
+    const takes = (this.recorded && this.bankR.get(name)) || this.bank.get(name);
     if (!takes || !takes.length) return;
     const now = ctx.currentTime;
     if (o.gap && now - (this.last[name] ?? -9) < o.gap) return;
@@ -220,31 +235,157 @@ export class Audio {
     this.live++; src.onended = () => { this.live--; };
     src.start(now + delay);
   }
+  // ---- recordings ---------------------------------------------------------------------------
+  recorded = true;   // false: the worked-out sounds only (Settings > SOUND SET)
+  voiceVol = 0.9;
+  private comp!: DynamicsCompressorNode; private duck!: GainNode;
+  private bankR = new Map<string, AudioBuffer[]>();
+  private files = new Map<string, Promise<ArrayBuffer | null>>();
+  private file(f: string): Promise<ArrayBuffer | null> {
+    let p = this.files.get(f);
+    if (!p) { p = fetch(REC_BASE + f).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); this.files.set(f, p); }
+    return p;
+  }
+  private decode(f: string): Promise<AudioBuffer | null> {
+    return this.file(f).then((a) => new Promise<AudioBuffer | null>((done) => {
+      const ctx = this.ctx;
+      if (!a || !ctx) { done(null); return; }
+      try { const p = ctx.decodeAudioData(a.slice(0), (b) => done(b), () => done(null)); if (p && p.catch) p.catch(() => done(null)); } catch { done(null); }
+    }));
+  }
+  private async loadSfx(): Promise<void> {
+    const s = REC.sfx;
+    if (!s || this.bankR.size) return;
+    const b = await this.decode(s.file), ctx = this.ctx;
+    if (!b || !ctx) return;
+    const sh = syncShift(b);
+    for (const [name, clips] of Object.entries(s.clips)) this.bankR.set(name, clips.map(([t, d]) => cut(ctx, b, t + sh, d)));
+  }
+  get recReady(): boolean { return this.bankR.size > 0; }
+  setRecorded(v: boolean): void { if (v === this.recorded) return; this.recorded = v; this.hush(); if (this.mus || this.musWant) this.musGo(); }
+
   // One piece of music at a time: a new one, or none, fades the last one out.
   private mus: { src: AudioBufferSourceNode; g: GainNode; name: string; vol: number } | null = null;
+  private musWant: { name: string; vol: number; loop: boolean } | null = null;
+  private musR = new Map<string, AudioBuffer>(); private musBusy = new Set<string>(); private musBad = new Set<string>();
   get playing(): string | null { return this.mus ? this.mus.name : null; }
+  get wanted(): string | null { return this.musWant ? this.musWant.name : null; }
   musicVol = 0.7;
   setMusic(v: number): void { this.musicVol = v; if (this.ctx && this.mus) this.mus.g.gain.setTargetAtTime(this.mus.vol * v, this.ctx.currentTime, 0.05); }
-  has(name: string): boolean { return !!this.bank.get(name)?.[0]; }
+  private recMusic(name: string | null) { return name && this.recorded && !this.musBad.has(name) ? REC.music[name] : undefined; }
+  // Is this piece ready to play? (Asking for a recorded one starts fetching it.)
+  has(name: string): boolean {
+    if (this.recMusic(name)) { if (this.musR.has(name)) return true; this.warm(name); return false; }
+    return !!this.bank.get(name)?.[0];
+  }
+  // Fetch and decode a recorded piece ahead of when it is wanted. Three are kept decoded at most.
+  warm(name: string): void {
+    const r = this.recMusic(name);
+    if (!r || !this.ctx || this.musR.has(name) || this.musBusy.has(name)) return;
+    this.musBusy.add(name);
+    void this.decode(r.file).then((b) => {
+      this.musBusy.delete(name);
+      if (b) {
+        this.musR.set(name, b);
+        for (const k of [...this.musR.keys()]) { if (this.musR.size <= 3) break; if (k !== name && k !== this.mus?.name && k !== this.musWant?.name) this.musR.delete(k); }
+      } else this.musBad.add(name); // no file (the single-file copy): the worked-out tune plays instead
+      if (this.musWant?.name === name && this.mus?.name !== name) this.musGo();
+    });
+  }
   music(name: string | null, vol = 0.6, loop = false): void {
     this.played['music:' + name] = (this.played['music:' + name] ?? 0) + 1;
+    this.musWant = name ? { name, vol, loop } : null;
+    this.musGo();
+  }
+  private musGo(): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    const now = ctx.currentTime;
+    const now = ctx.currentTime, w = this.musWant;
     if (this.mus) {
       const m = this.mus; this.mus = null;
       try { m.g.gain.cancelScheduledValues(now); m.g.gain.setValueAtTime(m.g.gain.value, now); m.g.gain.linearRampToValueAtTime(0, now + 0.6); m.src.stop(now + 0.65); } catch { /* already over */ }
     }
-    const b = name ? this.bank.get(name)?.[0] : null;
-    if (!name || !b) return;
-    const src = ctx.createBufferSource(), g = ctx.createGain(), send = ctx.createGain();
-    src.buffer = b; src.loop = loop; send.gain.value = loop ? 0.08 : 0.22;
-    if (loop) { g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(vol * this.musicVol, now + 0.5); } else g.gain.value = vol * this.musicVol;
-    src.connect(g); g.connect(this.bus); g.connect(send); send.connect(this.verb);
-    const me = { src, g, name, vol };
+    if (!w) return;
+    const r = this.recMusic(w.name), b = r ? this.musR.get(w.name) : this.bank.get(w.name)?.[0];
+    if (!b) { if (r) this.warm(w.name); return; }
+    const src = ctx.createBufferSource(), g = ctx.createGain(), loop = w.loop && (!r || !!r.loop), vol = w.vol * (r ? r.gain : 1);
+    src.buffer = b; src.loop = loop;
+    if (r && r.loop && loop) { src.loopStart = r.loop[0]; src.loopEnd = r.loop[1]; }
+    if (loop || r) { g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(vol * this.musicVol, now + (r ? 0.25 : 0.5)); } else g.gain.value = vol * this.musicVol;
+    src.connect(g); g.connect(this.duck);
+    if (!r) { const send = ctx.createGain(); send.gain.value = loop ? 0.08 : 0.22; g.connect(send); send.connect(this.verb); } // a recording brings its own room
+    const me = { src, g, name: w.name, vol };
     src.onended = () => { if (this.mus === me) this.mus = null; };
     src.start(now + 0.02);
     this.mus = me;
+  }
+
+  // ---- voices ---------------------------------------------------------------------------------
+  // Radio lines go through a narrow, slightly overdriven band, like a cockpit set; narration is clean.
+  private voRadio!: GainNode; private voClean!: GainNode; private voOut!: GainNode;
+  private vo: { src: AudioBufferSourceNode; g: GainNode; until: number } | null = null; private voTok = 0;
+  private packsR = new Map<string, { b: AudioBuffer; sh: number }>(); private packBusy = new Map<string, Promise<void>>();
+  said: string[] = []; unvoiced = new Set<string>(); // what has been said, and what had no recording (tests read these)
+  private voiceChain(ctx: AudioContext): void {
+    this.voOut = ctx.createGain(); this.voOut.gain.value = this.voiceVol; this.voOut.connect(this.comp);
+    this.voClean = ctx.createGain(); this.voClean.gain.value = 2; this.voClean.connect(this.voOut); // narration: no radio, so no radio's lift
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 340; hp.Q.value = 0.8;
+    const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1900; mid.Q.value = 0.9; mid.gain.value = 5;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.8;
+    const sh = ctx.createWaveShaper(), curve = new Float32Array(513);
+    for (let i = 0; i < 513; i++) { const x = (i - 256) / 256; curve[i] = Math.tanh(x * 2.4) / Math.tanh(2.4); }
+    sh.curve = curve;
+    const out = ctx.createGain(); out.gain.value = 0.85;
+    this.voRadio = ctx.createGain(); this.voRadio.gain.value = 1.5;
+    this.voRadio.connect(hp); hp.connect(mid); mid.connect(lp); lp.connect(sh); sh.connect(out); out.connect(this.voOut);
+  }
+  setVoice(v: number): void { this.voiceVol = v; if (this.ctx) this.voOut.gain.value = v; }
+  // Fetch and decode a pack of lines (a world's, or 'common') ahead of when they are said.
+  pack(id: string): Promise<void> {
+    const f = REC.voice.packs[id];
+    if (!f || !this.ctx || this.packsR.has(id)) return Promise.resolve();
+    let p = this.packBusy.get(id);
+    if (!p) { p = this.decode(f).then((b) => { this.packBusy.delete(id); if (b) this.packsR.set(id, { b, sh: syncShift(b) }); }); this.packBusy.set(id, p); }
+    return p;
+  }
+  // How long the recording of a line is, in seconds (0: there is none, or voices are off).
+  lineLen(who: string, lines: string | string[]): number {
+    const r = this.recorded && this.voiceVol >= 0.02 ? REC.voice.lines[voiceKey(who, lines)] : undefined;
+    return r ? r[2] : 0;
+  }
+  // Say a line. Whatever was being said stops. Returns the length of the recording, as lineLen.
+  say(who: string, lines: string | string[], clean = false): number {
+    const key = voiceKey(who, lines), r = REC.voice.lines[key];
+    this.said.push(key); if (this.said.length > 400) this.said.shift();
+    if (!r) { this.unvoiced.add(key); this.hush(); return 0; }
+    const len = this.lineLen(who, lines);
+    this.hush();
+    if (!len || !this.ctx) return len;
+    const tok = ++this.voTok, [pk, at, d] = r, asked = this.ctx.currentTime;
+    const go = (): void => {
+      const ctx = this.ctx, p = this.packsR.get(pk);
+      if (!ctx || !p || tok !== this.voTok || ctx.currentTime - asked > 1.2) return; // it arrived too late to be worth saying
+      const now = ctx.currentTime, src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = p.b; src.connect(g); g.connect(clean ? this.voClean : this.voRadio);
+      g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + 0.015);
+      src.start(now + 0.03, Math.max(0, at + p.sh), d);
+      this.duck.gain.cancelScheduledValues(now); this.duck.gain.setTargetAtTime(0.42, now, 0.07); this.duck.gain.setTargetAtTime(1, now + d + 0.15, 0.3);
+      const me = { src, g, until: now + d + 0.05 };
+      src.onended = () => { if (this.vo === me) this.vo = null; };
+      this.vo = me;
+    };
+    if (this.packsR.has(pk)) go(); else void this.pack(pk).then(go);
+    return len;
+  }
+  get speaking(): boolean { return !!this.vo && !!this.ctx && this.ctx.currentTime < this.vo.until; }
+  hush(): void {
+    this.voTok++;
+    const v = this.vo, ctx = this.ctx;
+    if (!v || !ctx) return;
+    this.vo = null;
+    const now = ctx.currentTime;
+    try { v.g.gain.cancelScheduledValues(now); v.g.gain.setValueAtTime(v.g.gain.value, now); v.g.gain.linearRampToValueAtTime(0, now + 0.06); v.src.stop(now + 0.08); } catch { /* already over */ }
+    this.duck.gain.cancelScheduledValues(now); this.duck.gain.setTargetAtTime(1, now, 0.2);
   }
   // How loud the output is right now (tests read this).
   private tap: AnalyserNode | null = null; private tapBuf: Float32Array | null = null;
@@ -336,8 +477,16 @@ export class Audio {
   menu(): void { this.play('menu', { vol: 0.5, vary: 0, send: 0 }); }
   select(): void { this.play('select', { vol: 0.55, vary: 0, send: 0.05 }); }
   clear(): void { this.play('clear', { vol: 0.6, vary: 0, send: 0.2 }); }
-  win(): void { this.play('win', { vol: 0.7, vary: 0, send: 0.3 }); }
-  lose(): void { this.play('lose', { vol: 0.7, vary: 0, send: 0.3 }); }
+  // The end of a mission has its own short piece; the music of the screen that follows waits for it.
+  private stingEnd = 0;
+  get stinging(): boolean { return !!this.ctx && this.ctx.currentTime < this.stingEnd; }
+  private sting(name: string): void {
+    const r = this.recorded && this.bankR.get(name)?.[0];
+    if (this.ctx) this.stingEnd = this.ctx.currentTime + (r ? r.duration - 0.6 : 0);
+    this.play(name, { vol: 0.7, vary: 0, send: r ? 0 : 0.3 });
+  }
+  win(): void { this.sting('win'); }
+  lose(): void { this.sting('lose'); }
   // Low-armour alarm: call every frame while armour is low.
   alarm(dt: number): void { this.alarmT -= dt; if (this.alarmT <= 0) { this.alarmT = 0.9; this.play('beep', { vol: 0.32, vary: 0, send: 0 }); this.play('beep', { vol: 0.32, rate: 0.75, vary: 0, send: 0, delay: 0.14 }); } }
   stallWarn(dt: number): void { this.alarmT -= dt; if (this.alarmT <= 0) { this.alarmT = 0.35; this.play('buzz', { vol: 0.35, vary: 0, send: 0 }); } }

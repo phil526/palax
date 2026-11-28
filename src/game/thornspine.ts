@@ -1,3 +1,4 @@
+import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
 import { C, V } from '../palette';
 import { VoxModel } from '../render/voxel';
@@ -104,7 +105,7 @@ export class ThornSpine extends BossBase {
     this.stageText = [['DESTROY THE LOWER THORN PODS', '', ''], ['DESTROY THE CROWN PODS', 'LOWER PODS DOWN', 'THE CROWN PODS ARE OPEN']];
     this.coreText = 'DISABLE THE SEED CORE'; this.openText = ['THE PETALS ARE OPENING', 'HIT THE SEED CORE'];
     this.rageText = ['THE SPINE IS THRASHING', 'FINISH THE SEED CORE']; this.rageCol = V.violet;
-    this.openRadio = ['THE SEED IS NOT', 'YOURS TO TOUCH.']; this.rageRadio = ['IT WILL GROW AGAIN.', 'YOU WILL NOT.'];
+    this.openRadio = BOSS_RADIO.velta.open; this.rageRadio = BOSS_RADIO.velta.rage;
     this.dyingText = 'SEED CORE FAILING'; this.doneText = 'SEED CORE DISABLED';
     this.mineCols = [V.violetHi, V.leafHi, V.violet];
     this.ready(0);

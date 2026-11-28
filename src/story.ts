@@ -181,6 +181,24 @@ export const ARCHIVE: Shelf[] = [
 // ALL OF THIS IS A DRAFT. The brief approves no wingman characters, names or behaviour, so the two
 // pilots here, their call signs and every line they speak are suggestions to be confirmed, changed
 // or thrown away. The radio box holds three lines of about twenty letters.
+// Radio lines that are the same on every world (Nero's warnings), and what each commander says when
+// the fight turns against them. Placeholder wording like the rest of the radio: not canon.
+export const RADIO = {
+  launch: ['SUNLANCE N-01,', 'ENGINES HOT.', 'LIFTING OFF.'],
+  scythe: ['SCYTHE SHIP. WATCH', 'FOR THE RED LINE AND', 'GET OFF IT.'],
+  phase: ['PHASE HUNTER. HIT IT', 'WHILE YOU CAN SEE IT.'],
+  skiff: ['SKIFFS ON THE', 'FLOOR. GET', 'LOW AND HIT THEM.'],
+  shield: ['SHIELD DRONE. NOTHING', 'GETS THROUGH UNTIL', 'IT IS DOWN.'],
+};
+// systems: a part of the boss is shot away (Koran only); open: the core is uncovered; rage: it runs hot
+export const BOSS_RADIO: Record<LevelId, { systems?: string[]; open: string[]; rage: string[] }> = {
+  koran: { systems: ['MY TURRETS! FINE.', 'THIS RIG HAS MORE', 'THAN GUNS.'], open: ['THE CORE IS OPEN!', 'ALL GUNS ON THAT', 'FIGHTER!'], rage: ['YOU WILL NOT TAKE', 'MY RIG. FULL BURN!'] },
+  velta: { open: ['THE SEED IS NOT', 'YOURS TO TOUCH.'], rage: ['IT WILL GROW AGAIN.', 'YOU WILL NOT.'] },
+  draxis: { open: ['IT DOES NOT NEED', 'ARMOUR TO KILL YOU.'], rage: ['VENT EVERYTHING.', 'BURN WITH IT.'] },
+  nexus: { open: ['ALL HANDS. KILL', 'THAT SHIP.'], rage: ['FIRE EVERYTHING.', 'EVERYTHING.'] },
+  lyria: { open: ['... YOU WERE NOT', 'MEANT TO HEAR', 'THIS ...'], rage: ['... IT IS ALREADY', 'SENT ...'] },
+};
+
 export interface Wing { who: string; tag: string; paint: 'gold' | 'graphite'; call: string[]; hurt: string[]; thanks: string[]; lost: string[]; leave: string[] }
 const EMBER = { who: 'ember', tag: 'EMBER / RESISTANCE', paint: 'gold' as const, hurt: ['TAKING HITS! ANY', 'TIME NOW, N-01!'], lost: ['I AM HIT. PULLING', 'OUT WHILE I STILL', 'CAN. SORRY, NERO.'] };
 const ANVIL = { who: 'anvil', tag: 'ANVIL / RESISTANCE', paint: 'graphite' as const, hurt: ['HULL IS GOING!', 'GET THEM OFF ME!'], lost: ['ENGINE IS GONE.', 'ANVIL BREAKING OFF.'] };

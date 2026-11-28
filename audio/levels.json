@@ -1,0 +1,290 @@
+{
+ "beep": {
+  "dur": 0.11,
+  "peak": 0.6,
+  "rms": 0.3928,
+  "takes": 1
+ },
+ "bell": {
+  "dur": 0.64,
+  "peak": 0.7,
+  "rms": 0.3319,
+  "takes": 1
+ },
+ "bigExplosion": {
+  "dur": 2.44,
+  "peak": 0.95,
+  "rms": 0.3709,
+  "takes": 3
+ },
+ "blast": {
+  "dur": 1.13,
+  "peak": 0.92,
+  "rms": 0.5713,
+  "takes": 2
+ },
+ "bomb": {
+  "dur": 4.2,
+  "peak": 0.97,
+  "rms": 0.4434,
+  "takes": 1
+ },
+ "bombAway": {
+  "dur": 0.73,
+  "peak": 0.85,
+  "rms": 0.448,
+  "takes": 1
+ },
+ "boostStart": {
+  "dur": 0.97,
+  "peak": 0.85,
+  "rms": 0.3466,
+  "takes": 1
+ },
+ "breath": {
+  "dur": 1.48,
+  "peak": 0.9,
+  "rms": 0.3212,
+  "takes": 1
+ },
+ "buzz": {
+  "dur": 0.13,
+  "peak": 0.55,
+  "rms": 0.3712,
+  "takes": 1
+ },
+ "charge": {
+  "dur": 0.85,
+  "peak": 0.75,
+  "rms": 0.2144,
+  "takes": 1
+ },
+ "charged": {
+  "dur": 0.49,
+  "peak": 0.7,
+  "rms": 0.306,
+  "takes": 1
+ },
+ "clank": {
+  "dur": 0.34,
+  "peak": 0.8,
+  "rms": 0.2354,
+  "takes": 2
+ },
+ "clear": {
+  "dur": 1.03,
+  "peak": 0.65,
+  "rms": 0.2499,
+  "takes": 1
+ },
+ "crack": {
+  "dur": 0.44,
+  "peak": 0.92,
+  "rms": 0.1111,
+  "takes": 2
+ },
+ "crush": {
+  "dur": 0.64,
+  "peak": 0.85,
+  "rms": 0.2252,
+  "takes": 2
+ },
+ "deflect": {
+  "dur": 0.35,
+  "peak": 0.8,
+  "rms": 0.1696,
+  "takes": 3
+ },
+ "deny": {
+  "dur": 0.23,
+  "peak": 0.6,
+  "rms": 0.3415,
+  "takes": 1
+ },
+ "enemyLaser": {
+  "dur": 0.29,
+  "peak": 0.85,
+  "rms": 0.283,
+  "takes": 3
+ },
+ "explosion": {
+  "dur": 1.3,
+  "peak": 0.95,
+  "rms": 0.349,
+  "takes": 4
+ },
+ "heavy": {
+  "dur": 0.41,
+  "peak": 0.9,
+  "rms": 0.4212,
+  "takes": 3
+ },
+ "hit": {
+  "dur": 0.09,
+  "peak": 0.8,
+  "rms": 0.0767,
+  "takes": 4
+ },
+ "hurt": {
+  "dur": 0.61,
+  "peak": 0.92,
+  "rms": 0.3923,
+  "takes": 2
+ },
+ "impact": {
+  "dur": 0.15,
+  "peak": 0.75,
+  "rms": 0.1493,
+  "takes": 3
+ },
+ "klaxon": {
+  "dur": 0.5,
+  "peak": 0.75,
+  "rms": 0.4426,
+  "takes": 1
+ },
+ "laser": {
+  "dur": 0.24,
+  "peak": 0.9,
+  "rms": 0.3006,
+  "takes": 4
+ },
+ "lockOn": {
+  "dur": 0.22,
+  "peak": 0.6,
+  "rms": 0.3855,
+  "takes": 1
+ },
+ "lockTick": {
+  "dur": 0.03,
+  "peak": 0.5,
+  "rms": 0.2879,
+  "takes": 1
+ },
+ "lose": {
+  "dur": 1.59,
+  "peak": 0.7,
+  "rms": 0.2089,
+  "takes": 1
+ },
+ "menu": {
+  "dur": 0.05,
+  "peak": 0.375,
+  "rms": 0.0945,
+  "takes": 1
+ },
+ "missile": {
+  "dur": 1.37,
+  "peak": 0.85,
+  "rms": 0.2558,
+  "takes": 2
+ },
+ "pickup": {
+  "dur": 0.52,
+  "peak": 0.7,
+  "rms": 0.2451,
+  "takes": 1
+ },
+ "posture": {
+  "dur": 0.27,
+  "peak": 0.75,
+  "rms": 0.1941,
+  "takes": 2
+ },
+ "radio": {
+  "dur": 0.27,
+  "peak": 0.447,
+  "rms": 0.1948,
+  "takes": 1
+ },
+ "roar": {
+  "dur": 1.92,
+  "peak": 0.95,
+  "rms": 0.3887,
+  "takes": 2
+ },
+ "roll": {
+  "dur": 0.52,
+  "peak": 0.8,
+  "rms": 0.2028,
+  "takes": 2
+ },
+ "select": {
+  "dur": 0.28,
+  "peak": 0.55,
+  "rms": 0.1864,
+  "takes": 1
+ },
+ "servo": {
+  "dur": 0.91,
+  "peak": 0.8,
+  "rms": 0.1851,
+  "takes": 1
+ },
+ "shield": {
+  "dur": 0.38,
+  "peak": 0.8,
+  "rms": 0.2706,
+  "takes": 2
+ },
+ "slam": {
+  "dur": 1.47,
+  "peak": 0.95,
+  "rms": 0.3786,
+  "takes": 2
+ },
+ "spiral": {
+  "dur": 1.97,
+  "peak": 0.8,
+  "rms": 0.2194,
+  "takes": 2
+ },
+ "sweep": {
+  "dur": 0.84,
+  "peak": 0.5,
+  "rms": 0.1494,
+  "takes": 1
+ },
+ "swoop": {
+  "dur": 0.94,
+  "peak": 0.8,
+  "rms": 0.2946,
+  "takes": 3
+ },
+ "themeA": {
+  "dur": 23.13,
+  "peak": 0.72,
+  "rms": 0.2233,
+  "takes": 1
+ },
+ "themeB": {
+  "dur": 14.14,
+  "peak": 0.75,
+  "rms": 0.2374,
+  "takes": 1
+ },
+ "thunder": {
+  "dur": 3.61,
+  "peak": 0.92,
+  "rms": 0.389,
+  "takes": 2
+ },
+ "titleHit": {
+  "dur": 3.6,
+  "peak": 0.86,
+  "rms": 0.2931,
+  "takes": 1
+ },
+ "type": {
+  "dur": 0.02,
+  "peak": 0.5,
+  "rms": 0.0849,
+  "takes": 2
+ },
+ "win": {
+  "dur": 1.54,
+  "peak": 0.7,
+  "rms": 0.2057,
+  "takes": 1
+ }
+}

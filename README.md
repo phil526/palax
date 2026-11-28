@@ -1,14 +1,14 @@
 # PALAX: First Flight
 
-Prototype 0.17, the whole campaign: five worlds, each with its own boss, music while flying, wingmen, grades and ship upgrades, and since 0.17 the approved 1990s cel-anime artwork on every screen outside the cockpit. A voxel, low-resolution arcade flight shooter: on rails to the boss, free flight in the arena.
+Prototype 0.18, the whole campaign: five worlds, each with its own boss, wingmen, grades and ship upgrades, the approved 1990s cel-anime artwork on every screen outside the cockpit, and since 0.18 a recorded soundtrack, recorded effects and a voice for every line. A voxel, low-resolution arcade flight shooter: on rails to the boss, free flight in the arena.
 
-The flying is original and built in code: models are made from boxes, sound is synthesised. The title screen, menus, briefing, results, gallery and prologue use the supplied art pack (`art/originals/`, see `docs/ART_ASSETS.md`); the HUD in flight stays pixel art in the same colours and shapes.
+The flying is original and built in code: models are made from boxes. Since 0.18 the music, the effects and the voices are recordings generated on Higgsfield in the style of a 1980s sci-fi anime (`docs/AUDIO.md`); the computed sound is still there as SOUND SET: CLASSIC. The title screen, menus, briefing, results, gallery and prologue use the supplied art pack (`art/originals/`, see `docs/ART_ASSETS.md`); the HUD in flight stays pixel art in the same colours and shapes.
 
 ## Play it
 
 - Web link (installable on iPad and phones): https://phil526.github.io/palax/
 - Claude page: https://claude.ai/artifact/7fEffnpWq3cacHXuUhuMz1
-- Or open `palax-first-flight.html` in a browser. It is one file and needs no server, but on its own it has no artwork: the painted screens then stand on plain navy panels. The pictures are in `assets/palax/` beside the page on the two links above.
+- Or open `palax-first-flight.html` in a browser. It is one file and needs no server, but on its own it has no artwork and no recorded sound: the painted screens then stand on plain navy panels and the sound is the computed one. The pictures and recordings are in `assets/palax/` beside the page on the two links above.
 
 ## Install on a phone or tablet
 
@@ -31,9 +31,10 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 125 acceptance checks on Koran
-node scripts/e2e-campaign.mjs http://localhost:5173/   # 104 checks on the campaign, the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
+node scripts/e2e.mjs http://localhost:5173/   # 128 acceptance checks on Koran
+node scripts/e2e-campaign.mjs http://localhost:5173/   # 108 checks on the campaign, the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
 node scripts/e2e-art.mjs http://localhost:5173/        # 35 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, and that every picture loads
+node scripts/e2e-sound.mjs http://localhost:5173/      # 16 checks on the recorded sound: every effect, tune and line has its recording, the files decode and line up, the loops join, and the game plays them
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -114,6 +115,13 @@ All ten items of the list offered after 0.15. Each is a suggestion until it is c
 - **The full Scrap-Hauler fight.** Turrets, then exposed systems, then the command core, as the brief has it. The systems are the radar mast (while it turns, the missile rack keeps firing guided missiles) and the two tall vent stacks, which break off to burning stubs.
 - **The Magma Titan redrawn from its illustration**: horned head, trident core in the chest, a fist arm and a cannon arm, rocket batteries on the shoulders, lava seams. The stages are the same as before.
 - **Portraits for Selaen and Vorax** come from the factions sheet in the art pack. EMBER and ANVIL have box-built helmet portraits, and so does the Lyria signal.
+
+### Recorded sound and larger arenas (0.18)
+
+- **Sound** (`docs/AUDIO.md`): fifteen pieces of music, 45 recorded effects and 84 spoken lines in eight voices, all generated on Higgsfield to a 1980s sci-fi anime brief. Title music on the menus, a tune for each world, a boss tune, results music, a narrated prologue and a spoken radio. Settings has VOICES, SOUND SET (RECORDED / CLASSIC), MUSIC TEST and VOICE TEST. Nobody has listened to it yet; the voice cast and the takes are suggestions.
+- **The radio takes turns**: a line waits for the one before it, except a wingman's call for help, its thanks or loss, and Nero's line when a boss falls.
+- **Boss arenas are a quarter larger**: 25% longer and 25% wider on all five worlds.
+- **Reinforcements** (a suggestion): each boss brings escorts in four waves, when the fight begins, when a part is shot away, when the core opens and when it runs hot. Never more than five guards, one heavy guard and four turrets at once; they hold in front and never close in.
 
 ### What is canon and what is a suggestion
 
@@ -239,7 +247,7 @@ src/game/briefing.ts   the mission intro: its parts, the fly-over cameras and th
 src/ui/                bitmap font, HUD, menus, radio portraits
 src/ui/briefhud.ts     the intro's pictures: stars, pixel planets, the system map, the briefing, captions
 src/audio.ts           sound: the mixer, placement in space, canyon echo, engine, wind and enemy motor loops
-src/audio/             dsp.ts builds sounds as sample buffers; sounds.ts holds the 57 recipes (the intro music is among them); music.ts writes the six flying tunes; worker.ts builds them off the main thread
+src/audio/             recorded.json lists every recording (docs/AUDIO.md), recorded.ts reads it, lines.ts gathers every spoken line; dsp.ts builds sounds as sample buffers; sounds.ts holds the 57 recipes (the intro music is among them); music.ts writes the six flying tunes; worker.ts builds them off the main thread
 src/main.ts            game loop, menus and screens
 scripts/               acceptance checks, scripted pilot, screenshot helper
 ```
@@ -323,14 +331,22 @@ These were decided to keep the build moving. None is fixed.
 72. **Upgrades are small and can all be taken back**, so a mission never needs one. Difficulty and grades do not change with them.
 73. **One tune per world and one for all the bosses**, about half a minute each, so that the bank still builds in a few seconds.
 
+74. **"Replace the sound effects... a soundtrack... voice lines... 80s anime sci-fi" was built as recordings beside the computed sound, not instead of it.** Every sound, tune and line has a recording and those are what play; the computed ones stay as the fallback and as SOUND SET: CLASSIC. The engine, wind and motor loops stay computed because they follow speed and distance.
+75. **The voice cast was chosen without hearing it**, from each preset voice's description and pitch. Any voice can be recast at about half a credit a line.
+76. **The spoken words are the text already in the game**, story draft included. Nothing new was written for the voices.
+77. **Radio lines queue rather than talk over each other**, now that they take real time to say; three kinds of line break in.
+78. **"25% larger" was read as 25% longer and 25% wider** (so about 56% more floor), not 25% more area.
+79. **"More enemies spawning at different boss phases"** was built as four waves tied to the fight's own stages, with a cap on how many are out at once. Which enemies, how many and when are suggestions.
+
 ## Not built yet
 
 - The Hunter Drone's ECM burst.
 - Piercing rail shot, chain lightning and flak burst (offered, not picked).
 - A sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
 - Character art for the Lyria signal and for the wingmen (there is none in the pack).
-- Voice. Story scenes with pictures inside a mission (there are radio moments; the intros and debriefs are outside it).
+- Story scenes with pictures inside a mission (there are radio moments; the intros and debriefs are outside it).
 - Confirmation of the wingmen, the grades, the upgrades and the music, all of which are suggestions.
 - The story confirmed: what is in the game is a draft.
-- Listening by a person: the sounds and the tunes have been measured (level, length) but nobody has listened to them yet.
+- Listening by a person: the recorded music, effects and voices have been measured (level, length, loop joins) and the lines transcribed, but nobody has listened to them yet. The voice cast is a suggestion.
+- Recorded engine, wind and motor loops (still computed). Narration for the old pixel-style prologue.
 - Tuning by a person: every world has been flown to the end by a scripted pilot and checked by automated tests, not hand-played. The four later worlds have had two passes each; Koran has had fourteen.

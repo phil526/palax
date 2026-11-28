@@ -1,3 +1,4 @@
+import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
 import { C, N } from '../palette';
 import { VoxModel } from '../render/voxel';
@@ -102,7 +103,7 @@ export class Dreadnought extends BossBase {
     ];
     this.coreText = 'DESTROY THE DREADNOUGHT CORE'; this.openText = ['POWER FAILING', 'THE CORE BAY IS OPEN'];
     this.rageText = ['THE REACTOR IS RUNNING AWAY', 'FINISH THE CORE']; this.rageCol = N.violet;
-    this.openRadio = ['ALL HANDS. KILL', 'THAT SHIP.']; this.rageRadio = ['FIRE EVERYTHING.', 'EVERYTHING.'];
+    this.openRadio = BOSS_RADIO.nexus.open; this.rageRadio = BOSS_RADIO.nexus.rage;
     this.dyingText = 'CORE BREACH'; this.doneText = 'DREADNOUGHT DESTROYED';
     this.escorts = [3, 3];
     this.ready(64);

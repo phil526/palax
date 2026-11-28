@@ -1,3 +1,4 @@
+import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
 import { C, D } from '../palette';
 import { VoxModel } from '../render/voxel';
@@ -162,7 +163,7 @@ export class MagmaTitan extends BossBase {
     this.stageText = [['DESTROY THE SHOULDER BATTERIES', '', ''], ['BREAK THE ARM COUPLINGS', 'BATTERIES DOWN', 'IT IS RAISING ITS ARMS']];
     this.coreText = 'DESTROY THE TITAN CORE'; this.openText = ['CHEST ARMOUR FAILING', 'HIT THE CORE'];
     this.rageText = ['THE TITAN IS OVERHEATING', 'FINISH THE CORE']; this.rageCol = C.magma;
-    this.openRadio = ['IT DOES NOT NEED', 'ARMOUR TO KILL YOU.']; this.rageRadio = ['VENT EVERYTHING.', 'BURN WITH IT.'];
+    this.openRadio = BOSS_RADIO.draxis.open; this.rageRadio = BOSS_RADIO.draxis.rage;
     this.dyingText = 'TITAN CORE CRITICAL'; this.doneText = 'MAGMA TITAN DESTROYED';
     this.ready(0);
   }

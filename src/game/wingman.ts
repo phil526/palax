@@ -66,7 +66,7 @@ export class Wingman {
     this.state = 'chased'; this.hp = 100; this.alive = true; this.saved = false; this.t = 0; this.ahead = AHEAD; this.size = 2.1;
     this.side = w.flight.offX > 0 ? -1 : 1; this.fireT = 1; this.bank = 0;
     this.chasers = [w.addChaser(0, this), w.addChaser(1, this)];
-    w.radio('wingCall', this.who, this.def.call, 4.6);
+    w.radio('wingCall', this.who, this.def.call, 4.6, true);
     w.say('FRIENDLY UNDER ATTACK', C.cyan, 2.6);
     this.place(0, true);
   }
@@ -95,11 +95,11 @@ export class Wingman {
       if (this.hp < 45 && !this.called && on.length) { this.called = true; w.radio('wingHurt', this.who, this.def.hurt, 3.2); }
       if (on.length === 0) {
         this.state = 'wing'; this.saved = true; this.t = 0; w.stats.ally = 1; w.stats.score += 500;
-        w.say('WINGMAN SAVED +500', C.cyan, 2.6); w.radio('wingThanks', this.who, this.def.thanks, 4.6);
+        w.say('WINGMAN SAVED +500', C.cyan, 2.6); w.radio('wingThanks', this.who, this.def.thanks, 4.6, true);
         w.audio.clear(); w.gift('repair');
       } else if (this.hp <= 0) {
         this.hp = 0; this.alive = false; this.state = 'out'; this.t = 0; w.stats.ally = -1;
-        w.say('WINGMAN LOST', C.red, 2.6); w.radio('wingLost', this.who, this.def.lost, 4.2);
+        w.say('WINGMAN LOST', C.red, 2.6); w.radio('wingLost', this.who, this.def.lost, 4.2, true);
         w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, 5, [C.orange, C.graphite]); w.audio.explosion(false, this.pos);
       }
     } else if (this.state === 'wing') {

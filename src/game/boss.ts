@@ -1,3 +1,4 @@
+import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
 import { BOSS } from '../config';
 import { C } from '../palette';
@@ -571,7 +572,7 @@ export class ScrapHauler {
           this.state = 'systems'; this.missileT = 2.5;
           for (const q of this.systems) q.targetable = q.alive;
           w.banner('TURRETS DOWN', 'DESTROY THE RADAR AND VENT STACKS', 3.4);
-          w.radio('systems', 'rixa', ['MY TURRETS! FINE.', 'THIS RIG HAS MORE', 'THAN GUNS.'], 4);
+          w.radio('systems', 'rixa', BOSS_RADIO.koran.systems!, 4);
           this.roar(1.0);
           w.arenaWave(1);
         }
@@ -594,7 +595,7 @@ export class ScrapHauler {
         this.t -= dt;
         this.shield.position.y = -RIG.shield.drop * (1 - Math.max(0, this.t) / 1.8);
         if (Math.random() < dt * 14) { this.wp(rand(-18, 18), 58 + RIG.core.lift, RIG.core.z + rand(-18, 18)); w.particles.sparks(v1.x, v1.y, v1.z, C.orange, 3, 30); }
-        if (this.t <= 0) { w.radio('core', 'rixa', ['THE CORE IS OPEN!', 'ALL GUNS ON THAT', 'FIGHTER!'], 4); this.state = 'core'; w.arenaWave(2); this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
+        if (this.t <= 0) { w.radio('core', 'rixa', BOSS_RADIO.koran.open, 4); this.state = 'core'; w.arenaWave(2); this.shieldUp = false; this.core.targetable = true; this.shield.visible = false; this.volleyT = 2.2; }
         break;
       case 'core': {
         const f = this.core.hp / this.core.maxHp, low = f < 0.5;
@@ -640,7 +641,7 @@ export class ScrapHauler {
       this.showEyes(true);
       this.roar(1.5); w.audio.bossWarning();
       w.banner('THE RIG IS RUNNING RED HOT', 'FINISH THE CORE', 3.2);
-      w.radio('rage', 'rixa', ['YOU WILL NOT TAKE', 'MY RIG. FULL BURN!'], 4);
+      w.radio('rage', 'rixa', BOSS_RADIO.koran.rage, 4);
       this.breathT = Math.min(this.breathT, 2.5);
       w.arenaWave(3);
     }

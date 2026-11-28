@@ -1,0 +1,65 @@
+{
+ "model": "elevenlabs_music_v2_5",
+ "pieces": {
+  "title": {
+   "seconds": 120,
+   "prompt": "Main title theme for a 1980s Japanese sci-fi anime OVA about a lone starfighter pilot. Instrumental. 132 BPM, E minor rising to a heroic major chorus. Soaring analog lead synth melody that is easy to hum, bright synth brass fanfares, FM electric piano chords, punchy slap bass, gated-reverb snare and big tom fills, shimmering arpeggios. Hopeful, adventurous, a little wistful. Vintage 1986 analog mix, tape warmth. Starts straight in with the main melody, steady energy throughout, no long intro, no fade out, loops seamlessly. No vocals."
+  },
+  "brief": {
+   "seconds": 80,
+   "prompt": "Mission briefing music for a 1980s sci-fi anime. Instrumental. 100 BPM, D minor. Tense and purposeful: pulsing sequenced analog bass, soft military snare rolls, cold string-synth pads, a sparse FM bell motif, low brass swells. Calm but serious, like studying a map before a dangerous sortie. Vintage 1980s synthesizers, restrained mix that sits under speech. Steady from the first bar, no build-up, no drops, no fade out, loops seamlessly. No vocals."
+  },
+  "themeA": {
+   "seconds": 75,
+   "prompt": "Prologue music for a 1980s sci-fi anime OVA: a narrator tells of five worlds under one sun and a lost squadron. Instrumental. Slow, 72 BPM, A minor. Vast analog string pads, a lonely lead synth melody with gentle vibrato, glassy FM bells, deep sub bass notes, distant timpani. Mysterious and melancholy, growing in resolve towards the end with a rising brass-synth swell. Vintage 1980s analog sound. No drums until the final swell. No vocals."
+  },
+  "themeB": {
+   "seconds": 30,
+   "prompt": "Launch build-up cue for a 1980s sci-fi anime: a starfighter flies in over the battlefield before the mission starts. Instrumental. 136 BPM, D minor. Fast rising synth arpeggio, driving sixteenth-note sequenced bass, snare build with gated reverb, synth brass stabs climbing step by step, ending on a big held chord with a cymbal crash. Excited and urgent. Vintage 1980s analog synthesizers. No vocals."
+  },
+  "tuneKoran": {
+   "seconds": 120,
+   "prompt": "Stage music for a 1980s anime-style arcade flight shooter: flying fast through a desert canyon on a frontier world held by raiders. Instrumental. 138 BPM, D minor. Galloping synth bass, driving drums with gated-reverb snare, heroic synth brass lead melody, twangy tremolo guitar answering it, dusty and adventurous with a touch of western. Vintage 1980s analog synths and electric guitar, energetic arcade mix. Full band from the first beat, constant drive, no breakdowns, no long intro, no fade out, loops seamlessly. No vocals."
+  },
+  "tuneVelta": {
+   "seconds": 120,
+   "prompt": "Stage music for a 1980s anime-style arcade flight shooter: flying under the canopy of a giant living jungle world where ships are grown, not built. Instrumental. 124 BPM, F sharp minor. Bubbling FM marimba and kalimba patterns, rubbery fretless bass, tight electronic drums with hand percussion, breathy pan-flute synth lead melody, lush chorus pads. Mysterious, exotic and propulsive. Vintage 1980s synthesizers. Full groove from the first beat, constant drive, no breakdowns, no long intro, no fade out, loops seamlessly. No vocals."
+  },
+  "tuneDraxis": {
+   "seconds": 120,
+   "prompt": "Stage music for a 1980s anime-style arcade flight shooter: attacking a volcanic industrial forge world full of war factories and flak guns. Instrumental. 128 BPM, C minor. Heavy distorted synth bass riff, pounding drums with metallic anvil hits and clanging percussion, chugging palm-muted rock guitar, a menacing synth brass melody, hissing steam accents. Hot, heavy and aggressive. Vintage 1980s hard rock meets analog synths. Full power from the first beat, constant drive, no breakdowns, no long intro, no fade out, loops seamlessly. No vocals."
+  },
+  "tuneNexus": {
+   "seconds": 120,
+   "prompt": "Stage music for a 1980s anime-style arcade flight shooter: racing through a huge orbital capital city at night while an enemy flagship attacks it. Instrumental. 142 BPM, B minor. Fast slap bass, bright synth brass hits, urgent sixteenth-note arpeggios, energetic drums with gated-reverb snare, a soaring lead synth melody that sounds brave and desperate, FM electric piano stabs. Neon city fusion with high stakes. Vintage 1980s sound. Full band from the first beat, constant drive, no breakdowns, no long intro, no fade out, loops seamlessly. No vocals."
+  },
+  "tuneLyria": {
+   "seconds": 120,
+   "prompt": "Stage music for a 1980s anime-style arcade flight shooter: flying down a frozen valley on an ice world, following a mysterious signal left by a lost squadron. Instrumental. 112 BPM, G minor. Icy crystalline FM bells, glassy pads, a lonely lead synth melody, steady electronic drums with a crisp snare, pulsing bass, a faint repeating beacon-like motif. Cold, beautiful, haunted and determined. Vintage 1980s digital and analog synthesizers. Groove from the first beat, steady energy, no breakdowns, no long intro, no fade out, loops seamlessly. No vocals."
+  },
+  "tuneBoss": {
+   "seconds": 120,
+   "prompt": "Boss battle music for a 1980s anime-style arcade flight shooter: one small fighter against a giant war machine. Instrumental. 152 BPM, C sharp minor. Relentless double-time drums, chromatic racing synth bass, dramatic orchestral hits, alarm-like synth stabs, a fierce shredding lead synth trading phrases with distorted guitar. Dangerous, intense and thrilling. Vintage 1980s anime battle theme sound. Full intensity from the first beat, never lets up, no breakdowns, no long intro, no fade out, loops seamlessly. No vocals."
+  },
+  "results": {
+   "seconds": 60,
+   "prompt": "Mission complete results-screen music for a 1980s sci-fi anime arcade game. Instrumental. 116 BPM, C major. Warm triumphant synth brass theme, bright FM electric piano, relaxed funky slap bass, light drums with gated snare, sparkling bell arpeggios. Relief and pride after a hard fight. Vintage 1980s synthesizers. Starts straight in, steady, no fade out, loops seamlessly. No vocals."
+  },
+  "failed": {
+   "seconds": 30,
+   "prompt": "Mission failed music for a 1980s sci-fi anime arcade game. Instrumental. Slow, 66 BPM, A minor. A sad descending lead synth phrase over dark analog string pads, a low tolling bell, soft sub bass, ending unresolved. Sombre and quiet, with a hint that the pilot will try again. Vintage 1980s synthesizers. No drums. No vocals."
+  },
+  "win": {
+   "seconds": 6,
+   "prompt": "Short victory fanfare jingle for a 1980s anime arcade game, 5 seconds. Bright synth brass plays a quick rising triumphant phrase ending on a big major chord with a cymbal crash and sparkling bells. Instrumental, no vocals."
+  },
+  "lose": {
+   "seconds": 5,
+   "prompt": "Short defeat jingle for a 1980s anime arcade game, 4 seconds. A synth lead plays a sad falling phrase over a dark minor chord that fades with a low drum hit. Instrumental, no vocals."
+  },
+  "titleHit": {
+   "seconds": 6,
+   "prompt": "Title logo hit for a 1980s sci-fi anime, 5 seconds. One huge orchestral and synth brass chord hit with a deep boom, a gated-reverb snare crack and a shimmering metallic sweep ringing out. Dramatic and heroic. Instrumental, no vocals."
+  }
+ }
+}

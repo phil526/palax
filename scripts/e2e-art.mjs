@@ -109,7 +109,7 @@ await key(p, 'Escape');
 check('Hangar shows the Sunlance artwork and its specifications', hg.head === 'SUNLANCE N-01' && /ships\/sunlance-sheet\.webp$/.test(hg.pic) && hg.nat > 0 && /HULL\|ENGINES\|CRUISE \/ BOOST SPEED\|ARMOUR\|WEAPONS/.test(hg.rows), JSON.stringify(hg));
 
 // ---- archive gallery -----------------------------------------------------------------------
-const imgs = () => p.evaluate(() => performance.getEntriesByType('resource').filter((r) => /assets\/palax\//.test(r.name)).length);
+const imgs = () => p.evaluate(() => performance.getEntriesByType('resource').filter((r) => /assets\/palax\/.*\.webp/.test(r.name)).length);
 const before = await imgs();
 await p.evaluate(() => { window.__palax.game.menu.sel = 4; }); await key(p, 'Enter');
 await p.evaluate(() => { const m = window.__palax.game.menu; m.sel = m.items.findIndex((i) => /GALLERY/.test(i.label())); }); await key(p, 'Enter');
