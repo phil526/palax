@@ -9,6 +9,7 @@ export interface PSpawn {
   x: number; y: number; z: number; vx?: number; vy?: number; vz?: number;
   life: number; s0: number; s1?: number; c0: number; c1?: number; a0?: number; a1?: number; grav?: number; drag?: number;
   spin?: number; // radians a second: the cube tumbles
+  glow?: number; // 0.23: how much it glows (left out: fire, sparks and plasma glow; smoke, dust and debris do not)
 }
 
 // Pooled voxel particles: debris, sparks, smoke, dust and engine trails.
@@ -16,10 +17,10 @@ export class Particles {
   readonly max: number;
   mesh: THREE.InstancedMesh;
   private n = 0;
-  private f: Float32Array; // 22 floats per particle
+  private f: Float32Array; // 23 floats per particle
   onBoom: ((x: number, y: number, z: number, size: number, col: number) => void) | null = null; // every explosion reports here (light, flash)
-  private alpha: THREE.InstancedBufferAttribute;
-  private static readonly S = 22;
+  private alpha: THREE.InstancedBufferAttribute; private glowA: THREE.InstancedBufferAttribute;
+  private static readonly S = 23;
 
   constructor(max = 1400) {
     this.max = max;
@@ -27,6 +28,9 @@ export class Particles {
     this.alpha = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
     this.alpha.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aAlpha', this.alpha);
+    this.glowA = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
+    this.glowA.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aGlow', this.glowA);
     this.mesh = new THREE.InstancedMesh(geo, particleMaterial(), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
@@ -54,13 +58,16 @@ export class Particles {
     f[o + 16] = p.a0 ?? 1; f[o + 17] = p.a1 ?? p.a0 ?? 1;
     f[o + 18] = p.grav ?? 0; f[o + 19] = p.drag ?? 0;
     f[o + 20] = p.spin ?? 0; f[o + 21] = p.spin ? Math.random() * 6.28 : 0;
+    // what glows unless told otherwise: solid, bright, strongly coloured or white-hot blocks that do not tumble (fire, flashes, sparks, plasma)
+    const mx = Math.max(tmpC.r, tmpC.g, tmpC.b), mn = Math.min(tmpC.r, tmpC.g, tmpC.b);
+    f[o + 22] = p.glow ?? (!p.spin && (p.a0 ?? 1) > 0.95 && mx > 0.72 && ((mx - mn) / mx > 0.45 || mn > 0.8) ? 1 : 0);
   }
 
   update(dt: number): void {
     const S = Particles.S, f = this.f;
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const col = this.mesh.instanceColor!.array as Float32Array;
-    const al = this.alpha.array as Float32Array;
+    const al = this.alpha.array as Float32Array, gw = this.glowA.array as Float32Array;
     let i = 0;
     while (i < this.n) {
       const o = i * S;
@@ -85,13 +92,13 @@ export class Particles {
       col[i * 3] = f[o + 10] + (f[o + 13] - f[o + 10]) * tq;
       col[i * 3 + 1] = f[o + 11] + (f[o + 14] - f[o + 11]) * tq;
       col[i * 3 + 2] = f[o + 12] + (f[o + 15] - f[o + 12]) * tq;
-      al[i] = f[o + 16] + (f[o + 17] - f[o + 16]) * t;
+      al[i] = f[o + 16] + (f[o + 17] - f[o + 16]) * t; gw[i] = f[o + 22];
       i++;
     }
     this.mesh.count = this.n;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor!.needsUpdate = true;
-    this.alpha.needsUpdate = true;
+    this.alpha.needsUpdate = true; this.glowA.needsUpdate = true;
   }
 
   // ---- canned effects ----------------------------------------------------
@@ -164,8 +171,9 @@ export class BoltRenderer {
   private i = 0;
   private x = new THREE.Vector3(); private y = new THREE.Vector3(); private zv = new THREE.Vector3();
   private col = new THREE.Color();
-  constructor(readonly max = 700) {
-    this.mesh = new THREE.InstancedMesh(unitCube(), voxMaterial({ unlit: true, fogAmt: 0.35 }), max);
+  // `glow` 0: lines that are not lit from within (speed lines, weather, far silhouettes) and so throw no halo (0.23)
+  constructor(readonly max = 700, glow = 1, fogAmt = 0.35) {
+    this.mesh = new THREE.InstancedMesh(unitCube(), voxMaterial({ unlit: true, fogAmt, glow }), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
     this.mesh.frustumCulled = false;

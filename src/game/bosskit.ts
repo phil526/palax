@@ -393,7 +393,7 @@ export abstract class BossBase implements Boss {
     for (let k = 0; k < 8; k++) w.particles.spawn({ x: n.pos.x + rand(-6, 6), y: n.pos.y + rand(-6, 6), z: n.pos.z + rand(-6, 6), vx: rand(-80, 80), vy: rand(10, 90), vz: rand(-80, 80), life: rand(1.2, 2), s0: rand(3, 6), s1: 2.5, c0: this.colours[k % this.colours.length], grav: 110, drag: 0.3 });
     w.audio.explosion(true, n.pos);
     if (w.flight.pos.distanceTo(n.pos) < 700) w.shake(0.7);
-    w.stats.score += 250; w.fight.parts++;
+    w.stats.score += 250; w.fight.parts++; w.fx.impact(n.pos.x, n.pos.y, n.pos.z);
     if (w.lockTarget === n) { w.lockTarget = null; w.locked = false; w.lockProgress = 0; }
     this.onNodeDown(n);
     if (this.nodes.some((q) => q.alive && q.stage === this.stage)) { w.say(n.name + ' DOWN', C.amber, 1.6); return; }
@@ -435,7 +435,7 @@ export abstract class BossBase implements Boss {
     w.particles.explosion(n.pos.x, n.pos.y, n.pos.z, 12, n.cols.length ? n.cols : this.colours);
     w.audio.explosion(true, n.pos);
     if (w.flight.pos.distanceTo(n.pos) < 700) w.shake(0.6);
-    w.stats.score += 200; w.fight.parts++;
+    w.stats.score += 200; w.fight.parts++; w.fx.impact(n.pos.x, n.pos.y, n.pos.z);
     w.say(n.name + ' DESTROYED', C.amber, 2);
     this.onWeaponDown(n);
   }
@@ -487,7 +487,7 @@ export abstract class BossBase implements Boss {
       for (const n of this.weapons) n.targetable = false;
       for (const m of this.minor) if (m.alive) this.popMine(m, false);
       this.roar(1.2);
-      w.fx.slowT = 1.1;
+      w.fx.slowT = 1.1; w.fx.impact(this.origin.x, this.origin.y + 40, this.origin.z, true);
       w.onBossDying();
     }
   }
@@ -779,7 +779,7 @@ export abstract class BossBase implements Boss {
     for (const p of this.plates) if (!p.gone) this.shed(p, false); // what armour it had left goes with it
     this.lights(false);
     if (this.deathBlast) { w.audio.explosion(true); w.audio.bomb(); } w.audio.slam(); w.shake(this.deathBlast ? 2.4 : 1.4); w.flashT = 1;
-    w.fx.slowT = 2.2;
+    w.fx.slowT = 2.2; w.fx.impact(this.origin.x, this.origin.y + 40, this.origin.z, true);
     this.coreMesh.visible = false; this.coreMat.uniforms.uFlash.value = 0;
     this.hullMat.uniforms.uFlash.value = 0.62;
     (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.navy);

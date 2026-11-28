@@ -350,7 +350,7 @@ export function buildSunlance(paint: Paint = 'white'): SunlanceRig {
   const chargeL = lamp(C.pale, 1), chargeR = lamp(C.pale, 1);
   chargeL.visible = chargeR.visible = false; tilt.add(chargeL, chargeR);
   // exhaust: outer flame and bright core per engine, scaled along -Z
-  const emat = voxMaterial({ unlit: true, fogAmt: 0.3 });
+  const emat = voxMaterial({ unlit: true, fogAmt: 0.3, heat: 0.6 });
   const flameGeo = new VoxModel().box(0, 0, -0.5, 1, 1, 1, C.cyan, true).geometry(1);
   const coreGeo = new VoxModel().box(0, 0, -0.5, 1, 1, 1, C.pale, true).geometry(1);
   const mk = (g: THREE.BufferGeometry, x: number) => { const f = new THREE.Mesh(g, emat); f.position.set(x * s, 0, -12.3 * s); tilt.add(f); return f; };

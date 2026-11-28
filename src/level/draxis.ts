@@ -121,6 +121,7 @@ export class Draxis extends Scenery {
       this.floor(c.at, r.at);
     });
     c.done(); r.done(true);
+    this.now(() => this.lifeFalls(520, far(5820), 290, [C.magma, C.orange, C.amber], D.bas0)); // 0.23 (G6)
     this.finish();
   }
 

@@ -31,7 +31,7 @@ const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, f
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.22';
+export const VERSION = '0.23';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -93,6 +93,7 @@ class Game {
     this.world = new World(this.audio);
     this.world.onPalette = (p) => this.px.setPalette(p);
     this.world.onShake = (a) => this.chase.addShake(a);
+    this.world.onCloseUp = (x, y, z) => { if (!this.settings.camMoves) return; this.chase.closeUp(x, y, z); this.world.fx.slowT = Math.max(this.world.fx.slowT, 0.3); };
     this.world.skipLaunch = TEST && !params.has('launch'); // tests go straight onto the rail unless they ask for the launch
     this.world.skipBrief = TEST && !params.has('brief');   // and past the mission intro unless they ask for that
     this.logo = this.makeLogo();
@@ -146,6 +147,7 @@ class Game {
     this.chase.shakeOn = s.shake; this.chase.view = s.view;
     this.audio.setVolume(s.volume); this.audio.setMusic(s.music); this.audio.setVoice(s.voice); this.audio.setRecorded(s.recorded);
     this.px.integer = s.integer; this.px.layout(); this.px.setInk(s.ink);
+    this.px.setGlow(s.glow); this.px.shadows = s.shadows; this.px.mirrors = s.mirrors; this.world.fx.impactOn = s.impact; this.chase.moves = s.camMoves;
     saveSettings(s);
   }
 
@@ -518,6 +520,11 @@ class Game {
       tog('ROLL', () => !s.invertRoll, (v) => (s.invertRoll = !v), 'NORMAL', 'REVERSED'),
       { label: () => 'RESOLUTION'.padEnd(19, ' ') + RES_PRESETS[s.res][2], left: () => this.resStep(-1), right: () => this.resStep(1) },
       tog('INK OUTLINES', () => s.ink, (v) => (s.ink = v)),
+      tog('GLOW AND HAZE', () => s.glow, (v) => (s.glow = v)),
+      tog('CAST SHADOWS', () => s.shadows, (v) => (s.shadows = v)),
+      tog('REFLECTIONS', () => s.mirrors, (v) => (s.mirrors = v)),
+      tog('IMPACT FRAMES', () => s.impact, (v) => (s.impact = v)),
+      tog('CAMERA MOVES', () => s.camMoves, (v) => (s.camMoves = v)),
       tog('SCALING', () => s.integer, (v) => (s.integer = v), 'INTEGER ONLY', 'FILL WINDOW'),
       num('MOUSE SENSITIVITY', () => s.sens, (v) => (s.sens = v), 0.1, 0.3, 2.5, (v) => v.toFixed(1)),
       tog('MOUSE STEERING', () => s.mouseMode === 0, (v) => (s.mouseMode = v ? 0 : 1), 'HOLD POSITION', 'RECENTRE'),
@@ -754,16 +761,47 @@ class Game {
       this.viewHold -= real; if (this.viewHold <= 0) v.spin += (0.5 - v.spin) * Math.min(1, real * 3);
       v.update(real, !this.menu!.o.viewFull, this.px.w, this.px.h, this.ui.on);
       this.px.setTint(0, 0, 0, 0); this.px.setGrade([1, 1, 1], [0, 0, 0], 1);
-      this.px.render(v.scene, v.cam); this.drawHud(); inp.endFrame(); return;
+      this.px.setImpact(0, 0, 0, 0); for (let i = 0; i < 4; i++) this.px.setWave(i, 0, 0, 0, 0);
+      this.px.render(v.scene, v.cam, true); this.drawHud(); inp.endFrame(); return;
     } else if (this.viewer.key) { this.viewer.clear(); this.px.setPalette(w.def.theme.palette); shared.uFogNear.value = w.def.theme.fogNear; shared.uFogFar.value = w.def.theme.fogFar; }
-    if (this.sheet) { this.px.setTint(0, 0, 0, 0); this.px.setGrade([1, 1, 1], [0, 0, 0], 1); this.px.render(this.sheet.scene, this.sheet.cam); this.hud.clear(); inp.endFrame(); return; }
+    if (this.sheet) { this.px.setTint(0, 0, 0, 0); this.px.setGrade([1, 1, 1], [0, 0, 0], 1); this.px.render(this.sheet.scene, this.sheet.cam, true); this.hud.clear(); inp.endFrame(); return; }
     // from the cockpit the ship is not in the picture: the HUD draws its nose instead
     const seat = this.cockpit && w.rig.root.visible;
     if (seat) w.rig.root.visible = false;
-    if (!this.ui.covers) { this.px.render(w.scene, this.cam); this.tris = this.px.tris; } // a painting that fills the window needs no picture under it
+    if (!this.ui.covers) { this.extras(real); this.px.render(w.scene, this.cam); this.tris = this.px.tris; } // a painting that fills the window needs no picture under it
     if (seat) w.rig.root.visible = true;
     this.drawHud();
     inp.endFrame();
+  }
+
+  // 0.23: what the picture's extras need to know this frame: where shadows are wanted, where the mirror lies,
+  // the rings big blasts push through the picture, and the impact frame.
+  private shFocus = new THREE.Vector3(); private pv = new THREE.Vector3();
+  private extras(real: number): void {
+    const w = this.world, px = this.px, fx = w.fx, P = w.flight.pos, cam = this.cam;
+    cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    if (this.mode === 'menu') { px.shadowFocus = this.shFocus.copy(w.level.padPos); px.shadowR = 110; }
+    else if (w.rails) { px.shadowFocus = this.shFocus.set(w.route(P.z + 150).cx, P.y - 20, P.z + 150); px.shadowR = 300; }
+    else { const o = w.boss.origin; px.shadowFocus = this.shFocus.set((P.x + o.x) / 2, (P.y + o.y) / 2, (P.z + o.z) / 2); px.shadowR = 440; }
+    w.amb.quiet = this.mode !== 'play';
+    const mi = this.mode === 'play' ? w.mirror() : null;
+    px.mirrorY = mi ? mi.y : null; px.mirrorTer = !!mi && mi.ter;
+    shared.uSkyFar.value = this.mode === 'play' ? P.z : 0;
+    // onto the screen: 0..1 across and up; nothing for what is behind the camera
+    const put = (x: number, y: number, z: number): number => { const v = this.pv.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const d = -v.z; if (d < 1) return -1; v.applyMatrix4(cam.projectionMatrix); return d; };
+    const tanH = Math.tan((cam.fov * Math.PI) / 360);
+    for (let i = 0; i < 4; i++) {
+      const r = this.mode === 'play' ? fx.rings[i] : undefined, d = r ? put(r.x, r.y, r.z) : -1;
+      if (!r || d < 0) { px.setWave(i, 0, 0, 0, 0); continue; }
+      const k = r.t / r.life, rad = (r.size * 0.4 + r.size * 13 * r.t) / (2 * d * tanH);
+      px.setWave(i, this.pv.x * 0.5 + 0.5, this.pv.y * 0.5 + 0.5, rad, (1 - k) * Math.min(1, r.size / 15) * Math.min(1, 260 / d + 0.35));
+    }
+    const m = fx.imp;
+    if (this.mode === 'play' && (m.frames > 0 || m.t > 0)) {
+      const d = put(m.x, m.y, m.z), sx = d > 0 ? Math.max(0.1, Math.min(0.9, this.pv.x * 0.5 + 0.5)) : 0.5, sy = d > 0 ? Math.max(0.1, Math.min(0.9, this.pv.y * 0.5 + 0.5)) : 0.5;
+      if (m.frames > 0) { px.setImpact(sx, sy, 2, m.seed); if (!this.frozen) m.frames--; } // (a test that steps the game itself holds the frame)
+      else { px.setImpact(sx, sy, Math.min(0.99, m.t / 0.16), m.seed); if (!this.frozen) m.t = Math.max(0, m.t - real); }
+    } else px.setImpact(0, 0, 0, 0);
   }
 
   cockpit = false; // this frame is seen from the pilot's seat

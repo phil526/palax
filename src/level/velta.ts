@@ -115,6 +115,7 @@ export class Velta extends Scenery {
       this.floor(c.at, r.at);
     });
     c.done(); r.done(true);
+    this.now(() => this.lifeTrees(480, far(5820), 118, V.root, [V.leaf, V.leafHi, V.moss])); // 0.23 (G6)
     this.finish();
   }
 

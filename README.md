@@ -39,6 +39,7 @@ node scripts/e2e-arena.mjs http://localhost:5173/ [world ...]   # 57 checks on t
 node scripts/e2e-fight.mjs http://localhost:5173/ [world ...]   # 67 checks on the 0.20 arenas and boss fights: hazards, spans, rings, supply drops, the edge, light and weather, shots sent back, weak points, cover broken, weapon jobs, last stand, scored fights
 node scripts/e2e-models.mjs http://localhost:5173/ [world ...]  # 89 checks on the 0.21 boss models: moving parts, damage that shows, a shape for each phase, paint and marks, detail, eyes, heartbeat and floor light, things that circle, each boss's own death
 node scripts/e2e-combat.mjs http://localhost:5173/ [world ...]  # 92 checks on the 0.22 combat: the kill chain, flight leaders, multi-lock missiles, scenery you can use, and that a broken flight never closes in
+node scripts/e2e-graphics.mjs http://localhost:5173/ [world ...]  # 140 checks on the 0.23 graphics: glow, cast shadows, heat haze and shock rings, reflections, the far battle, living worlds, scars, impact frames, weather, camera work, and the Settings switches
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -65,7 +66,7 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 | Pause | Esc or P | Start | Pause button |
 | Restart | Hold R | Pause menu | Pause menu |
 
-Keyboard keys can be remapped in Controls. Settings start with four steering switches: stick, D-pad and arrow keys (up climbs by default, or down climbs for flight-stick feel), mouse up/down, left/right reversed and roll reversed. They also cover resolution (456x248, 608x330, 304x166), whole-number scaling, mouse sensitivity, mouse mode, auto-level, stick deadzone, screen shake and volume.
+Keyboard keys can be remapped in Controls. Settings start with four steering switches: stick, D-pad and arrow keys (up climbs by default, or down climbs for flight-stick feel), mouse up/down, left/right reversed and roll reversed. They also cover resolution (456x248, 608x330, 304x166), whole-number scaling, mouse sensitivity, mouse mode, auto-level, stick deadzone, screen shake and volume. Since 0.23 there are five graphics switches, all on at first: glow and haze, cast shadows, reflections, impact frames and camera moves; the first three each cost some frame rate.
 
 ## The campaign
 
@@ -194,6 +195,21 @@ The four combat ideas picked from the ten: C1, C2, C3 and C5. All of it is a sug
 - **Scenery**: twelve on each world (a tank, a slung load and a loose block in turn, on alternate sides, spaced along each of the five stretches of enemies), placed clear of the ground, rock and buildings. Twelve points of damage sets one off. It reaches 95 units (a loose block comes down, so it reaches lower): 240 damage to anything in reach, 70 to gunships, phase hunters and scythes. 100 a kill. Not solid, harmless to the ship, never taken by the plain lock.
 - **Nothing closes in.** A broken flight only moves sideways and away.
 
+### Graphics (0.23)
+
+All ten of the graphics ideas, G1 to G10. All of it is a suggestion until confirmed. Nothing here changes a rule of the game: none of it can be hit, none of it hurts the ship and none of it comes nearer.
+
+- **Glow and heat haze** (`src/render/materials.ts`, `src/render/pixel.ts`): every material writes a second picture beside the first, of what glows (colour) and where the air is hot (one number). The last drawing step adds a halo from 21 reads of it in blocks of two pixels, and shifts the picture by up to about a pixel above hot things. Then the palette snap, as before.
+- **Shock rings** (`Fx.ring` in `src/game/fx.ts`): a blast of size 9 or more within 900 units. Up to four at once; each lasts 0.4 to 0.6 seconds.
+- **Cast shadows**: outlined things (the ship, enemies, bosses and their parts) are drawn once more as the sun sees them into a 1024 x 1024 depth picture that follows the ship (300 units across on the rail, 440 in the arena).
+- **Reflections**: on Lyria and Nexus the world is drawn once more from under the mirror at half size. `World.mirror()` says where the mirror lies.
+- **More depth**: far layers in the sky shader; the far battle is `FAR_FIGHT` in `src/game/ambient.ts` (three groups of four, 640 to 700 units off).
+- **Living worlds** (`lifeFlags`, `lifeTrees`, `lifeFalls`, `lifeTraffic`, `lifeFloes` in `src/level/scene.ts`): each kind is a handful of models for the whole route, so they cost a few draws a world, not one each.
+- **Destruction that stays** (`Ambient.scar`, `Ambient.wreck`): 13 blocks a scar, the newest 48 kept, wrecks burn for 8 to 14 seconds.
+- **Impact frames** (`Fx.impact`): two frames, then 0.16 seconds of lines; 0.7 seconds apart at the least.
+- **Weather** (`WEATHER` in `src/game/ambient.ts`): 80 to 190 pieces in a box of air round the ship.
+- **Camera work** (`CAM_MOVES` in `src/game/camera.ts`): lean 4.5 degrees, 5 units further back under boost, a close-up of 0.8 seconds with 12 degrees less field of view and 0.3 seconds of slow motion.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -312,6 +328,7 @@ src/entities/pickups.ts power-up cubes, wing drone and score ring models
 src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, rapid fire, wing drones, rings, extra life
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/game/props.ts      0.22: scenery beside the route that can be shot to take out what is near it
+src/game/ambient.ts    0.23: weather, the far battle in the sky, scorch marks and burning wrecks
 src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines; 0.21: plates, cracks, shape steps, eyes, heartbeat, floor light
 src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses (0.21: redrawn, with their moving parts and their deaths)
 src/game/wingman.ts    the friendly fighter of each mission: chased, saved or lost, then alongside
@@ -448,11 +465,23 @@ These were decided to keep the build moving. None is fixed.
 109. **Scenery is dressing until it is shot.** It is not solid and cannot hurt the ship, so nothing new stands in the flight window. It is left out of the plain lock so it never takes a missile meant for an enemy.
 110. **Heavies are hurt, not destroyed, by scenery** (70 damage), so a gunship still has to be fought.
 111. **The scripted pilot gets full chain marks on every world.** It aims better than a person and is rarely hit; whether full marks at an average of three is right is for a person to judge.
+112. **Graphics idea G1 is read as a halo, not a blur**, so the picture keeps its hard pixels. Lava glows most; the rock's own lit cracks and windows glow less.
+113. **G2: only things with ink outlines cast shadows** (ship, enemies, bosses). Scenery does not; the canyon walls shade the ground the way they did.
+114. **G4: only Lyria and Nexus have a mirror**, as the idea said. Velta's river and the lava do not reflect.
+115. **G5: the ships of the far battle belong to nobody named.** Pale ones with blue shots and dark ones with red shots; who they are is not said anywhere.
+116. **G6: "traffic on Nexus" is small craft going the ship's way** high over the route, above where the ship can fly. Lyria was not named in the idea; it has ice floes and marker pennants.
+117. **G7: wrecks fall ahead of the ship and are not solid.** A wreck that comes down on the river, the lava or the sea leaves nothing.
+118. **G8: impact frames are a strong flash.** They are at least 0.7 seconds apart and have their own switch in Settings.
+119. **G9: Nexus has battle smoke and sparks for weather**, after the name its storm already had.
+120. **G10: the close-up comes with 0.3 seconds of slow motion**, and both go with the CAMERA MOVES switch. The close-up is for the last enemy alive of a wave on the rail, not in a boss fight.
+121. **All five graphics switches start on**, on every device. The game does not yet turn any off by itself on a slow machine.
 
 ## Not built yet
 
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
-- The ten graphics ideas and the ten ship ideas: next, in that order. The ten weapon ideas wait to be picked from.
+- The ten ship ideas: next. The ten weapon ideas wait to be picked from.
+- Turning the costly graphics off by itself on a slow phone (there are switches in Settings).
+- Tuning the graphics by eye on real screens: they have been looked at in test pictures, not on a phone.
 - The six combat ideas not picked: shots sent back on the rails, weak spots on big enemies, a wave bonus, an ace in each world, a set piece in each world, overcharge.
 - The Hunter Drone's ECM burst.
 - Piercing rail shot, chain lightning and flak burst (offered, not picked).

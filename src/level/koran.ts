@@ -22,6 +22,7 @@ export class Koran extends Scenery {
     this.dress();
     this.dressWide();
     this.turrets.push({ pos: this.turretBridge, enc: 2 }, { pos: this.turretOutpost, enc: 3 });
+    this.now(() => this.lifeFlags(520, mv(5820), 430, [C.red, C.orange, C.pale], C.gunmetal)); // 0.23 (G6)
     this.finish();
   }
 

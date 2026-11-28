@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.23, 28 November 2026
+
+Graphics: all ten of the graphics ideas (G1 to G10), on all five worlds. None of this is in the brief, so all of it is a suggestion until it is confirmed. Nothing was bought: every effect is worked out by the game as it draws.
+
+- **G1. Glow.** Lasers, engine flames, missiles, lava, lit windows, pick-ups and boss cores throw a soft halo. It is read in blocks of two pixels and snapped to the palette like everything else, so it stays chunky. Speed lines, weather and smoke throw none, and a spark loses its halo as it fades.
+- **G2. Cast shadows.** The ship, every enemy and every boss throw moving shadows on the ground, on the scenery and on each other, and on themselves. The canyon walls already shaded the ground; that is kept.
+- **G3. Heat haze and shockwaves.** The air shimmers above lava, lava falls and the ship's engines. A big blast near the ship pushes a ring through the picture that bends what is behind it, for about half a second.
+- **G4. Reflections.** Lyria's meltwater and the frozen lake in its crater show the sky, the cliffs, the ship and the explosions upside down. The Nexus deck plates pick up the lights of the city above them.
+- **G5. More depth.** A third, further range of hills on the horizon and a low deck of cloud, which slide past as the ship goes down the route (two far lanes of traffic and a second arc on the Nexus). A far battle goes on in the sky ahead and to both sides: a dozen small ships in three groups, trading shots, with one shot down every few seconds.
+- **G6. Living worlds.** Koran: 16 pennants on poles snapping in the wind. Velta: 136 young trees whose crowns sway. Draxis: 23 lava falls running down the walls into glowing pools. Nexus: 156 small craft in lines high over the route. Lyria: 158 slabs of ice riding the meltwater, and 14 marker pennants. These join the rotors, pumps, cranes and cable cars the worlds already had.
+- **G7. Destruction that stays.** Something shot down in the air falls, carried on by its own speed, and burns where it lands: a scorch mark, a crater's rim and a wreck on fire. A gun on the ground burns where it stood. A plasma bomb, a charged blast and a piece of scenery mark the ground under them. Nothing lands on the river, the lava or the sea. The newest 48 are kept.
+- **G8. Anime impact frames.** A charged blast landing, a plasma bomb, a big enemy going down, a boss part shot off, two or more kills from one piece of scenery, and a boss dying: for two frames the picture is two flat tones with lines bursting from the hit, then the lines alone for a sixth of a second. Never more often than every 0.7 seconds.
+- **G9. Weather on every world.** Koran: sand, in gusts. Velta: pollen drifting, and showers of rain. Draxis: falling ash and rising embers. Nexus: battle smoke and falling sparks. Lyria: snow, heavier and lighter by turns. All of it streaks past at flying speed. Each world's own storm (the dust storm, the spore haze and the rest) is as it was.
+- **G10. Camera work.** On the rail the camera leans up to four and a half degrees into a slide. It drops a little further back under boost. When the last enemy of a wave goes down the picture closes in on it for under a second, with a moment of slow motion.
+
+**Settings**
+
+- Five new switches, all on at first: GLOW AND HAZE, CAST SHADOWS, REFLECTIONS, IMPACT FRAMES and CAMERA MOVES. Glow, shadows and reflections each cost some frame rate (reflections the most, and only on Nexus and Lyria); switch them off on a phone or an older computer if the game runs slowly.
+
+**Kept**
+
+- Nothing closes in on the ship. The far battle stays where it is in the sky, more than 600 units away; it cannot be locked or shot and it fires at nothing near. Wrecks fall ahead of the ship and are not solid. Weather, scars, flags, trees, lava falls, traffic and ice floes cannot be hit and never hurt the ship, and none of the new scenery stands where the ship can fly.
+- The 48-colour palette, the dither and the ink outlines are as they were: every new effect is drawn before the picture is snapped to the palette.
+- The hangar, the menus and the model viewer are drawn without any of it.
+
+Checks: a new suite of 140 on the ten ideas on all five worlds (`scripts/e2e-graphics.mjs`), with the 128 on Koran, 108 on the campaign, 35 on the painted screens, 17 on the sound, 57 on the 0.19 arenas, 67 on the 0.20 fights, 89 on the 0.21 boss models and 92 on the 0.22 combat. The scripted pilot (skill 0.8) flew Velta, Draxis and Lyria to the end; it lost the Nexus boss once on a full run and then beat it twice. On Koran it beat the boss in 20 fights of 26, against 34 of 35 on 0.22 flown the same way. Every loss on either version is the pilot hitting the ground or the first span while it fetches the first supply drop, which lies under that span. Nothing in 0.23 changes the ship, the ground, what is solid, the pick-ups or any damage number, and no cause was found, so the difference may be chance; it is for a person to judge by flying it.
+
 ## 0.22, 28 November 2026
 
 Combat on the way to the boss: the four ideas picked from the ten (C1, C2, C3 and C5). None of this is in the brief, so all of it is a suggestion until it is confirmed. No new sound or art was bought: the new models are built in code and the sounds are ones the game already had.

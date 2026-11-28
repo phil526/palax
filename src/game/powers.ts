@@ -189,6 +189,8 @@ export class Powers {
     const w = this.w, b = this.blast, R = POWER.blastRadius;
     if (!b.active) return;
     b.active = false;
+    w.fx.impact(b.pos.x, b.pos.y, b.pos.z); // 0.23 (G8)
+    if (b.pos.y - w.ground(b.pos.x, b.pos.z) < 16) w.amb.scar(b.pos.x, b.pos.z, 9); // (G7)
     if (direct) w.stats.hits++;
     for (const t of [...w.targets]) {
       if (!t.alive) continue;

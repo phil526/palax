@@ -15,6 +15,7 @@ import { Scenery } from '../level/scene';
 import { LANE, PILLARS, routeAt, setTerrain } from '../level/terrain';
 import { ARENAS, TURRET_SPOTS } from '../level/arenas';
 import { Arena } from './arena';
+import { Ambient } from './ambient';
 import { BoltRenderer, PLASMA, Particles } from '../render/effects';
 import { setTheme, shared, voxMaterial } from '../render/materials';
 import { Boss, makeBoss } from './bosses';
@@ -58,6 +59,7 @@ export class World {
   particles = new Particles(2600);
   boltR = new BoltRenderer(700);
   fx: Fx;
+  amb: Ambient; // 0.23: weather, the far battle, and what blasts leave on the ground
   boss!: Boss;
   arena!: Arena; // the boss arena's cover, devices and changing ground (0.19)
   pw!: Powers;
@@ -139,6 +141,7 @@ export class World {
     this.flight.rail = (z) => this.railAt(z);
     this.pw = new Powers(this);
     this.fx = new Fx(this);
+    this.amb = new Ambient(this); this.scene.add(this.amb.dull.mesh, this.amb.scarMesh);
     this.particles.onBoom = (x, y, z, size, col) => this.fx.boom(x, y, z, size, col);
     this.reset(false);
   }
@@ -178,6 +181,18 @@ export class World {
   }
 
   ground(x: number, z: number): number { return this.level.terrain.heightAt(x, z); }
+  // 0.23 (G4): the height of the mirror this world has under the ship, if it has one: Lyria's
+  // meltwater and frozen lake, and the polished deck of the Nexus. `ter` says the ground itself shines.
+  mirror(): { y: number; ter: boolean } | null {
+    const id = this.def.id, z = this.flight.pos.z;
+    if (id !== 'lyria' && id !== 'nexus') return null;
+    if (this.rails) {
+      if (id === 'lyria') return { y: routeAt(z + 60).floor - (this.def.terrain.channel?.depth ?? 8) * 0.55, ter: false };
+      const r = routeAt(z + 90); return { y: this.ground(r.cx, z + 90), ter: true };
+    }
+    if (id === 'lyria') return { y: Math.max(this.ground(0, ARENA.cz - 430), this.arena.seaY), ter: true };
+    return { y: this.ground(this.flight.pos.x * 0.5, ARENA.cz - 200), ter: true };
+  }
   route(z: number) { return routeAt(z); }
   get rails(): boolean { return this.flight.mode === 'rail'; }
   get maxHp(): number { return this.pw.maxHp; }
@@ -243,7 +258,7 @@ export class World {
     this.enemies = [];
     for (const b of this.bolts) b.active = false;
     for (const m of this.missiles) m.active = false;
-    this.particles.clear(); this.fx.reset(); this.arenaPart = -1;
+    this.particles.clear(); this.fx.reset(); this.amb.reset(); this.arenaPart = -1;
     const keep = fromCheckpoint && this.checkpoint;
     const labels = this.def.labels, trig = TRIG_Z, WAVES = this.waveList;
     const old = this.encounters;
@@ -597,7 +612,7 @@ export class World {
     this.flashT = Math.max(0, this.flashT - dt * 2.4); this.got.t = Math.max(0, this.got.t - dt);
     this.mission(dt);
     this.effects(dt);
-    this.fx.update(dt);
+    this.fx.update(dt); this.amb.update(dt);
     this.particles.update(dt);
     this.syncShip(dt);
     this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioTick(dt);
@@ -994,6 +1009,8 @@ export class World {
     const b = this.bomb, R = WEAPON.bombRadius;
     if (!b.active) return;
     b.active = false;
+    this.fx.impact(b.pos.x, b.pos.y, b.pos.z);
+    if (b.pos.y - this.ground(b.pos.x, b.pos.z) < 70) this.amb.scar(b.pos.x, b.pos.z, 24, 5); // 0.23 (G7): a plasma bomb marks the ground under it
     for (const t of [...this.targets]) if (t.alive && t.pos.distanceTo(b.pos) < R + t.radius) t.hit(WEAPON.bombDamage * this.vs('bomb', t), t.pos);
     if (!this.rails) this.arena.blast(b.pos, R * 0.7, WEAPON.bombDamage);
     for (const q of this.bolts) if (q.active && q.owner === 1 && Math.hypot(q.x - b.pos.x, q.y - b.pos.y, q.z - b.pos.z) < R * 1.15) q.active = false;
@@ -1163,7 +1180,9 @@ export class World {
       R.add(m.pos.x - m.dir.x * 3, m.pos.y - m.dir.y * 3, m.pos.z - m.dir.z * 3, m.dir, 2, 1, m.owner === 0 ? C.orange : C.yellow);
       if (m.pos.distanceToSquared(fl.pos) < 420 * 420) this.fx.light(m.pos.x - m.dir.x * 3, m.pos.y - m.dir.y * 3, m.pos.z - m.dir.z * 3, m.owner === 0 ? C.orange : C.red, 30, 0, 0.9);
     }
+    this.amb.begin();
     this.fx.draw();
+    this.amb.draw();
     R.end();
   }
 
@@ -1196,6 +1215,7 @@ export class World {
     if (ch.t <= 0) this.chainEnd(false);
   }
 
+  onCloseUp: ((x: number, y: number, z: number) => void) | null = null;
   onEnemyKilled(e: Enemy): void {
     this.stats.kills++; this.chainKill(e.stats.score);
     // 0.22 (C2): the leader shot down before any of its wing: the rest break formation and hold their fire
@@ -1208,6 +1228,9 @@ export class World {
         this.audio.clear();
       }
     }
+    if (e.kind === 'gunship' || e.kind === 'phase' || e.kind === 'scythe' || e.heavy) this.fx.impact(e.pos.x, e.pos.y, e.pos.z); // 0.23 (G8): a big one going down
+    // 0.23 (G7): what is shot down falls and burns where it lands; what stood on the ground burns where it stood
+    { const g = this.ground(e.pos.x, e.pos.z), sz = 9 * e.size; if (e.pos.y - g < 14) this.amb.scar(e.pos.x, e.pos.z, clamp(sz, 7, 13), rand(9, 14)); else this.amb.wreck(e.pos.x, e.pos.y, e.pos.z, this.rails ? this.flight.speed * 0.8 : e.vel.z * 0.5, sz); }
     if (e.kind === 'shielder' && this.playerAlive) this.drop('repair', e.pos);
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
     if (e.enc === 5) { if (e.kind === 'turret' && this.boss.nodes.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }
@@ -1216,6 +1239,8 @@ export class World {
       // the gunship drops a plasma bomb where the ship can reach it
       this.drop('bomb', e.pos);
     }
+    // 0.23 (G10): the last enemy of a wave going down gets a short close-up
+    if (enc && this.rails && this.playerAlive && enc.enemies.every((q) => !q.alive)) this.onCloseUp?.(e.pos.x, e.pos.y, e.pos.z);
     if (enc && !enc.cleared && enc.wave >= this.waveList[enc.zone].length && enc.enemies.every((q) => !q.alive && !q.escaped)) this.clearEncounter(enc);
   }
   onEnemyEscaped(e: Enemy): void {
@@ -1468,7 +1493,7 @@ export class World {
     this.particles.update(dt);
   }
   // Clear the board for the menu scene.
-  menuReset(): void { this.particles.clear(); this.fx.reset(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.menuPose(); }
+  menuReset(): void { this.particles.clear(); this.fx.reset(); this.amb.reset(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.amb.begin(); this.amb.dull.end(); this.menuPose(); }
 
   // ---- mission intro: the story, the briefing, a look at the world, and the drop onto the rail ----
   brief: Briefing | null = null;

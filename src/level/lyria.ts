@@ -118,6 +118,7 @@ export class Lyria extends Scenery {
       this.floor(c.at, r.at);
     });
     c.done(); r.done(true); far.done(false, this.farMat);
+    this.now(() => { this.lifeFloes(300, mv(5880), 64, LYRIA_TERRAIN.channel!.depth, [L.snowHi, L.snow, L.ice3]); this.lifeFlags(560, mv(5820), 520, [C.orange, C.red], C.steel); }); // 0.23 (G6)
     this.finish();
   }
 

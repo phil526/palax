@@ -33,6 +33,12 @@ export class Fx {
   // lightning
   bolt = 0; strikes = 0; private boltNext = 2.5; private boltPts: THREE.Vector3[] = [];
   private lines: { a: number; r: number; d: number }[] = [];
+  // 0.23 (G3): rings pushed through the picture by big blasts (up to four at a time)
+  rings: { x: number; y: number; z: number; t: number; life: number; size: number }[] = [];
+  ringCount = 0; // rings made this mission (tests)
+  // 0.23 (G8): an impact frame: `frames` pictures in two flat tones with a burst of lines, then `t` seconds of the lines alone
+  imp = { x: 0, y: 0, z: 0, frames: 0, t: 0, seed: 0, cd: 0, n: 0 };
+  impactOn = true; // Settings: IMPACT FRAMES
 
   constructor(private w: World) {
     for (let i = 0; i < 40; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, g: 0, b: 0, rad: 0, life: 0, max: 1 });
@@ -43,6 +49,7 @@ export class Fx {
   reset(): void {
     for (const l of this.lights) l.life = 0;
     this.flashFrame = 0; this.slowT = 0; this.speedK = 0; this.bolt = 0; this.boltNext = 2.5; this.strikes = 0;
+    this.rings.length = 0; this.ringCount = 0; Object.assign(this.imp, { frames: 0, t: 0, cd: 0, n: 0 });
     shared.uBolt.value = 0;
     for (const p of shared.uLP.value) p.set(0, 0, 0, 0);
   }
@@ -64,6 +71,19 @@ export class Fx {
     this.light(x, y, z, col, 34 + size * 11, 0.22 + size * 0.022, 1.25);
     const d = Math.hypot(x - this.w.flight.pos.x, y - this.w.flight.pos.y, z - this.w.flight.pos.z);
     if (size >= 12 && d < 520) this.flashFrame = Math.max(this.flashFrame, 0.05);
+    if (size >= 9 && d < 900) this.ring(x, y, z, size);
+  }
+  // G3: a blast this big pushes a ring through the air that bends the picture behind it.
+  ring(x: number, y: number, z: number, size: number): void {
+    if (this.rings.length >= 4) this.rings.shift();
+    this.rings.push({ x, y, z, t: 0, life: 0.38 + size * 0.014, size }); this.ringCount++;
+  }
+  // G8: an impact frame for a blow that matters (a charged blast landing, a heavy going down, a boss part, a boss).
+  // G8: an impact frame at this point. `must`: a boss going down gets its frame even straight after another.
+  impact(x: number, y: number, z: number, must = false): void {
+    const m = this.imp;
+    if (!this.impactOn || (m.cd > 0 && !(must && m.cd < 0.45))) return;
+    m.x = x; m.y = y; m.z = z; m.frames = 2; m.t = 0.16; m.seed = Math.random(); m.cd = 0.7; m.n++;
   }
 
   update(dt: number): void {
@@ -85,6 +105,8 @@ export class Fx {
     }
     for (const l of this.lights) if (l.life > 0) l.life -= l.max > 1e-3 ? dt : 1;
     this.flashFrame = Math.max(0, this.flashFrame - dt);
+    for (let i = this.rings.length - 1; i >= 0; i--) { const r = this.rings[i]; r.t += dt; if (r.t >= r.life) this.rings.splice(i, 1); }
+    this.imp.cd = Math.max(0, this.imp.cd - dt);
     // colour grade drifts to the zone's look
     const G = w.def.theme.grades, g = G[w.zone] ?? G[0], e = Math.min(1, dt * 0.9);
     // 0.20 (A10): in a boss fight the light follows the fight: it dims and warms a step at each part of it and reddens when the boss rages
@@ -126,7 +148,7 @@ export class Fx {
 
   // Lines drawn with the bolt renderer. Call between its begin() and end().
   draw(): void {
-    const w = this.w, fl = w.flight, R = w.boltR;
+    const w = this.w, fl = w.flight, R = w.boltR, D = w.amb.dull; // D: lines that throw no halo
     if (this.speedK > 0.04) {
       const len = 5 + this.speedK * 26;
       for (let i = 0; i < LINES; i++) {
@@ -134,7 +156,7 @@ export class Fx {
         if (i / LINES > this.speedK) continue;
         v1.copy(fl.pos).addScaledVector(fl.velDir, l.d).addScaledVector(fl.right, Math.cos(l.a) * l.r).addScaledVector(fl.up, Math.sin(l.a) * l.r * 0.7);
         if (v1.y < w.ground(v1.x, v1.z) + 1) continue;
-        R.add(v1.x, v1.y, v1.z, fl.velDir, len, 0.13, i % 3 === 0 ? C.pale : C.sandHi);
+        D.add(v1.x, v1.y, v1.z, fl.velDir, len, 0.13, i % 3 === 0 ? C.pale : C.sandHi);
       }
     }
     if (w.storm > 0.3) { // sand driven across the canyon
@@ -145,7 +167,7 @@ export class Fx {
         const sl = (l.a * 40 + w.time * 95) % 150 - 75;
         v1.copy(fl.pos).addScaledVector(fl.velDir, 20 + (l.d + 34) * 0.6).addScaledVector(fl.right, -sl).addScaledVector(fl.up, Math.sin(l.a * 3) * 34);
         if (v1.y < w.ground(v1.x, v1.z) + 1) continue;
-        R.add(v1.x, v1.y, v1.z, v2, 7 + (i % 4) * 2, 0.16, w.def.theme.dust[i % 2 ? 0 : 2]);
+        D.add(v1.x, v1.y, v1.z, v2, 7 + (i % 4) * 2, 0.16, w.def.theme.dust[i % 2 ? 0 : 2]);
       }
     }
     if (this.bolt > 0.08 && (this.bolt > 0.2 || this.bolt < 0.14)) {

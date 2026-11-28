@@ -108,6 +108,7 @@ export class Nexus extends Scenery {
       this.dockRun(at, ins(2, 40), ins(2, LEN - 40));
     });
     c.done();
+    this.now(() => this.lifeTraffic(1000, far(5820), [N.hull2, N.hull3, N.hullHi], [C.red, C.pale])); // 0.23 (G6)
     this.finish();
   }
 

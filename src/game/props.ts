@@ -186,6 +186,8 @@ export class Props {
       if (!e.alive) n++;
     }
     this.kills += n; w.stats.scenery = (w.stats.scenery ?? 0) + n;
+    if (n >= 2) w.fx.impact(p.x, p.y, p.z);
+    if (p.y - w.ground(p.x, p.z) < 130) w.amb.scar(p.x, p.z, 17, p.kind === 'rock' ? 0 : 7); // 0.23 (G7)
     if (n > 0) { w.stats.score += PROP.score * n; w.say(p.name + ': ' + n + ' DOWN  +' + PROP.score * n, C.amber, 2.2); }
     else w.say(p.name + ' WASTED: NOTHING WAS NEAR IT', C.steel, 1.8);
   }

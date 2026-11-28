@@ -19,7 +19,10 @@ export const isNow = (): boolean => NOW;
 export function rnd(n: number): number { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); }
 
 // A piece of the scenery that moves: rotors, pump jacks, hanging loads, cable buckets, blinking lamps.
-export interface Mover { mesh: THREE.Mesh; kind: 'spin' | 'rock' | 'swing' | 'slide' | 'blink' | 'bob' | 'turn'; speed: number; amp: number; phase: number; x0: number }
+// 0.23 (G6) adds three more: 'frame' shows a model on some of the four steps of a cycle (amp is which, a bit each), so a
+// few models take turns as the poses of one moving thing; 'fall' slides a model down and starts it again; 'run' does
+// the same along the route.
+export interface Mover { mesh: THREE.Mesh; kind: 'spin' | 'rock' | 'swing' | 'slide' | 'blink' | 'bob' | 'turn' | 'frame' | 'fall' | 'run'; speed: number; amp: number; phase: number; x0: number }
 
 // What every world's scenery is made of: the ground, box-built structures in chunks along the
 // route, the boxes that can be flown into, and the parts that move.
@@ -32,7 +35,7 @@ export class Scenery {
   padPos = new THREE.Vector3(PAD.x, PAD.y, PAD.z);
   protected mat = voxMaterial();
   protected rockMat = terrainMaterial();
-  protected farMat = voxMaterial({ unlit: true, rim: 0 }); // weather silhouettes: flat and dark, so only their outline reads
+  protected farMat = voxMaterial({ unlit: true, rim: 0, glow: 0 }); // weather silhouettes: flat and dark, so only their outline reads
   protected glowMat = voxMaterial({ unlit: true, fogAmt: 0.45 }); // lamps and lit things that should carry through haze
   movers: Mover[] = [];
   // lamps that blink together, in two sets; each set is kept apart for places given the old way and the new
@@ -60,7 +63,7 @@ export class Scenery {
   dispose(): void {
     this.terrain.dispose();
     this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
-    for (const m of [this.mat, this.rockMat, this.farMat, this.glowMat]) m.dispose();
+    for (const m of [this.mat, this.rockMat, this.farMat, this.glowMat, this.hotMat]) m.dispose();
   }
 
   protected mover(m: VoxModel, x: number, y: number, z: number, kind: Mover['kind'], speed: number, amp = 0, phase = 0, mat: THREE.Material = this.mat): THREE.Mesh {
@@ -70,6 +73,7 @@ export class Scenery {
     mesh.position.set(x, y, z);
     this.group.add(mesh);
     this.movers.push({ mesh, kind, speed, amp, phase, x0: kind === 'bob' ? y : x });
+    if (kind === 'frame' || kind === 'fall' || kind === 'run') mesh.frustumCulled = false; // (one model holds every one along the route)
     return mesh;
   }
 
@@ -83,8 +87,93 @@ export class Scenery {
       else if (m.kind === 'swing') m.mesh.rotation.z = Math.sin(a) * m.amp;
       else if (m.kind === 'slide') m.mesh.position.x = m.x0 + Math.sin(a) * m.amp;
       else if (m.kind === 'bob') m.mesh.position.y = m.x0 + Math.sin(a) * m.amp;
+      else if (m.kind === 'frame') m.mesh.visible = ((m.amp >> Math.floor((a - Math.floor(a)) * 4)) & 1) === 1;
+      else if (m.kind === 'fall') m.mesh.position.y = -(a - Math.floor(a)) * m.amp;
+      else if (m.kind === 'run') m.mesh.position.z = (a - Math.floor(a)) * m.amp;
       else m.mesh.visible = a - Math.floor(a) < m.amp;
     }
+  }
+
+  // ---- 0.23 (G6): things that move by themselves. Looks only: none of it is solid and none of it can be hit. ----
+  life = { flags: 0, trees: 0, falls: 0, traffic: 0, floes: 0 }; // how many of each this world has
+  lifeAt: [number, number, number][] = [];                       // and where they stand (for the checks)
+  protected hotMat = voxMaterial({ unlit: true, fogAmt: 0.45, heat: 0.8 }); // lit from within, and the air above it shimmers
+
+  // Three models take turns as the poses of something that moves to and fro: one way, upright, the other way, upright.
+  private poses(P: VoxModel[], speed: number, phase: number): void {
+    [0b0001, 0b1010, 0b0100].forEach((steps, f) => { if (P[f].boxes.length) this.mover(P[f], 0, 0, 0, 'frame', speed, steps, phase); });
+  }
+  // Pennants on poles at the foot of the walls, streaming out and snapping in the wind.
+  protected lifeFlags(z0: number, z1: number, step: number, cloth: number[], pole: number): void {
+    const P = [new VoxModel(), new VoxModel(), new VoxModel()], poles = new VoxModel();
+    for (let z = z0, i = 0; z < z1; z += step, i++) {
+      const side = i % 2 ? 1 : -1, p = routeAt(z), x = this.wallX(z, side, p.floor + 16) - side * 12, y = this.g(x, z), h = 36 + (i % 3) * 5, col = cloth[i % cloth.length];
+      if (y > p.floor + 14 || Math.abs(x - p.cx) < Math.min(LANE, p.hw - 40) + 8) continue;
+      poles.box(x, y + h / 2, z, 1.5, h, 1.5, pole, false, false); poles.box(x, y + h + 1, z, 2.6, 2, 2.6, pole, false, false);
+      for (let f = 0; f < 3; f++) for (let k = 0; k < 4; k++) P[f].box(x - 3.6 - k * 5.2, y + h - 4.6 - (f === 1 ? k * 0.9 : 0), z + (f - 1) * k * 1.9, 5.4, 8 - k * 1.5, 1, k === 3 ? cloth[(i + 1) % cloth.length] : col, false, false);
+      this.life.flags++; this.lifeAt.push([x, y, z]);
+    }
+    this.commit(poles); this.poses(P, 1.5, 0);
+  }
+  // Young trees between the route and the walls, their crowns swaying.
+  protected lifeTrees(z0: number, z1: number, step: number, trunk: number, leaf: number[]): void {
+    const G = [0, 1].map(() => [new VoxModel(), new VoxModel(), new VoxModel()]), stat = new VoxModel();
+    for (let z = z0, i = 0; z < z1; z += step, i++) for (const side of [-1, 1]) {
+      const p = routeAt(z), q = rnd(z * 0.37 + side), x = this.wallX(z, side, p.floor + 18) - side * (10 + q * 16), y = this.g(x, z), h = 26 + rnd(z + side * 3) * 16;
+      if (y > p.floor + 16 || y < p.floor - 3 || Math.abs(x - p.cx) < Math.min(LANE, p.hw - 40) + 12) continue; // not on a ledge, not in the river, not where the ship can fly
+      stat.box(x, y + h * 0.3, z, 3.2, h * 0.6, 3.2, trunk, false, false);
+      const P = G[(i + (side > 0 ? 1 : 0)) % 2];
+      for (let f = 0; f < 3; f++) {
+        const s = f - 1;
+        P[f].box(x + s * 1.1, y + h * 0.8, z, 2.6, h * 0.4, 2.6, trunk, false, false);
+        P[f].box(x + s * 2.6, y + h + 2, z + s * 0.8, 15, 6, 15, leaf[0], false, false);
+        P[f].box(x + s * 3.6, y + h + 6.6, z, 9, 4.4, 9, leaf[1], false, false);
+        P[f].box(x + s * 3 + 9, y + h - 1.4, z, 6, 3, 7, leaf[0], false, false);
+        P[f].box(x + s * 3 - 9, y + h - 0.4, z + 2, 6, 3, 7, leaf[2] ?? leaf[0], false, false);
+      }
+      this.life.trees++; this.lifeAt.push([x, y, z]);
+    }
+    this.commit(stat); this.poses(G[0], 0.42, 0); this.poses(G[1], 0.36, 0.4);
+  }
+  // Lava running down the walls into a glowing pool, from a lip of dark rock.
+  protected lifeFalls(z0: number, z1: number, step: number, hot: number[], lip: number): void {
+    const flow = new VoxModel(), stat = new VoxModel(), pool = new VoxModel(), GAP = 9;
+    for (let z = z0, i = 0; z < z1; z += step, i++) {
+      const side = i % 2 ? 1 : -1, p = routeAt(z), top = p.floor + 48 + rnd(z) * 26, x = this.wallX(z, side, top) - side * 1.2, bottom = this.g(x - side * 5, z);
+      if (top - bottom < 20 || top - bottom > 110) continue;
+      stat.box(x, top + 2.5, z, 7, 6, 8, lip, false, false);
+      let k = 0;
+      for (let y = top; y > bottom - GAP; y -= GAP) flow.box(x - side * 2.6, y, z + (k % 2 ? 0.7 : -0.7), 2.4, 5.4, 3.6, hot[k++ % hot.length], true, false);
+      pool.box(x - side * 5, bottom + 0.5, z, 10, 1.1, 10, hot[0], true, false); pool.box(x - side * 7, bottom + 0.4, z + 5, 5, 0.9, 5, hot[1] ?? hot[0], true, false);
+      this.life.falls++; this.lifeAt.push([x, bottom, z]);
+    }
+    this.commit(stat); this.commit(pool, false, this.hotMat);
+    if (flow.boxes.length) this.mover(flow, 0, 0, 0, 'fall', 2.1, GAP, 0, this.hotMat);
+  }
+  // Lines of small craft going the ship's way high over the route, well above where it can fly.
+  protected lifeTraffic(z0: number, z1: number, body: number[], lights: number[]): void {
+    const LOOP = 360;
+    [[52, 0.5, 150], [84, -0.42, 168], [118, 0.18, 186]].forEach(([speed, lane, up], g) => {
+      const m = new VoxModel();
+      for (let z = z0 + g * 110; z < z1; z += LOOP) for (const s of [1, -1]) {
+        const p = routeAt(z), x = p.cx + s * lane * p.hw + (s > 0 ? 0 : 14), y = p.floor + up + (s > 0 ? 0 : 9), zz = z + (s > 0 ? 0 : LOOP / 2);
+        m.box(x, y, zz, 5, 2.2, 9, body[g % body.length], false, false); m.box(x, y + 1.5, zz - 1, 3, 1.2, 4, body[(g + 1) % body.length], false, false);
+        m.box(x, y, zz - 4.9, 3.8, 1, 0.8, lights[0], true, false); m.box(x, y - 0.3, zz + 4.9, 2.6, 0.8, 0.8, lights[1] ?? lights[0], true, false);
+        this.life.traffic++; this.lifeAt.push([x, y, zz]);
+      }
+      if (m.boxes.length) this.mover(m, 0, 0, 0, 'run', speed / LOOP, LOOP, g * 0.31);
+    });
+  }
+  // Slabs of ice riding the meltwater.
+  protected lifeFloes(z0: number, z1: number, step: number, depth: number, cols: number[]): void {
+    const G = [new VoxModel(), new VoxModel()];
+    for (let z = z0, i = 0; z < z1; z += step, i++) {
+      const q = rnd(z * 0.71), x = riverX(z) + (q - 0.5) * 38, y = routeAt(z).floor - depth * 0.55 + 0.25;
+      G[i % 2].box(x, y, z, 6 + q * 7, 1.3, 5 + rnd(z) * 6, cols[i % cols.length], false, false);
+      if (i % 3 === 0) G[(i + 1) % 2].box(x + 9, y - 0.1, z + 7, 3.4, 1, 3, cols[(i + 1) % cols.length], false, false);
+      this.life.floes++; this.lifeAt.push([x, y, z]);
+    }
+    G.forEach((m, k) => { if (m.boxes.length) this.mover(m, 0, 0, 0, 'bob', 1.2 + k * 0.5, 0.42, k * 2.1); });
   }
 
   protected g(x: number, z: number): number { return this.terrain.heightAt(x, Z(z)); }

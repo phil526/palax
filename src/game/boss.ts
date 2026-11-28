@@ -396,7 +396,7 @@ export class ScrapHauler {
     for (let k = 0; k < 8; k++) w.particles.spawn({ x: q.pos.x + rand(-6, 6), y: q.pos.y + rand(-14, 14), z: q.pos.z + rand(-6, 6), vx: rand(-60, 60), vy: rand(20, 90), vz: rand(-40, 60), life: rand(1.2, 2), s0: rand(4, 7), s1: 3, c0: C.rustDeep, c1: C.graphite, a0: 1, a1: 0.6, grav: 120 });
     w.audio.explosion(true, q.pos); w.audio.crush(q.pos);
     if (w.flight.pos.distanceTo(q.pos) < 800) w.shake(0.7);
-    w.stats.score += 150; w.fight.parts++;
+    w.stats.score += 150; w.fight.parts++; w.fx.impact(q.pos.x, q.pos.y, q.pos.z);
     if (this.systems.some((s) => s.alive)) w.say(q.name + ' DOWN', C.amber, 1.8);
   }
 
@@ -426,7 +426,7 @@ export class ScrapHauler {
     w.particles.explosion(q.pos.x, q.pos.y, q.pos.z, 15, [C.rustDeep, C.graphite, C.gunmetal]);
     w.audio.explosion(true, q.pos); w.audio.crush(q.pos);
     if (w.flight.pos.distanceTo(q.pos) < 800) w.shake(0.7);
-    if (shot) { w.stats.score += 200; w.fight.parts++; w.say(q.name + ' DESTROYED', C.amber, 2); }
+    if (shot) { w.stats.score += 200; w.fight.parts++; w.fx.impact(q.pos.x, q.pos.y, q.pos.z); w.say(q.name + ' DESTROYED', C.amber, 2); }
     if (q === this.rack) { this.rackMesh.visible = false; return; }
     // a grinder arm drops off at the shoulder
     const a = this.arms.find((x) => x.tgt === q)!;
@@ -498,6 +498,7 @@ export class ScrapHauler {
       this.pat.clear(); this.stag.reset(); this.gape = null; for (const q of this.weapons) q.targetable = false;
       this.roar(1.2);
       this.w.fx.slowT = 1.1; // the killing shot lands in slow motion
+      this.w.fx.impact(this.origin.x, this.origin.y + 40, this.origin.z, true);
       this.w.onBossDying();
     }
   }
@@ -960,6 +961,7 @@ export class ScrapHauler {
     this.jawWant = 1; this.rage = false;
     w.audio.explosion(true); w.audio.bomb(); w.audio.slam(); w.shake(2.4); w.flashT = 1; // the last blast is heard at full level
     w.fx.slowT = 2.2; // the rig goes up in slow motion
+    w.fx.impact(this.origin.x, this.origin.y + 40, this.origin.z, true);
     this.coreMesh.visible = false; this.coreMat.uniforms.uFlash.value = 0;
     this.hullMat.uniforms.uFlash.value = 0.62;
     (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.navy);

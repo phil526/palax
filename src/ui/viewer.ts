@@ -6,7 +6,7 @@ import type { World } from '../game/world';
 import type { LevelId } from '../level/level';
 import { LEVELS } from '../level/levels';
 import { C } from '../palette';
-import { shared, voxMaterial } from '../render/materials';
+import { flatMaterial, shared, voxMaterial } from '../render/materials';
 
 // The archive's model viewer: one ship or one of the giants, turning slowly against a dark
 // backdrop. Keys are 'ship:<name>:<world whose colours it is shown in>' and 'boss:<world>'.
@@ -22,7 +22,7 @@ export class Viewer {
   private static Y = 4000; // far above the level, clear of its ground and its shadows
 
   constructor() {
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: C.navy, side: THREE.BackSide, depthWrite: false }));
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), flatMaterial(C.navy, THREE.BackSide));
     back.scale.setScalar(16000); back.position.y = Viewer.Y; back.renderOrder = -500; back.frustumCulled = false;
     this.scene.add(back, this.holder);
     this.holder.position.set(0, Viewer.Y, 0);

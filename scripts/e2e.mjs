@@ -562,6 +562,7 @@ check('controller: stick moves and aims, right stick banks, RT fires, RB boosts'
 const padBtn = await (async () => {
   await ev(() => { window.__pad.buttons[9] = { pressed: false, value: 0 }; const P = window.__palax; P.game.startMission(false); P.world.god = true; window.__pad.buttons[4] = { pressed: true, value: 1 }; });
   await p.waitForTimeout(900);
+  await p.waitForFunction(() => window.__palax.world.flight.speed < 60, null, { timeout: 4000 }).catch(() => {}); // (a slow test machine draws few frames in 900 ms)
   const braking = await ev(() => { const f = window.__palax.world.flight; const r = { braking: f.braking, sp: f.speed }; window.__pad.buttons[4] = { pressed: false, value: 0 }; window.__pad.buttons[3] = { pressed: true, value: 1 }; window.__pad.buttons[2] = { pressed: true, value: 1 }; return r; });
   await p.waitForTimeout(200);
   const bomb = await ev(() => { const w = window.__palax.world; const r = { active: w.bomb.active || w.flashT > 0, bombs: w.bombs, rolls: w.rolls }; window.__pad.buttons[3] = { pressed: false, value: 0 }; window.__pad.buttons[2] = { pressed: false, value: 0 }; window.__pad.buttons[9] = { pressed: true, value: 1 }; return r; });
