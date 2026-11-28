@@ -1,0 +1,638 @@
+{
+  "project": "PALAX: First Flight",
+  "art_direction": "hand-painted late-1980s/1990s cel-animated mecha OVA for menus and cutscenes; low-resolution voxel visuals for in-game 3D as separately specified",
+  "count_individual_png_files": 44,
+  "assets": [
+    {
+      "path": "01_Full_Screens/title_screen_16x9.png",
+      "size": [
+        1672,
+        941
+      ],
+      "type": "original full-resolution image",
+      "source": "palax_first_flight_over_koran.png"
+    },
+    {
+      "path": "01_Full_Screens/main_menu_16x9.png",
+      "size": [
+        1672,
+        941
+      ],
+      "type": "original full-resolution image",
+      "source": "a_detailed_16_9_anime_cel_illustration_main_menu_s.png"
+    },
+    {
+      "path": "02_UI_Kit/ui_kit_full_16x9.png",
+      "size": [
+        1672,
+        941
+      ],
+      "type": "original full-resolution image",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png"
+    },
+    {
+      "path": "00_Source_Boards/artboard_03.png",
+      "size": [
+        1672,
+        941
+      ],
+      "type": "original full-resolution image",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png"
+    },
+    {
+      "path": "00_Source_Boards/artboard_02.png",
+      "size": [
+        1536,
+        1024
+      ],
+      "type": "original full-resolution image",
+      "source": "a_detailed_composite_complete_artwork_package_co.png"
+    },
+    {
+      "path": "00_Source_Boards/artboard_01.png",
+      "size": [
+        1672,
+        941
+      ],
+      "type": "original full-resolution image",
+      "source": "a_large_composite_palax_first_flight_complete.png"
+    },
+    {
+      "path": "03_Menus/mission_select.png",
+      "size": [
+        417,
+        219
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        1255,
+        0,
+        1672,
+        219
+      ]
+    },
+    {
+      "path": "03_Menus/mission_briefing.png",
+      "size": [
+        417,
+        214
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        0,
+        221,
+        417,
+        435
+      ]
+    },
+    {
+      "path": "03_Menus/radio_dialogue.png",
+      "size": [
+        416,
+        214
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        419,
+        221,
+        835,
+        435
+      ]
+    },
+    {
+      "path": "07_Cutscene_Keyframes/cutscene_nero_hangar.png",
+      "size": [
+        416,
+        214
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        837,
+        221,
+        1253,
+        435
+      ]
+    },
+    {
+      "path": "07_Cutscene_Keyframes/cutscene_crew_hangar.png",
+      "size": [
+        417,
+        214
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        1255,
+        221,
+        1672,
+        435
+      ]
+    },
+    {
+      "path": "04_Worlds/palax_system_map.png",
+      "size": [
+        417,
+        191
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        0,
+        437,
+        417,
+        628
+      ]
+    },
+    {
+      "path": "04_Worlds/koran_desert_frontier.png",
+      "size": [
+        416,
+        191
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        419,
+        437,
+        835,
+        628
+      ]
+    },
+    {
+      "path": "04_Worlds/velta_biosphere.png",
+      "size": [
+        416,
+        191
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        837,
+        437,
+        1253,
+        628
+      ]
+    },
+    {
+      "path": "04_Worlds/draxis_industrial.png",
+      "size": [
+        417,
+        191
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        1255,
+        437,
+        1672,
+        628
+      ]
+    },
+    {
+      "path": "04_Worlds/lyria_frozen.png",
+      "size": [
+        417,
+        177
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        0,
+        630,
+        417,
+        807
+      ]
+    },
+    {
+      "path": "04_Worlds/nexus_ring_city.png",
+      "size": [
+        416,
+        177
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        419,
+        630,
+        835,
+        807
+      ]
+    },
+    {
+      "path": "05_Characters_and_Factions/faction_leaders.png",
+      "size": [
+        416,
+        177
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        837,
+        630,
+        1253,
+        807
+      ]
+    },
+    {
+      "path": "06_Ships_Enemies_Bosses/koran_enemy_lineup.png",
+      "size": [
+        417,
+        177
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        1255,
+        630,
+        1672,
+        807
+      ]
+    },
+    {
+      "path": "06_Ships_Enemies_Bosses/magma_titan.png",
+      "size": [
+        417,
+        132
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        0,
+        809,
+        417,
+        941
+      ]
+    },
+    {
+      "path": "06_Ships_Enemies_Bosses/scrap_hauler.png",
+      "size": [
+        416,
+        132
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        419,
+        809,
+        835,
+        941
+      ]
+    },
+    {
+      "path": "07_Cutscene_Keyframes/sunlance_flight_formation.png",
+      "size": [
+        416,
+        132
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        837,
+        809,
+        1253,
+        941
+      ]
+    },
+    {
+      "path": "03_Menus/mission_complete.png",
+      "size": [
+        417,
+        132
+      ],
+      "type": "cropped concept/reference; baked-in text or borders; not transparent game UI",
+      "source": "a_large_detailed_collage_moodboard_in_the_same_lat.png",
+      "region": [
+        1255,
+        809,
+        1672,
+        941
+      ]
+    },
+    {
+      "path": "03_Menus/pause_menu.png",
+      "size": [
+        384,
+        247
+      ],
+      "type": "cropped concept/reference",
+      "source": "a_detailed_composite_complete_artwork_package_co.png",
+      "region": [
+        384,
+        247,
+        768,
+        494
+      ]
+    },
+    {
+      "path": "03_Menus/mission_results_success.png",
+      "size": [
+        385,
+        247
+      ],
+      "type": "cropped concept/reference",
+      "source": "a_detailed_composite_complete_artwork_package_co.png",
+      "region": [
+        767,
+        247,
+        1152,
+        494
+      ]
+    },
+    {
+      "path": "03_Menus/mission_failed.png",
+      "size": [
+        384,
+        247
+      ],
+      "type": "cropped concept/reference",
+      "source": "a_detailed_composite_complete_artwork_package_co.png",
+      "region": [
+        1152,
+        247,
+        1536,
+        494
+      ]
+    },
+    {
+      "path": "05_Characters_and_Factions/nero_character_turnaround.png",
+      "size": [
+        384,
+        249
+      ],
+      "type": "cropped concept/reference",
+      "source": "a_detailed_composite_complete_artwork_package_co.png",
+      "region": [
+        0,
+        495,
+        384,
+        744
+      ]
+    },
+    {
+      "path": "06_Ships_Enemies_Bosses/sunlance_reference.png",
+      "size": [
+        384,
+        249
+      ],
+      "type": "cropped concept/reference",
+      "source": "a_detailed_composite_complete_artwork_package_co.png",
+      "region": [
+        384,
+        495,
+        768,
+        744
+      ]
+    },
+    {
+      "path": "06_Ships_Enemies_Bosses/enemy_fighters_reference.png",
+      "size": [
+        384,
+        249
+      ],
+      "type": "cropped concept/reference",
+      "source": "a_detailed_composite_complete_artwork_package_co.png",
+      "region": [
+        768,
+        495,
+        1152,
+        744
+      ]
+    },
+    {
+      "path": "05_Characters_and_Factions/faction_portraits.png",
+      "size": [
+        384,
+        249
+      ],
+      "type": "cropped concept/reference",
+      "source": "a_detailed_composite_complete_artwork_package_co.png",
+      "region": [
+        1152,
+        495,
+        1536,
+        744
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Elements/menu_panel_blank.png",
+      "size": [
+        412,
+        774
+      ],
+      "type": "cropped flat UI graphic; baked navy background; not transparent",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        12,
+        22,
+        424,
+        796
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Elements/button_normal_blank.png",
+      "size": [
+        446,
+        73
+      ],
+      "type": "cropped flat UI graphic; baked navy background; not transparent",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        449,
+        22,
+        895,
+        95
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Elements/button_selected_blank.png",
+      "size": [
+        445,
+        70
+      ],
+      "type": "cropped flat UI graphic; baked navy background; not transparent",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        448,
+        104,
+        893,
+        174
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Elements/radio_dialogue_blank.png",
+      "size": [
+        1191,
+        184
+      ],
+      "type": "cropped flat UI graphic; baked navy background; not transparent",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        444,
+        205,
+        1635,
+        389
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Elements/mission_briefing_card_blank.png",
+      "size": [
+        680,
+        222
+      ],
+      "type": "cropped flat UI graphic; baked navy background; not transparent",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        435,
+        425,
+        1115,
+        647
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Elements/gauge_bars_unlabelled.png",
+      "size": [
+        495,
+        218
+      ],
+      "type": "cropped flat UI graphic; baked navy background; not transparent",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        1140,
+        419,
+        1635,
+        637
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Elements/rank_medals_S_A_B_C_D.png",
+      "size": [
+        1146,
+        132
+      ],
+      "type": "cropped flat UI graphic; baked navy background; not transparent",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        473,
+        654,
+        1619,
+        786
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Elements/alphabet_and_digits.png",
+      "size": [
+        1566,
+        74
+      ],
+      "type": "cropped flat UI graphic; baked navy background; not transparent",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        63,
+        824,
+        1629,
+        898
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Icons/missile.png",
+      "size": [
+        116,
+        127
+      ],
+      "type": "cropped UI icon; dark navy background",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        914,
+        33,
+        1030,
+        160
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Icons/bomb.png",
+      "size": [
+        116,
+        127
+      ],
+      "type": "cropped UI icon; dark navy background",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        1035,
+        33,
+        1151,
+        160
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Icons/shield.png",
+      "size": [
+        116,
+        127
+      ],
+      "type": "cropped UI icon; dark navy background",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        1156,
+        33,
+        1272,
+        160
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Icons/repair.png",
+      "size": [
+        116,
+        127
+      ],
+      "type": "cropped UI icon; dark navy background",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        1277,
+        33,
+        1393,
+        160
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Icons/wing.png",
+      "size": [
+        116,
+        127
+      ],
+      "type": "cropped UI icon; dark navy background",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        1398,
+        33,
+        1514,
+        160
+      ]
+    },
+    {
+      "path": "02_UI_Kit/Icons/medal.png",
+      "size": [
+        116,
+        127
+      ],
+      "type": "cropped UI icon; dark navy background",
+      "source": "a_clean_flat_ui_kit_illustration_in_late_80s_90s.png",
+      "region": [
+        1519,
+        33,
+        1635,
+        160
+      ]
+    }
+  ],
+  "limitations": [
+    "Only title screen, main menu, and UI kit are available as native full-resolution renders.",
+    "The remaining named scenes were cropped from composite reference boards; they are small and contain baked-in labels and artwork.",
+    "UI elements are crops with dark backgrounds, not independent transparent nine-slice or vector widgets.",
+    "For fully dynamic menus, implement text and buttons in code rather than treating a reference screenshot as an interactive UI.",
+    "Dedicated full-resolution standalone production renders are still needed for many screens and cutscene frames."
+  ]
+}

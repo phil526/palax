@@ -17,10 +17,14 @@ const ev = (f, a) => p.evaluate(f, a);
 
 // 1 launch
 const boot = await ev(() => { const c = document.getElementById('gl'), h = document.getElementById('hud'); const g = h.getContext('2d').getImageData(0, 0, h.width, h.height).data; let n = 0; for (let i = 3; i < g.length; i += 4) if (g[i]) n++; return { w: c.width, h: c.height, css: getComputedStyle(c).imageRendering, hudPixels: n, menu: !!window.__palax.game.menu, cw: c.getBoundingClientRect().width }; });
-check('launches to the menu with no errors', boot.menu && boot.hudPixels > 500 && errors.length === 0, JSON.stringify(boot) + ' ' + errors.join('|'));
+const painted = await ev(() => [...document.querySelectorAll('#anime.on .stage.s-main .item .nm')].map((e) => e.textContent).join('|'));
+check('launches to the menu with no errors', boot.menu && painted === 'PLAY|MISSION SELECT|PAINT|HANGAR|ARCHIVE|CONTROLS|SETTINGS' && errors.length === 0, JSON.stringify(boot) + ' ' + painted + ' ' + errors.join('|'));
 check('renders at 456x248 and upscales with hard pixels', boot.w === 456 && boot.h === 248 && /pixelated|crisp/.test(boot.css) && boot.cw > 456, `${boot.w}x${boot.h} ${boot.css} shown ${boot.cw}px wide`);
 
-// menu: click PLAY with the keyboard
+// menu: PLAY with the keyboard opens the briefing, and LAUNCH there starts the mission
+await p.keyboard.press('Enter');
+await p.waitForTimeout(300);
+check('PLAY opens the mission briefing', await ev(() => window.__palax.game.menu?.title === 'MISSION BRIEFING' && !!document.querySelector('#anime.on .stage.s-brief')));
 await p.keyboard.press('Enter');
 await p.waitForTimeout(300);
 check('PLAY starts the mission', await ev(() => window.__palax.game.mode === 'play' && !window.__palax.game.menu));

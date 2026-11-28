@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.17, 28 November 2026
+
+The approved art pack on every screen outside the cockpit, three camera views, and a sharper picture.
+
+**Artwork (see `docs/ART_ASSETS.md`)**
+
+- **Title screen**: the full-size title painting at 16:9, never stretched, with PRESS START in the dark strip at the bottom. Enter, Space, a controller's A or Start, a click or a tap.
+- **Main menu** on the hangar painting: PLAY, MISSION SELECT, PAINT, HANGAR, ARCHIVE, CONTROLS, SETTINGS. The buttons are live and stand where the painted ones were; the painted ones were taken out of the picture so nothing is doubled.
+- **Mission select** with a picture, name and status for each of the five missions and a preview of the one chosen. All five say PLAYABLE because all five levels exist; locked ones say LOCKED.
+- **Mission briefing** before every mission: title, planet, hostiles, commander, objective, the world's picture and Nero on the radio, with LAUNCH and BACK. Koran's objective is the brief's own sentence.
+- **Mission complete and mission failed** over the flying picture: enemies destroyed, time taken, objectives completed, damage received, score, salvage and the grade medal from the UI kit; Retry and Exit to Menu on a failure.
+- **Paint** is its own screen over the live turntable. Moving down the list shows a scheme; pressing fits one that has been earned. The Sunlance stays white unless the player changes it.
+- **Hangar** shows the Sunlance sheet and its specifications beside the upgrades.
+- **Archive gallery**: 32 pictures under Nero, Sunlance N-01, Worlds, Enemies, Factions and Bosses. A picture is fetched when it is chosen. Small panels are shown at preview size.
+- **Cutscene and radio player**: a row of pictures with words under them, an optional radio line with a portrait, an optional sound per frame, moved on by a press or by the clock, skippable. The prologue now uses it, with four supplied keyframes and its existing text.
+- **HUD in flight** redrawn as pixel art in the kit's colours and shapes: slanted navy plates with thin cyan lines and orange marks, slanted segmented bars, lettering in pixel italics, orange corner marks on the reticle. It shows what it showed before.
+- Pause, Controls, Settings, Remap and the archive shelves are restyled to match. Lists scroll, so Settings no longer runs off the picture.
+- All of these are page elements over the game's picture, scaled to the window, with keyboard, controller, mouse and touch going through the same menu code as before. `?pixelmenus` gives the old pixel menus.
+- With the briefing screen in place, the old intro's map and dossier pages are no longer shown after Launch; the fly-over of the world still is.
+- The pack's own cut-outs were misaligned, so every small picture was cut again from the three source boards (`scripts/build-assets.py`). Originals are kept in `art/originals/`.
+
+**Camera and picture**
+
+- **Three camera views**: chase, far and cockpit. V or C, a controller's Back/View button, CAM on touch, or Settings.
+- **Sharper default picture**: 608 x 330 instead of 456 x 248, and a new 760 x 412. Settings still offers 456 x 248 and 304 x 166. A saved 456 x 248 from an older build is moved up once.
+- **Ink outlines** round the Sunlance, enemies and bosses (Settings: INK OUTLINES).
+- **48 colours per world** instead of 30, with lighter dithering.
+
+Checks: 125 on Koran, 104 on the campaign, 35 on the painted screens.
+
 ## 0.16, 28 November 2026
 
 All ten suggestions from the 0.15 list. Everything here beyond what the brief names is a suggestion until it is confirmed.

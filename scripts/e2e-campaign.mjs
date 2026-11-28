@@ -53,7 +53,7 @@ if (!only.length || only.includes('frame')) {
   await p.close();
 
   // ---- the mission intros, the story and the archive ------------------------------------------
-  p = await open('?test&locked&brief');
+  p = await open('?test&locked&brief&pixelmenus'); // the intro as it was before the painted screens: still the game's fallback (the new flow is in e2e-art.mjs)
   const text = await p.evaluate(() => { const S = window.__palax.story, ids = ['koran', 'velta', 'draxis', 'nexus', 'lyria'], bad = [];
     for (const id of ids) { const c = S.STORY[id]; if (!c) { bad.push(id); continue; }
       if (c.story.length !== 4 || c.story.some((l) => l.length > 70)) bad.push(id + ' story');
@@ -154,7 +154,7 @@ for (const [id, W] of Object.entries(WORLDS)) {
   const fresh = () => ev((id) => { const P = window.__palax; P.game.level = id; P.game.startMission(false); P.game.frozen = true; P.world.god = false; }, id);
   await fresh();
   const def = await ev(() => { const w = window.__palax.world, d = w.def; return { id: d.id, name: d.name, zones: d.zones.length, boss: d.bossName, pal: d.theme.palette.length, kinds: d.railPickups.map((q) => q[0]), mode: window.__palax.game.mode, rails: w.rails }; });
-  check(`${id}: the world loads with its own name, six areas and its boss`, def.id === id && def.name === W.name && def.zones === 6 && def.boss === W.boss && def.pal <= 30 && def.mode === 'play' && def.rails, JSON.stringify(def));
+  check(`${id}: the world loads with its own name, six areas and its boss`, def.id === id && def.name === W.name && def.zones === 6 && def.boss === W.boss && def.pal === 48 && def.mode === 'play' && def.rails, JSON.stringify(def));
   check(`${id}: the stronger power-ups are placed here`, W.power.every((k) => def.kinds.includes(k)), def.kinds.join());
 
   // nothing to shoot at and nothing shooting: the lane itself must be clear, and every pick-up and ring in open air

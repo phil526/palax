@@ -14,8 +14,12 @@ export const COL = {
   shadow: css(C.shadow), graphite: css(C.graphite), orange: css(C.orange), steel: css(C.steel), blue: css(C.blue), green: css(C.green), yellow: css(C.yellow), darkred: css(C.darkred), teal: css(C.teal), gunmetal: css(C.gunmetal),
 };
 
+// The approved interface colours (the UI kit): navy plates, thin cyan lines, orange marks, warm white lettering.
+// The HUD stays pixel art at the game's own resolution: plates and bars are cut on a slant of one pixel in two rows.
+export const UI = { plate: 'rgba(10,23,48,0.84)', solid: '#0a1730', edge: '#36d9ff', line: '#2587b8', orange: '#ff7a1f', pale: '#f6ecd4', back: '#1b3767', red: '#ef4a3a' };
+const lean = (h: number, r: number) => (h - 1 - r) >> 1; // how far row r of a slanted shape h rows high sits to the right
+
 const v = new THREE.Vector3();
-const bbyI = (touch: boolean, wy: number) => (touch ? wy + 24 : wy - 12);
 
 // Pick-up icons, 7 x 7.
 const ICON: Record<string, string[]> = {
@@ -46,6 +50,34 @@ export class Hud {
   frame(x: number, y: number, w: number, h: number, col: string): void { this.rect(x, y, w, 1, col); this.rect(x, y + h - 1, w, 1, col); this.rect(x, y, 1, h, col); this.rect(x + w - 1, y, 1, h, col); }
   panel(x: number, y: number, w: number, h: number, border = COL.cyan): void { this.rect(x, y, w, h, COL.navy); this.frame(x, y, w, h, border); this.frame(x + 2, y + 2, w - 4, h - 4, COL.shadow); }
   text(s: string, x: number, y: number, col = COL.white, align = 0, scale = 1): void { drawText(this.g, s, x, y, col, align, scale); }
+
+  // A lettered label in pixel italics.
+  label(s: string, x: number, y: number, col: string = UI.pale, align = 0): void { drawText(this.g, s, x, y, col, align, 1, '#081525', true); }
+
+  // A slanted plate: navy, a thin line round it, and an orange mark at one end (-1 left, 1 right, 0 none).
+  plate(x: number, y: number, w: number, h: number, edge: string = UI.edge, mark = -1): void {
+    x = Math.round(x); y = Math.round(y); w = Math.round(w);
+    const g = this.g;
+    for (let r = 0; r < h; r++) {
+      const o = x + lean(h, r);
+      if (r === 0 || r === h - 1) { g.fillStyle = edge; g.fillRect(o, y + r, w, 1); continue; }
+      g.fillStyle = UI.plate; g.fillRect(o + 1, y + r, w - 2, 1);
+      g.fillStyle = edge; g.fillRect(o, y + r, 1, 1); g.fillRect(o + w - 1, y + r, 1, 1);
+      if (mark && r > 1 && r < h - 2) { g.fillStyle = UI.orange; g.fillRect(mark < 0 ? o + 2 : o + w - 4, y + r, 2, 1); }
+    }
+  }
+
+  // A segmented bar on the same slant.
+  sbar(x: number, y: number, w: number, h: number, frac: number, col: string, back: string = UI.back): void {
+    x = Math.round(x); y = Math.round(y);
+    const g = this.g, segs = Math.floor(w / 4), on = Math.round(segs * Math.max(0, Math.min(1, frac)));
+    for (let r = 0; r < h; r++) {
+      const o = x + lean(h, r);
+      g.fillStyle = UI.solid; g.fillRect(o - 1, y + r, segs * 4 + 1, 1);
+      if (on > 0) { g.fillStyle = col; for (let i = 0; i < on; i++) g.fillRect(o + i * 4, y + r, 3, 1); }
+      if (on < segs) { g.fillStyle = back; for (let i = on; i < segs; i++) g.fillRect(o + i * 4, y + r, 3, 1); }
+    }
+  }
 
   // Segmented bar: hard blocks, no gradients.
   bar(x: number, y: number, w: number, h: number, frac: number, col: string, back = COL.shadow): void {
@@ -160,8 +192,10 @@ export class Hud {
     const ch = this.project(v, cam);
     const cx = Math.round(ch.x), cy = Math.round(ch.y);
     const cc = w.locked ? COL.amber : COL.cyan;
-    for (const [dx, dy, ww, hh] of [[-7, 0, 4, 1], [4, 0, 4, 1], [0, -7, 1, 4], [0, 4, 1, 4]] as number[][]) { this.rect(cx + dx + 1, cy + dy + 1, ww, hh, COL.navy); this.rect(cx + dx, cy + dy, ww, hh, cc); }
+    for (const [dx, dy, ww, hh] of [[-6, 0, 4, 1], [3, 0, 4, 1], [0, -6, 1, 4], [0, 3, 1, 4]] as number[][]) { this.rect(cx + dx + 1, cy + dy + 1, ww, hh, COL.navy); this.rect(cx + dx, cy + dy, ww, hh, cc); }
     this.rect(cx, cy, 1, 1, COL.white);
+    // the orange corner marks of the approved reticle (white while a lock is held)
+    this.brackets(cx + 1, cy + 1, 9, COL.navy, 3); this.brackets(cx, cy, 9, w.locked ? COL.white : UI.orange, 3);
     // charged blast: a bar under the crosshair while it charges, then a marker on what it will chase
     const pw = w.pw;
     if (w.playerAlive && pw.charge > 0.2) {
@@ -169,7 +203,7 @@ export class Hud {
       this.rect(cx - 8, cy + 10, 17, 3, COL.navy);
       this.rect(cx - 7, cy + 11, Math.round(15 * pw.charge), 1, full ? (blink ? COL.white : COL.cyan) : COL.cyan);
       if (full) {
-        this.brackets(cx, cy, 10, blink ? COL.white : COL.cyan, 3);
+        this.brackets(cx, cy, 12, blink ? COL.white : COL.cyan, 3);
         const bt = pw.blastTarget;
         if (bt) {
           const p = this.project(bt.pos, cam);
@@ -184,13 +218,14 @@ export class Hud {
     }
 
     // --- top left: title and armour
-    this.text('PALAX / ' + w.def.name, 6, 5, COL.cyan);
-    const hpF = w.hp / w.maxHp, lowHp = w.hp < 30;
-    this.text('ARMOUR', 6, 17, lowHp && blink ? COL.red : COL.white);
-    this.bar(46, 17, Math.round(80 * w.maxHp / 100), 7, hpF, lowHp ? COL.red : w.hp < 60 ? COL.amber : COL.cyan); // a longer bar once ring chains have extended it
+    this.label('PALAX / ' + w.def.name, 6, 4, COL.cyan);
+    const hpF = w.hp / w.maxHp, lowHp = w.hp < 30, hpW = Math.round(80 * w.maxHp / 100); // a longer bar once ring chains have extended it
+    this.plate(2, 14, 56 + hpW, 13, lowHp ? UI.red : UI.edge);
+    this.label('ARMOUR', 12, 17, lowHp && blink ? COL.red : UI.pale);
+    this.sbar(52, 17, hpW, 7, hpF, lowHp ? COL.red : w.hp < 60 ? COL.amber : COL.cyan);
     this.text('SCORE ' + String(w.stats.score).padStart(6, '0'), W / 2, 5, COL.pale, 1);
     // what the ship is carrying, one line each
-    let sy = touch ? 66 : 28;
+    let sy = touch ? 74 : 31;
     const line = (label: string, col: string, frac: number, low: boolean) => {
       this.text(label, 6, sy, low && blink ? COL.white : col);
       if (frac >= 0) this.bar(46, sy + 1, 40, 5, frac, low && blink ? COL.white : col);
@@ -201,52 +236,57 @@ export class Hud {
     if (pw.rapidT > 0) line('RAPID', COL.orange, pw.rapidT / POWER.rapidTime, pw.rapidT < 2);
     if (pw.wingT > 0) line('WINGS', COL.pale, pw.wingT / POWER.wingTime, pw.wingT < 3);
     // --- top right: objective and target
-    this.text('OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 6, 5, COL.white, 2);
+    this.plate(W - 126, 1, 119, 11, UI.edge, 1);
+    this.label('OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 15, 3, UI.pale, 2);
     const left = w.objectiveLeft;
     this.text(w.objectiveText + (left > 0 && w.zone < 5 && !w.encounters[w.zone].cleared && w.encounters[w.zone].active ? '  ' + left + ' LEFT' : ''), W - 6, 15, COL.pale, 2);
     if (w.lockTarget && (w.locked || w.lockProgress > 0)) {
-      const tg = w.lockTarget;
-      this.text('TARGET: ' + tg.name + ((tg as { shielded?: boolean }).shielded ? ' / SHIELDED' : ''), W - 6, 27, COL.red, 2);
-      this.bar(W - 6 - 60, 37, 60, 4, tg.hp / tg.maxHp, COL.red);
+      const tg = w.lockTarget, tn = 'TARGET ' + tg.name + ((tg as { shielded?: boolean }).shielded ? ' / SHIELDED' : ''), tw = tn.length * 6 + 16;
+      this.plate(W - 8 - tw, 25, tw, 11, UI.red, 1);
+      this.label(tn, W - 16, 27, COL.white, 2);
+      this.sbar(W - 8 - 60, 38, 60, 4, tg.hp / tg.maxHp, COL.red);
     }
     // --- boss bar
     if (w.boss.active) {
       const bw = 168, bx = (W - bw) / 2;
-      this.text(w.def.bossName + (w.def.id === 'koran' ? ' COMMAND RIG' : ''), W / 2, 26, COL.red, 1);
-      this.bar(bx, 36, bw, 5, w.boss.totalHp / w.boss.totalMax, COL.red);
+      this.label(w.def.bossName + (w.def.id === 'koran' ? ' COMMAND RIG' : ''), W / 2, 25, UI.pale, 1);
+      this.plate(bx - 5, 34, bw + 7, 9, UI.red, 0);
+      this.sbar(bx, 36, bw, 5, w.boss.totalHp / w.boss.totalMax, COL.red, '#4a1b22');
       // a pip for each thing that guards the core, shared out either side of the bar
-      w.boss.nodes.forEach((tu, i) => { const k = i >> 1, x = i % 2 === 0 ? bx - 9 - k * 8 : bx + bw + 4 + k * 8; this.rect(x, 35, 6, 7, COL.navy); this.rect(x + 1, 36, 4, 5, tu.alive ? COL.orange : COL.graphite); });
+      w.boss.nodes.forEach((tu, i) => { const k = i >> 1, x = i % 2 === 0 ? bx - 14 - k * 8 : bx + bw + 9 + k * 8; this.rect(x, 35, 6, 7, COL.navy); this.rect(x + 1, 36, 4, 5, tu.alive ? COL.orange : COL.graphite); });
     }
     // --- bottom left: speed and boost (moved up on touch so thumbs do not cover them)
-    const by = touch ? 29 : H - 42, bxl = 6;
+    const by = touch ? 32 : H - 47, bxl = 12, bb = 70; // three plates, one under another
     const stalled = fl.stalled;
     const rails = w.rails, top = rails ? TUNE.railBoost : TUNE.boostSpeed;
-    this.text((fl.braking ? 'BRAKE ' : 'SPEED ') + String(Math.round(fl.speed)).padStart(3, ' '), bxl, by, stalled && blink ? COL.red : fl.braking ? COL.amber : COL.cyan);
-    this.bar(bxl + 58, by, 68, 7, fl.speed / top, stalled ? COL.red : fl.boosting ? COL.white : fl.braking ? COL.amber : COL.cyan);
-    if (!rails) this.rect(bxl + 58 + Math.round((TUNE.stall / TUNE.boostSpeed) * 68), by - 2, 1, 2, COL.red);
+    for (let i = 0; i < 3; i++) this.plate(2, by - 3 + i * 14, 142, 13, i === 0 && stalled ? UI.red : UI.edge);
+    this.label((fl.braking ? 'BRAKE ' : 'SPEED ') + String(Math.round(fl.speed)).padStart(3, ' '), bxl, by, stalled && blink ? COL.red : fl.braking ? COL.amber : COL.cyan);
+    this.sbar(bb, by, 68, 7, fl.speed / top, stalled ? COL.red : fl.boosting ? COL.white : fl.braking ? COL.amber : COL.cyan);
+    if (!rails) this.rect(bb + 3 + Math.round((TUNE.stall / TUNE.boostSpeed) * 68), by - 2, 1, 2, COL.red);
     const od = pw.overT > 0;
-    this.text(od ? 'OVERDRIVE' : 'BOOST', bxl, by + 12, od ? (blink ? COL.white : COL.amber) : fl.boostLock ? COL.red : COL.white);
-    this.bar(bxl + 58, by + 12, 68, 7, od ? pw.overT / POWER.overdriveTime : fl.boost / TUNE.boostMax, od ? COL.amber : fl.boosting ? COL.white : COL.blue);
+    this.label(od ? 'OVERDRIVE' : 'BOOST', bxl, by + 14, od ? (blink ? COL.white : COL.amber) : fl.boostLock ? COL.red : UI.pale);
+    this.sbar(bb, by + 14, 68, 7, od ? pw.overT / POWER.overdriveTime : fl.boost / TUNE.boostMax, od ? COL.amber : fl.boosting ? COL.white : COL.blue);
     const rollK = 1 - clamp(fl.barrelCd / (TUNE.barrelCooldown + TUNE.barrelTime), 0, 1);
-    this.text('ROLL', bxl, by + 24, fl.barrel > 0 ? COL.white : rollK >= 1 ? COL.cyan : COL.steel);
-    this.bar(bxl + 58, by + 24, 68, 7, rollK, fl.barrel > 0 ? COL.white : COL.cyan);
+    this.label('ROLL', bxl, by + 28, fl.barrel > 0 ? COL.white : rollK >= 1 ? COL.cyan : COL.steel);
+    this.sbar(bb, by + 28, 68, 7, rollK, fl.barrel > 0 ? COL.white : COL.cyan);
     // --- bottom right: weapons
-    const wy = touch ? 49 : H - 30, wx = W - 6;
-    this.icon('cannon', wx - 89, wy, COL.amber, false); this.icon('missile', wx - 89, wy + 12, COL.amber, false); this.icon('bomb', wx - 89, bbyI(touch, wy), COL.teal, false);
-    this.text('GUN', wx - 78, wy, COL.amber);
+    const wy = touch ? 49 : H - 33, wx = W - 10;
+    const bby = touch ? wy + 26 : wy - 13;
+    for (const ry of [wy, wy + 13, bby]) this.plate(wx - 97, ry - 2, 100, 11, UI.edge, 0);
+    this.icon('cannon', wx - 89, wy, COL.amber, false); this.icon('missile', wx - 89, wy + 13, COL.amber, false); this.icon('bomb', wx - 89, bby, COL.teal, false);
+    this.label('GUN', wx - 78, wy, COL.amber);
     this.text(CANNON_NAMES[pw.cannon] + (pw.rapidT > 0 ? ' X2' : ''), wx, wy, pw.cannon > 1 ? COL.white : COL.amber, 2);
-    this.text('MSL' + (w.missileLevel > 1 ? ' X' + w.missileLevel : ''), wx - 78, wy + 12, COL.amber);
-    const bby = touch ? wy + 24 : wy - 12;
-    this.text('BOMB', wx - 78, bby, COL.teal);
+    this.label('MSL' + (w.missileLevel > 1 ? ' X' + w.missileLevel : ''), wx - 78, wy + 13, COL.amber);
+    this.label('BOMB', wx - 78, bby, COL.teal);
     for (let i = 0; i < WEAPON.bombMax; i++) { const bx2 = wx - 8 - (WEAPON.bombMax - 1 - i) * 10; this.frame(bx2, bby, 7, 7, COL.teal); if (i < w.bombs) this.rect(bx2 + 2, bby + 2, 3, 3, w.bomb.active && blink ? COL.white : COL.teal); }
-    if (w.missileCd > 0) this.bar(wx - 36, wy + 12, 36, 7, 1 - w.missileCd / w.missileCool, COL.amber);
-    else this.text(w.locked ? 'LOCKED' : 'READY', wx, wy + 12, w.locked ? (blink ? COL.white : COL.amber) : COL.amber, 2);
+    if (w.missileCd > 0) this.sbar(wx - 38, wy + 13, 36, 7, 1 - w.missileCd / w.missileCool, COL.amber);
+    else this.text(w.locked ? 'LOCKED' : 'READY', wx, wy + 13, w.locked ? (blink ? COL.white : COL.amber) : COL.amber, 2);
 
     // --- messages
     if (w.bannerT > 0 && w.bannerTitle) {
-      const tw = w.bannerTitle.length * 6 + 16;
-      this.rect(W / 2 - tw / 2, 46, tw, 11, COL.navy); this.rect(W / 2 - tw / 2, 57, tw, 1, COL.cyan);
-      this.text(w.bannerTitle, W / 2, 48, COL.white, 1);
+      const tw = w.bannerTitle.length * 6 + 26;
+      this.plate(W / 2 - tw / 2 - 3, 45, tw, 13);
+      this.label(w.bannerTitle, W / 2 + 3, 48, COL.white, 1);
       if (w.bannerSub) this.text(w.bannerSub, W / 2, 61, COL.amber, 1);
     }
     this.radioBox(w, t, touch ? 96 : 72);
@@ -309,13 +349,15 @@ export class Hud {
       const rx = 6, wing = w.radioWho === w.wing.who, enemy = w.radioWho !== 'nero' && !wing, edge = enemy ? COL.red : wing ? COL.green : COL.cyan;
       const open = Math.min(1, (w.radioT > 0.3 ? 1 : w.radioT / 0.3));
       const pw = PORTRAIT_SIZE;
-      this.rect(rx - 1, ry - 1, pw + 2 + 126, pw + 8, COL.navy);
+      this.rect(rx - 1, ry - 1, pw + 2 + 126, pw + 8, UI.plate);
+      this.rect(rx + pw + 2 + 126 - 4, ry - 1, 3, 1, UI.orange); this.rect(rx + pw + 2 + 126 - 8, ry - 1, 3, 1, UI.orange); // the kit's corner marks
+      this.rect(rx + pw + 2, ry + 9, 2, pw - 8, UI.orange);
       this.frame(rx - 1, ry - 1, pw + 2, pw + 2, edge);
       const img = portrait(w.radioWho);
       if (img && open === 1) this.g.drawImage(img, rx, ry);
       if (img && Math.floor(t * 12) % 9 === 0) this.rect(rx, ry + ((Math.floor(t * 31) * 7) % pw), pw, 1, COL.navy); // scan line flicker
-      this.text(enemy ? w.def.enemyTag : wing ? w.wing.tag : 'NERO / SUNLANCE N-01', rx + pw + 5, ry + 1, edge);
-      w.radioLines.forEach((l, i) => this.text(l, rx + pw + 5, ry + 11 + i * 8, COL.white));
+      this.label(enemy ? w.def.enemyTag : wing ? w.wing.tag : 'NERO / SUNLANCE N-01', rx + pw + 5, ry + 1, edge);
+      w.radioLines.forEach((l, i) => this.text(l, rx + pw + 7, ry + 11 + i * 8, COL.white));
       this.rect(rx + pw + 3, ry + pw + 6, 126, 1, edge);
   }
 

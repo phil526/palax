@@ -31,8 +31,8 @@ function atlas(colour: string): HTMLCanvasElement {
 
 export function textWidth(s: string, scale = 1): number { return s.length * 6 * scale - scale; }
 
-// align: 0 left, 1 centre, 2 right
-export function drawText(g: CanvasRenderingContext2D, s: string, x: number, y: number, colour: string, align = 0, scale = 1, shadow: string | null = '#081525'): void {
+// align: 0 left, 1 centre, 2 right. slant: the top three rows of each letter sit one pixel to the right (pixel italics).
+export function drawText(g: CanvasRenderingContext2D, s: string, x: number, y: number, colour: string, align = 0, scale = 1, shadow: string | null = '#081525', slant = false): void {
   s = s.toUpperCase();
   const w = textWidth(s, scale);
   let px = Math.round(align === 1 ? x - w / 2 : align === 2 ? x - w : x);
@@ -43,7 +43,8 @@ export function drawText(g: CanvasRenderingContext2D, s: string, x: number, y: n
     for (let i = 0; i < s.length; i++) {
       let code = s.charCodeAt(i) - 32;
       if (code < 0 || code > 63) code = 31; // '?'
-      if (code !== 0) g.drawImage(a, code * 6, 0, 5, 7, cx, y + oy, 5 * scale, 7 * scale);
+      if (code !== 0 && slant) { g.drawImage(a, code * 6, 0, 5, 3, cx + scale, y + oy, 5 * scale, 3 * scale); g.drawImage(a, code * 6, 3, 5, 4, cx, y + oy + 3 * scale, 5 * scale, 4 * scale); }
+      else if (code !== 0) g.drawImage(a, code * 6, 0, 5, 7, cx, y + oy, 5 * scale, 7 * scale);
       cx += 6 * scale;
     }
   };

@@ -9,6 +9,7 @@ import { RES_PRESETS, TUNE } from './config';
 import { ChaseCamera, VIEWS } from './game/camera';
 import { Controls, Input } from './game/input';
 import { World } from './game/world';
+import type { Phase } from './game/briefing';
 import { modelByName } from './entities/models';
 import { PAINTS, PAINT_LOCKS, PAINT_NAMES, Paint } from './entities/sunlance';
 import { CAMPAIGN, LevelId } from './level/level';
@@ -21,15 +22,26 @@ import { ARCHIVE, Entry, MOMENTS, PROLOGUE, STORY, Shelf, WINGMEN } from './stor
 import { drawBrief } from './ui/briefhud';
 import { COL, Hud } from './ui/hud';
 import { Menu, drawMenu, updateMenu } from './ui/menus';
+import { ART, ArtKey, GALLERY, GalleryItem, WORLD_ART, preload } from './assets';
+import { AnimeUI, Card } from './ui/anime';
 
 const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, bomb: false, dodge: 0 };
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.16';
+export const VERSION = '0.17';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
+const MISSION_TITLE: Record<LevelId, string> = { koran: 'CANYON RUN', velta: 'SKYROOT PURSUIT', draxis: 'FORGE SIEGE', nexus: 'RINGFALL ASSAULT', lyria: 'ICEBOUND SIGNAL' };
+// Koran's objective as the art brief gives it; the other worlds use their own mission text.
+const KORAN_OBJECTIVE = 'BREAK THROUGH THE CANYON, DEFEAT THE DUST JACKAL DEFENCES AND DESTROY THE SCRAP-HAULER COMMAND RIG.';
+const DRAFT_NOTE = 'STORY DRAFT, NOT YET CONFIRMED';
+
+// One picture of a cutscene: the art, the words under it, and who is on the radio if anyone is.
+export interface SceneFrame { art: ArtKey; head?: string; text?: string[]; radio?: { art: ArtKey; name: string; text: string }; audio?: string; hold?: number }
+// The prologue as a cutscene: its own words (src/story.ts), one supplied keyframe to each page.
+const PROLOGUE_ART: ArtKey[] = ['systemMap', 'koran', 'flightFormation', 'neroHangar'];
 
 class Game {
   // test pages with nothing saved draw the small picture (software rendering is slow) unless they ask: &res=1
@@ -60,6 +72,7 @@ class Game {
   private tris = 0;
   private paintView: Paint = 'white'; // the scheme on the turntable (it may still be locked)
   private newPaints: Paint[] = [];    // earned in the run that just ended
+  ui = new AnimeUI();                 // the painted screens: title, menus, briefing, results, gallery, cutscenes
 
   constructor() {
     const gl = document.getElementById('gl') as HTMLCanvasElement;
@@ -72,6 +85,8 @@ class Game {
     this.cam = new THREE.PerspectiveCamera(TUNE.fov, w / h, 1, 3400);
     this.chase = new ChaseCamera(this.cam);
     this.input = new Input(hudC, this.settings, () => ({ w: this.hud.w, h: this.hud.h }));
+    if (params.has('pixelmenus')) this.ui.on = false; // the menus as they were, drawn in the pixel HUD
+    this.input.attach(this.ui.element);
     this.input.onFirstGesture = () => { this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMusic(this.settings.music); };
     this.world = new World(this.audio);
     this.world.onPalette = (p) => this.px.setPalette(p);
@@ -86,6 +101,7 @@ class Game {
     const lv = params.get('level') as LevelId | null;
     if (lv && built(lv)) { this.level = lv; this.startMission(false, true); }
     else if (params.has('autostart')) { this.level = 'koran'; this.startMission(false, true); }
+    else if (this.ui.on && (!TEST || params.has('title'))) this.openTitle(); // tests start on the main menu unless they ask for the title
     requestAnimationFrame(() => this.loop());
   }
 
@@ -165,6 +181,13 @@ class Game {
   private open(m: Menu, push = true): void { if (push && this.menu) this.stack.push(this.menu); this.menu = m; this.input.releaseLock(); this.input.wantLock = false; }
   private back(): void { this.menu = this.stack.pop() ?? null; if (!this.menu && this.mode === 'play') this.resume(); }
 
+  // The title screen: the approved painting, and PRESS START. Enter, Space, the controller's A or Start, a click or a tap.
+  private openTitle(): void {
+    const main = this.menu;
+    preload('title', 'hangar');
+    this.menu = new Menu('', [{ label: () => 'PRESS START', act: () => { this.menu = main; } }], { screen: 'title', plain: true, x: 22, y: 200, w: 130, info: () => 'VERSION ' + VERSION });
+  }
+
   level: LevelId = 'koran'; // the mission PLAY starts
   // A mission is open once the one before it has been flown to the end.
   isOpen(id: LevelId): boolean { const i = CAMPAIGN.indexOf(id); return built(id) && (OPEN || i === 0 || this.settings.cleared.includes(CAMPAIGN[i - 1])); }
@@ -182,24 +205,109 @@ class Game {
       this.world.setPaint(this.paintView); this.world.menuPose();
       if (this.hasPaint(this.paintView)) { this.settings.paint = this.paintView; saveSettings(this.settings); }
     };
-    this.menu = new Menu('', [
-      { label: () => 'PLAY  ' + LEVELS[this.level]!.name, act: () => this.startMission(false, true) },
+    const s = this.settings;
+    const m: Menu = new Menu('', [
+      { label: () => 'PLAY  ' + LEVELS[this.level]!.name, act: () => this.openBrief(this.level) },
       { label: () => 'MISSION SELECT', act: () => this.open(this.missionMenu()) },
-      { label: () => 'PAINT  ' + PAINT_NAMES[this.paintView], left: () => paint(-1), right: () => paint(1) },
+      { label: () => 'PAINT  ' + PAINT_NAMES[this.paintView], act: this.ui.on ? () => this.open(this.paintMenu()) : undefined, left: () => paint(-1), right: () => paint(1) },
       { label: () => 'HANGAR  UPGRADES', act: () => this.open(this.hangarMenu()) },
       { label: () => 'ARCHIVE', act: () => this.open(this.archiveMenu()) },
       { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
       { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
-    ], { plain: true, x: 22, y: 112, w: 130 });
+    ], {
+      plain: true, x: 22, y: 112, w: 130, screen: 'main',
+      info: () => [
+        'NEXT SORTIE: ' + LEVELS[this.level]!.name + ' \u2014 ' + MISSION_TITLE[this.level],
+        s.cleared.length + ' OF ' + CAMPAIGN.length + ' MISSIONS FLOWN',
+        'PAINT: ' + PAINT_NAMES[this.paintView] + '   ' + s.paints.length + ' OF ' + PAINTS.length + ' EARNED',
+        'SUNLANCE N-01   SALVAGE ' + s.salvage,
+        'DOSSIERS, MODELS AND THE ART GALLERY',
+        'KEYBOARD, MOUSE, CONTROLLER AND TOUCH',
+        'PICTURE, SOUND AND FLIGHT',
+      ][m.sel] + '   /   ' + VERSION,
+    });
+    this.menu = m;
     this.input.releaseLock(); this.input.wantLock = false;
   }
+
+  // ---- paint: the schemes on the live turntable. Moving down the list only shows a scheme; pressing fits one that has been earned. ----
+  private paintMenu(): Menu {
+    const s = this.settings;
+    const show = (p: Paint) => { if (this.paintView !== p) { this.paintView = p; this.world.setPaint(p); this.world.menuPose(); } };
+    const leave = () => { this.paintView = s.paint as Paint; this.world.setPaint(this.paintView); this.world.menuPose(); this.back(); };
+    const m: Menu = new Menu('PAINT', [
+      ...PAINTS.map((p) => ({ label: () => PAINT_NAMES[p] + '  ' + (!this.hasPaint(p) ? 'LOCKED' : s.paint === p ? 'FITTED' : 'EARNED'), act: () => { if (!this.hasPaint(p)) { this.audio.deny(); return; } s.paint = p; saveSettings(s); this.audio.select(); }, quiet: true })),
+      { label: () => 'BACK', act: leave },
+    ], {
+      screen: 'paint', w: 170, back: leave,
+      tick: () => { const p = PAINTS[m.sel]; if (p) show(p); },
+      lines: (): [string, string][] => {
+        const p = PAINTS[m.sel];
+        return [[!p ? 'THE SUNLANCE FLIES IN THE LAST SCHEME FITTED.' : this.hasPaint(p) ? (p === 'white' ? 'RESISTANCE WHITE AND GRAPHITE, ORANGE TRIM. THE SUNLANCE AS BUILT.' : s.paint === p ? 'FITTED.' : 'EARNED. PRESS TO FIT IT.') : 'LOCKED: ' + PAINT_LOCKS[p], p && !this.hasPaint(p) ? COL.red : COL.pale],
+          [s.paints.length + ' OF ' + PAINTS.length + ' PAINT SCHEMES EARNED', COL.steel]];
+      },
+    });
+    m.sel = Math.max(0, PAINTS.indexOf(this.paintView));
+    return m;
+  }
+
+  // ---- the mission briefing: title, planet, objective, the world's picture and Nero on the radio ----
+  private missionStatus(id: LevelId): string {
+    const s = this.settings;
+    return !built(id) ? 'IN DEVELOPMENT' : !this.isOpen(id) ? 'LOCKED' : s.cleared.includes(id) ? (s.grades[id] ? 'GRADE ' + s.grades[id] : 'FLOWN') : 'PLAYABLE';
+  }
+  // PLAY and MISSION SELECT both come here. The first time, the prologue plays first.
+  private openBrief(id: LevelId): void {
+    const s = this.settings;
+    if (!this.ui.on) { this.level = id; this.startMission(false, true); return; }
+    if (id === 'koran' && !s.prologueSeen && s.intros && !this.world.skipBrief) {
+      s.prologueSeen = true; saveSettings(s);
+      this.playScene('PROLOGUE', this.prologueFrames(), () => this.open(this.briefMenu(id)), 'themeA');
+    } else this.open(this.briefMenu(id));
+  }
+  private briefMenu(id: LevelId): Menu {
+    const d = LEVELS[id]!, st = STORY[id], s = this.settings;
+    preload(WORLD_ART[id], 'neroPortrait');
+    return new Menu('MISSION BRIEFING', [
+      { label: () => 'LAUNCH', act: () => { this.level = id; this.startMission(false, true); } },
+      { label: () => 'DIFFICULTY  ' + DIFF[s.difficulty], left: () => { s.difficulty = (s.difficulty + 2) % 3; saveSettings(s); }, right: () => { s.difficulty = (s.difficulty + 1) % 3; saveSettings(s); } },
+      { label: () => 'BACK', act: () => this.back() },
+    ], {
+      screen: 'brief', w: 176, back: () => this.back(),
+      lines: () => [['SITUATION', COL.cyan], [st.story.join(' '), COL.pale], ['', COL.pale], [DRAFT_NOTE, COL.steel]],
+      card: (): Card => ({
+        art: WORLD_ART[id], heading: d.name + ' \u2014 ' + MISSION_TITLE[id], sub: st.world.join(' '),
+        rows: [['PLANET', d.name], ['HOSTILES', st.faction], ['COMMANDER', st.leader.name]],
+        textHead: 'OBJECTIVE', text: [id === 'koran' ? KORAN_OBJECTIVE : d.blurb.join(' ')],
+        radio: { art: 'neroPortrait', name: 'NERO / SUNLANCE N-01', text: st.nero },
+      }),
+    });
+  }
+
+  // ---- cutscenes and radio dialogue: a row of pictures with words under them, moved on by a press or by the clock ----
+  playScene(title: string, frames: SceneFrame[], after: (() => void) | null = null, music: string | null = null): void {
+    if (!frames.length) { after?.(); return; }
+    let i = 0, t = 0;
+    preload(...frames.slice(0, 2).map((f) => f.art));
+    this.audio.start(); if (music) this.audio.music(music, 0.6);
+    const end = () => { if (music) this.audio.music(null); this.back(); after?.(); };
+    const next = () => { t = 0; if (i >= frames.length - 1) end(); else { i++; if (frames[i + 1]) preload(frames[i + 1].art); this.audio.menu(); } };
+    this.open(new Menu(title, [{ label: () => (i < frames.length - 1 ? 'NEXT' : 'CONTINUE'), act: next, quiet: true }], {
+      screen: 'cutscene', w: 120, back: end,
+      tick: (dt) => { t += dt; if (t > (frames[i].hold ?? 10)) next(); },
+      lines: () => (frames[i].text ?? []).map((l): [string, string] => [l, COL.pale]),
+      card: (): Card => { const f = frames[i]; return { art: f.art, textHead: f.head, text: f.text, radio: f.radio ?? null, audio: f.audio, note: (i + 1) + ' / ' + frames.length }; },
+      info: () => title,
+    }));
+  }
+  private prologueFrames(): SceneFrame[] { return PROLOGUE.map((page, i) => ({ art: PROLOGUE_ART[i % PROLOGUE_ART.length], text: page.filter((l) => l !== ''), hold: 11 })); }
 
   hasPaint(p: Paint): boolean { return this.settings.paints.includes(p); }
 
   // ---- the hangar: salvage from missions buys upgrades for the Sunlance (a suggestion: the brief leaves upgrades open) ----
   private hangarMenu(): Menu {
     const s = this.settings;
-    const m: Menu = new Menu('HANGAR / UPGRADES', [
+    const m: Menu = new Menu(this.ui.on ? 'HANGAR' : 'HANGAR / UPGRADES', [
       ...UPGRADES.map((u) => ({
         label: () => { const l = upLevel(s.upgrades, u.id); return u.name.padEnd(16, ' ') + '#'.repeat(l) + '-'.repeat(u.max - l) + ' '.repeat(5 - u.max) + (l >= u.max ? 'FULL' : String(COST[l]).padStart(4, ' ')); },
         act: () => {
@@ -212,7 +320,19 @@ class Game {
       { label: () => 'STRIP THE SHIP  (ALL SALVAGE BACK)', disabled: () => spent(s.upgrades) === 0, act: () => { s.salvage += spent(s.upgrades); s.upgrades = {}; saveSettings(s); } },
       { label: () => 'BACK', act: () => this.back() },
     ], {
-      w: 280, back: () => this.back(), lines: (): [string, string][] => {
+      w: 280, back: () => this.back(), screen: 'hangar',
+      card: (): Card => {
+        const u = UPGRADES[m.sel], l = u ? upLevel(s.upgrades, u.id) : 0, lv = (id: string) => upLevel(s.upgrades, id);
+        return {
+          art: 'sunlanceSheet', heading: 'SUNLANCE N-01', sub: 'PILOT: NERO   /   SALVAGE ' + s.salvage,
+          rows: [['HULL', 'WHITE AND GRAPHITE, ORANGE TRIM'], ['ENGINES', 'TWIN, BLUE'], ['CRUISE / BOOST SPEED', TUNE.cruise + ' / ' + TUNE.boostSpeed],
+            ['ARMOUR', String(100 + 10 * lv('armour'))], ['WEAPONS', 'TWIN CANNONS, LOCK-ON MISSILES, PLASMA BOMBS']],
+          textHead: u ? u.name : 'UPGRADES',
+          text: [u ? u.text + '.' : m.sel === UPGRADES.length ? 'TAKES EVERY UPGRADE OFF AGAIN AND GIVES THE SALVAGE BACK.' : 'SALVAGE COMES FROM SCORE AND MEDALS.',
+            u ? (l >= u.max ? 'FITTED IN FULL.' : s.salvage < COST[l] ? 'NEEDS ' + (COST[l] - s.salvage) + ' MORE SALVAGE.' : 'PRESS TO FIT LEVEL ' + (l + 1) + '.') : ''].filter((x) => x),
+        };
+      },
+      lines: (): [string, string][] => {
         const u = UPGRADES[m.sel], l = u ? upLevel(s.upgrades, u.id) : 0;
         return [['SALVAGE  ' + s.salvage, COL.amber],
           [u ? u.text : m.sel === UPGRADES.length ? 'TAKES EVERY UPGRADE OFF AGAIN.' : 'SALVAGE COMES FROM SCORE AND MEDALS.', COL.pale],
@@ -229,12 +349,24 @@ class Game {
       ...CAMPAIGN.map((id) => ({
         label: () => NAMES[id].padEnd(27, ' ') + (!built(id) ? 'NOT BUILT YET' : !this.isOpen(id) ? 'LOCKED' : s.cleared.includes(id) ? 'BEST ' + String(s.best[id] ?? 0).padEnd(7, ' ') + (s.grades[id] ? s.grades[id] + ' ' + MEDAL_SHORT[s.grades[id] as Rank] : '') : 'OPEN'),
         disabled: () => !this.isOpen(id),
-        act: () => { this.level = id; this.startMission(false, true); },
+        act: () => this.openBrief(id),
+        look: () => ({ name: LEVELS[id]?.name ?? id.toUpperCase(), sub: MISSION_TITLE[id], value: this.missionStatus(id), thumb: WORLD_ART[id] }),
       })),
       { label: () => 'DIFFICULTY  ' + DIFF[s.difficulty], left: () => { s.difficulty = (s.difficulty + 2) % 3; saveSettings(s); }, right: () => { s.difficulty = (s.difficulty + 1) % 3; saveSettings(s); } },
       { label: () => 'BACK', act: () => this.back() },
     ], {
-      w: 352, back: () => this.back(), lines: (): [string, string][] => {
+      w: 352, back: () => this.back(), screen: 'missions',
+      card: (): Card => {
+        const id = CAMPAIGN[Math.min(m.sel, CAMPAIGN.length - 1)], d = LEVELS[id], open = this.isOpen(id), g = s.grades[id] as Rank | undefined;
+        if (m.sel === CAMPAIGN.length) return { heading: 'DIFFICULTY: ' + DIFF[s.difficulty], text: ['EASY: LESS DAMAGE TAKEN.', 'HARD: MORE DAMAGE TAKEN, AND THE ENEMY SHOOTS MORE OFTEN.'] };
+        return {
+          art: WORLD_ART[id], heading: (d?.name ?? id.toUpperCase()) + ' \u2014 ' + MISSION_TITLE[id],
+          sub: !d ? 'IN DEVELOPMENT' : !open ? 'LOCKED: FLY THE MISSION BEFORE IT TO THE END' : s.cleared.includes(id) ? 'PLAYABLE   /   FLOWN' : 'PLAYABLE', subCol: !d || !open ? '#ff8d7f' : undefined,
+          rows: d && open ? [['BEST SCORE', s.cleared.includes(id) ? String(s.best[id] ?? 0) : '-'], ['BEST GRADE', g ? g + '  ' + MEDAL[g] : '-']] : [],
+          text: d ? [d.blurb.join(' ')] : ['THIS MISSION IS STILL BEING BUILT.'], medal: open && g ? g : null,
+        };
+      },
+      lines: (): [string, string][] => {
         const id = CAMPAIGN[Math.min(m.sel, CAMPAIGN.length - 1)], d = LEVELS[id];
         if (m.sel >= CAMPAIGN.length) return [['EASY: LESS DAMAGE TAKEN. HARD: MORE, AND', COL.pale], ['THE ENEMY SHOOTS MORE OFTEN.', COL.pale], ['', COL.pale]];
         if (!d) return [['THIS MISSION IS STILL BEING BUILT.', COL.steel], ['', COL.pale], ['', COL.pale]];
@@ -250,9 +382,31 @@ class Game {
   private archiveMenu(): Menu {
     return new Menu('ARCHIVE', [
       ...ARCHIVE.map((sh) => ({ label: () => sh.name.padEnd(12, ' ') + sh.entries.filter((e) => this.known(e)).length + ' OF ' + sh.entries.length, act: () => this.open(this.shelfMenu(sh)) })),
+      ...(this.ui.on ? [{ label: () => 'ART GALLERY  ' + GALLERY.reduce((n, g) => n + g.items.length, 0) + ' PICTURES', act: () => this.open(this.galleryMenu()) }] : []),
       { label: () => 'PROLOGUE    WATCH AGAIN', act: () => this.playPrologue() },
       { label: () => 'BACK', act: () => this.back() },
-    ], { w: 250, back: () => this.back(), lines: () => [['WHAT THE RESISTANCE KNOWS ABOUT PALAX.', COL.pale], ['MORE OPENS AS MISSIONS ARE FLOWN.', COL.steel]] });
+    ], { w: 250, back: () => this.back(), screen: 'archive', lines: () => [['WHAT THE RESISTANCE KNOWS ABOUT PALAX.', COL.pale], ['MORE OPENS AS MISSIONS ARE FLOWN.', COL.steel]] });
+  }
+  // The gallery: the approved artwork by subject. One picture is fetched at a time, when it is chosen.
+  private galleryMenu(): Menu {
+    const m: Menu = new Menu('ARCHIVE / GALLERY', [
+      ...GALLERY.map((g) => ({ label: () => g.name + '  ' + g.items.length + ' PICTURES', act: () => this.open(this.galleryShelf(g)) })),
+      { label: () => 'BACK', act: () => this.back() },
+    ], {
+      w: 200, back: () => this.back(), screen: 'gallery',
+      card: (): Card | null => { const g = GALLERY[m.sel]; return g ? { art: g.items[0].art, heading: g.name, sub: g.items.length + ' PICTURES' } : null; },
+    });
+    return m;
+  }
+  private galleryShelf(g: { name: string; items: GalleryItem[] }): Menu {
+    const m: Menu = new Menu('GALLERY / ' + g.name, [
+      ...g.items.map((it) => ({ label: () => it.name })),
+      { label: () => 'BACK', act: () => this.back() },
+    ], {
+      w: 200, back: () => this.back(), screen: 'gallery',
+      card: (): Card => { const it = g.items[Math.min(m.sel, g.items.length - 1)]; return { art: it.art, heading: it.name, text: [it.note], note: ART[it.art].small ? 'PREVIEW SIZE' : 'FULL SIZE' }; },
+    });
+    return m;
   }
   private shelfMenu(sh: Shelf): Menu {
     const models = sh.entries.some((e) => e.model);
@@ -265,7 +419,7 @@ class Game {
       { label: () => 'BACK', act: () => this.back() },
     ], {
       // a shelf of things with models stands on the left, and the one picked turns on the right
-      w: models ? 306 : 340, x: models ? 2 : undefined, back: () => this.back(),
+      w: models ? 306 : 340, x: models ? 2 : undefined, back: () => this.back(), screen: 'archive',
       view: models ? () => { const e = sh.entries[m.sel]; return e && e.model && this.known(e) ? e.model : null; } : undefined,
       lines: (): [string, string][] => {
         const e = sh.entries[m.sel], out: [string, string][] = [];
@@ -281,7 +435,7 @@ class Game {
   private viewMenu(e: Entry): Menu {
     const v = this.viewer, turn = (d: number) => { v.spin = d * 1.6; this.viewHold = 0.5; };
     return new Menu(e.name, [{ label: () => 'BACK', act: () => this.back(), left: () => turn(1), right: () => turn(-1), quiet: true }],
-      { plain: true, x: 14, y: 184, w: 120, titleCol: COL.amber, back: () => this.back(), view: () => e.model!, viewFull: true, lines: () => [[e.sub, COL.pale], ['LEFT / RIGHT TURNS IT', COL.steel]] });
+      { plain: true, x: 14, y: 184, w: 120, titleCol: COL.amber, back: () => this.back(), screen: 'viewer', view: () => e.model!, viewFull: true, lines: () => [[e.sub, COL.pale], ['LEFT / RIGHT TURNS IT', COL.steel]] });
   }
   private viewer = new Viewer();
   private viewHold = 0;
@@ -292,7 +446,7 @@ class Game {
       { label: () => 'REMAP KEYBOARD', act: () => this.open(this.remapMenu()) },
       { label: () => 'BACK', act: () => this.back() },
     ], {
-      w: 440, back: () => this.back(), lineH: 9, lines: () => [
+      w: 440, back: () => this.back(), lineH: 9, screen: 'controls', lines: () => [
         ['KEYBOARD AND MOUSE', COL.cyan],
         ['MOUSE  MOVE AND AIM            ' + k('rollL') + ' ' + k('rollR') + '  BANK AND SLIDE', COL.white],
         [k('throttleDown') + ' BRAKE  ' + k('throttleUp') + ' FASTER     ' + k('boost').split('/')[0] + '  BOOST', COL.white],
@@ -318,7 +472,7 @@ class Game {
 
   private remapMenu(): Menu {
     const items = ACTION_LABELS.map(([id, label]) => ({
-      label: () => (this.settings.stickFlight ? label : id === 'noseUp' ? 'NOSE DOWN' : id === 'noseDown' ? 'NOSE UP' : label).padEnd(14, ' ') + (this.remap === id ? 'PRESS A KEY' : (this.settings.keys[id] || []).map(keyName).join(' / ')),
+      label: () => (this.settings.stickFlight ? label : id === 'noseUp' ? 'NOSE DOWN' : id === 'noseDown' ? 'NOSE UP' : label).padEnd(15, ' ') + (this.remap === id ? 'PRESS A KEY' : (this.settings.keys[id] || []).map(keyName).join(' / ')),
       act: () => {
         this.remap = id;
         this.input.capture = (code) => {
@@ -334,17 +488,17 @@ class Game {
       ...items,
       { label: () => 'RESET DEFAULTS', act: () => { this.settings.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); (this.input as any).s = this.settings; saveSettings(this.settings); } },
       { label: () => 'BACK', act: () => this.back() },
-    ], { w: 400, cols: 2, back: () => this.back() });
+    ], { w: 400, cols: 2, back: () => this.back(), screen: 'settings' });
   }
 
   private settingsMenu(): Menu {
     const s = this.settings;
     const tog = (label: string, get: () => boolean, set: (v: boolean) => void, on = 'ON', off = 'OFF') => {
       const f = () => { set(!get()); this.applySettings(); };
-      return { label: () => label.padEnd(18, ' ') + (get() ? on : off), left: f, right: f };
+      return { label: () => label.padEnd(19, ' ') + (get() ? on : off), left: f, right: f };
     };
     const num = (label: string, get: () => number, set: (v: number) => void, step: number, min: number, max: number, fmt: (v: number) => string) => ({
-      label: () => label.padEnd(18, ' ') + fmt(get()),
+      label: () => label.padEnd(19, ' ') + fmt(get()),
       left: () => { set(Math.max(min, +(get() - step).toFixed(2))); this.applySettings(); },
       right: () => { set(Math.min(max, +(get() + step).toFixed(2))); this.applySettings(); },
     });
@@ -353,21 +507,21 @@ class Game {
       tog('MOUSE UP / DOWN', () => !s.mouseInvert, (v) => (s.mouseInvert = !v), 'MOUSE UP = CLIMB', 'MOUSE DOWN = CLIMB'),
       tog('LEFT / RIGHT', () => !s.invertX, (v) => (s.invertX = !v), 'NORMAL', 'REVERSED'),
       tog('ROLL', () => !s.invertRoll, (v) => (s.invertRoll = !v), 'NORMAL', 'REVERSED'),
-      { label: () => 'RESOLUTION'.padEnd(18, ' ') + RES_PRESETS[s.res][2], left: () => this.resStep(-1), right: () => this.resStep(1) },
+      { label: () => 'RESOLUTION'.padEnd(19, ' ') + RES_PRESETS[s.res][2], left: () => this.resStep(-1), right: () => this.resStep(1) },
       tog('INK OUTLINES', () => s.ink, (v) => (s.ink = v)),
       tog('SCALING', () => s.integer, (v) => (s.integer = v), 'INTEGER ONLY', 'FILL WINDOW'),
       num('MOUSE SENSITIVITY', () => s.sens, (v) => (s.sens = v), 0.1, 0.3, 2.5, (v) => v.toFixed(1)),
       tog('MOUSE STEERING', () => s.mouseMode === 0, (v) => (s.mouseMode = v ? 0 : 1), 'HOLD POSITION', 'RECENTRE'),
       tog('AUTO-LEVEL', () => s.autoLevel, (v) => (s.autoLevel = v)),
       num('PAD DEAD ZONE', () => s.deadzone, (v) => (s.deadzone = v), 0.05, 0, 0.5, (v) => Math.round(v * 100) + '%'),
-      { label: () => 'CAMERA VIEW'.padEnd(18, ' ') + VIEWS[s.view], left: () => this.setView(s.view - 1), right: () => this.setView(s.view + 1) },
+      { label: () => 'CAMERA VIEW'.padEnd(19, ' ') + VIEWS[s.view], left: () => this.setView(s.view - 1), right: () => this.setView(s.view + 1) },
       tog('CAMERA SHAKE', () => s.shake, (v) => (s.shake = v)),
       tog('MISSION INTROS', () => s.intros, (v) => (s.intros = v)),
       num('VOLUME', () => s.volume, (v) => (s.volume = v), 0.1, 0, 1, (v) => Math.round(v * 100) + '%'),
       num('MUSIC', () => s.music, (v) => (s.music = v), 0.1, 0, 1, (v) => (v < 0.05 ? 'OFF' : Math.round(v * 100) + '%')),
-      { label: () => 'SOUND TEST'.padEnd(18, ' ') + SOUND_TEST[this.soundI][1], quiet: true, act: () => this.audio.test(SOUND_TEST[this.soundI][0]), left: () => this.soundStep(-1), right: () => this.soundStep(1) },
+      { label: () => 'SOUND TEST'.padEnd(19, ' ') + SOUND_TEST[this.soundI][1], quiet: true, act: () => this.audio.test(SOUND_TEST[this.soundI][0]), left: () => this.soundStep(-1), right: () => this.soundStep(1) },
       { label: () => 'BACK', act: () => this.back() },
-    ], { w: 270, back: () => this.back(), lines: () => [['LEFT / RIGHT OR CLICK TO CHANGE', COL.steel]] });
+    ], { w: 270, back: () => this.back(), screen: 'settings', lines: () => [['LEFT / RIGHT OR CLICK TO CHANGE', COL.steel]] });
   }
 
   private soundI = 0;
@@ -380,7 +534,7 @@ class Game {
       { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
       { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
       { label: () => 'EXIT TO MENU', act: () => this.openMain() },
-    ], { w: 150, back: () => this.resume() });
+    ], { w: 150, back: () => this.resume(), screen: 'pause', info: () => 'PALAX / ' + this.world.def.name + ' \u2014 ' + MISSION_TITLE[this.world.def.id as LevelId] });
   }
 
   private fmtTime(t: number): string { const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); }
@@ -419,7 +573,7 @@ class Game {
     const next = won ? nextLevel(this.level) : null;
     if (next && this.isOpen(next)) items.push({ label: () => 'NEXT MISSION  ' + LEVELS[next]!.name, act: () => { this.level = next; this.startMission(false, true); } });
     if (!won && this.world.checkpoint) items.push({ label: () => 'RETRY FROM CHECKPOINT', act: () => this.startMission(true) });
-    items.push({ label: () => (won ? 'PLAY AGAIN' : 'RESTART MISSION'), act: () => this.startMission(false) });
+    items.push({ label: () => (won ? 'PLAY AGAIN' : 'RETRY MISSION'), act: () => this.startMission(false) });
     items.push({ label: () => 'EXIT TO MENU', act: () => this.openMain() });
     // the ending: the last mission won with every other one already flown
     const done = won && !nextLevel(this.level) && CAMPAIGN.every((id) => this.settings.cleared.includes(id));
@@ -427,7 +581,21 @@ class Game {
     const debrief: [string, string][] = won ? STORY[this.level].debrief.map((l): [string, string] => [l, COL.cyan]) : []; // what is found afterwards
     const ending: [string, string][] = done ? [['ALL FIVE FLOWN. WELCOME HOME.', COL.cyan], ['CAMPAIGN SCORE      ' + total, COL.amber]] : [];
     return new Menu(done ? 'CAMPAIGN COMPLETE' : won ? 'MISSION COMPLETE' : 'MISSION FAILED', items, {
-      w: won ? 232 : 220, x: won ? 10 : undefined, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red,
+      w: won ? 232 : 220, x: won ? 10 : undefined, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red, screen: won ? 'won' : 'failed',
+      card: (): Card => {
+        const st = this.world.stats, g = won ? this.lastGrade : null;
+        const paints = this.newPaints.map((p) => 'NEW PAINT: ' + PAINT_NAMES[p] + '.');
+        return {
+          portrait: won ? 'neroPortrait' : null,
+          heading: won ? this.world.def.won : this.world.def.lost,
+          sub: done ? 'ALL FIVE FLOWN. WELCOME HOME.   CAMPAIGN SCORE ' + total : DIFF[this.settings.difficulty] + ' DIFFICULTY' + (st.ally > 0 ? '   /   WINGMAN SAVED' : st.ally < 0 ? '   /   WINGMAN LOST' : ''),
+          rows: [['ENEMIES DESTROYED', st.kills + ' OF ' + Math.max(st.sent, st.kills)], ['TIME TAKEN', this.fmtTime(st.time)], ['OBJECTIVES COMPLETED', st.objectives + ' / 6'],
+            ['DAMAGE RECEIVED', String(Math.round(st.damage))], ['SCORE', String(st.score)], ...(g ? [['SALVAGE', '+' + g.salvage] as [string, string]] : [])],
+          medal: g ? g.rank : null, medalNote: g ? MEDAL[g.rank] + (g.best ? '  /  NEW BEST' : '') : '',
+          textHead: won ? 'FOUND AFTERWARDS (STORY DRAFT)' : paints.length ? 'EARNED' : undefined,
+          text: [...(won ? [STORY[this.level].debrief.join(' ')] : []), ...paints],
+        };
+      },
       lines: () => [[won ? this.world.def.won : this.world.def.lost, COL.pale], ...debrief, ...ending, ['', COL.pale], ...(won ? this.wonLines() : this.statLines()),
         ...this.newPaints.map((p): [string, string] => ['NEW PAINT  ' + PAINT_NAMES[p], COL.cyan])],
     });
@@ -448,8 +616,11 @@ class Game {
     // Koran starts off the hangar pad the first time (restarts go straight in); the other worlds are dropped onto
     const onPad = !fromCheckpoint && this.mode === 'menu' && this.level === 'koran' && !other;
     const launch = () => { if (onPad) { this.world.startLaunch(); if (this.world.launch) this.world.step(0, ZERO); } };
-    const s = this.settings, first = this.level === 'koran' && !s.prologueSeen;
-    if (intro && !fromCheckpoint && s.intros && this.world.startBrief({ prologue: first, drop: !onPad }, launch)) {
+    // with the painted screens the prologue is a cutscene and the briefing screen stands for the map and dossier pages,
+    // so only the fly-over of the world (and the drop onto it) is left of the old intro
+    const s = this.settings, first = this.level === 'koran' && !s.prologueSeen && !this.ui.on;
+    const only: Phase[] | undefined = this.ui.on ? ['tour', ...(onPad ? [] : ['drop' as Phase])] : undefined;
+    if (intro && !fromCheckpoint && s.intros && this.world.startBrief({ prologue: first, drop: !onPad, only }, launch)) {
       if (first) { s.prologueSeen = true; saveSettings(s); }
     } else launch();
     this.chase.snap(this.world.flight);
@@ -458,6 +629,7 @@ class Game {
   }
   // The prologue again, from the archive.
   private playPrologue(): void {
+    if (this.ui.on) { this.playScene('PROLOGUE', this.prologueFrames(), null, 'themeA'); return; }
     this.audio.start();
     this.world.reset(false);
     if (!this.world.startBrief({ prologue: true, drop: false, only: ['prologue'] }, () => this.openMain())) return;
@@ -522,7 +694,15 @@ class Game {
     }
     this.wasLocked = inp.locked;
 
-    if (this.menu) updateMenu(this.menu, inp, dt, this.audio);
+    if (this.menu) {
+      const m = this.menu;
+      if (m.o.screen === 'title' && inp.startHit()) { this.audio.select(); m.items[0].act!(); }
+      else updateMenu(m, inp, dt, this.audio);
+      if (this.menu === m) m.o.tick?.(real);
+    }
+    // the painted screens draw whatever menu is up, and are taken away when there is none
+    const um = this.menu, live = this.mode === 'play';
+    this.ui.sync(um, { live, device: inp.device, info: um?.o.info?.() ?? '', hud: this.hud.canvas, gw: this.hud.w, gh: this.hud.h });
 
     // hurt tint goes through the palette pass so it stays on-palette
     const hf = this.mode === 'play' ? w.hurtFlash : 0;
@@ -536,7 +716,7 @@ class Game {
       const v = this.viewer;
       if (v.key !== vk) { v.show(vk, w); this.px.setPalette(Viewer.palette(vk)); }
       this.viewHold -= real; if (this.viewHold <= 0) v.spin += (0.5 - v.spin) * Math.min(1, real * 3);
-      v.update(real, !this.menu!.o.viewFull, this.px.w, this.px.h);
+      v.update(real, !this.menu!.o.viewFull, this.px.w, this.px.h, this.ui.on);
       this.px.setTint(0, 0, 0, 0); this.px.setGrade([1, 1, 1], [0, 0, 0], 1);
       this.px.render(v.scene, v.cam); this.drawHud(); inp.endFrame(); return;
     } else if (this.viewer.key) { this.viewer.clear(); this.px.setPalette(w.def.theme.palette); shared.uFogNear.value = w.def.theme.fogNear; shared.uFogFar.value = w.def.theme.fogFar; }
@@ -544,9 +724,8 @@ class Game {
     // from the cockpit the ship is not in the picture: the HUD draws its nose instead
     const seat = this.cockpit && w.rig.root.visible;
     if (seat) w.rig.root.visible = false;
-    this.px.render(w.scene, this.cam);
+    if (!this.ui.covers) { this.px.render(w.scene, this.cam); this.tris = this.px.tris; } // a painting that fills the window needs no picture under it
     if (seat) w.rig.root.visible = true;
-    this.tris = this.px.tris;
     this.drawHud();
     inp.endFrame();
   }
@@ -583,9 +762,11 @@ class Game {
 
   private menuCamera(): void {
     const pad = this.world.level.padPos, a = MENU_CAM.a + Math.sin(this.t * 0.11) * 0.16, c = this.cam;
-    c.position.set(pad.x + Math.sin(a) * MENU_CAM.r, pad.y + MENU_CAM.h + Math.sin(this.t * 0.2) * 1.2, pad.z + Math.cos(a) * MENU_CAM.r);
+    // the paint screen's list is wider than the old menu was: the camera stands further back and looks further aside
+    const wide = this.ui.shown && this.menu?.o.screen === 'paint', r = MENU_CAM.r + (wide ? 5 : 0), side = MENU_CAM.side - (wide ? 6.5 : 0);
+    c.position.set(pad.x + Math.sin(a) * r, pad.y + MENU_CAM.h + Math.sin(this.t * 0.2) * 1.2, pad.z + Math.cos(a) * r);
     // look to one side of the ship, so that it sits right of the menu
-    c.up.set(0, 1, 0); c.lookAt(pad.x + Math.cos(a) * MENU_CAM.side, pad.y + MENU_CAM.look, pad.z - Math.sin(a) * MENU_CAM.side);
+    c.up.set(0, 1, 0); c.lookAt(pad.x + Math.cos(a) * side, pad.y + MENU_CAM.look, pad.z - Math.sin(a) * side);
     if (c.fov !== MENU_CAM.fov) { c.fov = MENU_CAM.fov; c.updateProjectionMatrix(); }
   }
 
@@ -628,6 +809,8 @@ class Game {
     const h = this.hud, w = this.world;
     h.clear();
     if (this.camOverride) return; // developer view: no HUD
+    const dom = this.ui.shown; // the menu is on the painted screens, not in the pixel HUD
+    if (this.mode === 'menu' && dom) return;
     if (this.mode === 'menu') {
       if (this.menu && this.menu.o.plain && !this.menu.o.view) {
         h.g.drawImage(this.logo, 20, 26);
@@ -661,9 +844,10 @@ class Game {
           h.text(l[0], h.w / 2, h.h - 78, COL.white, 1); h.text(l[1], h.w / 2, h.h - 68, COL.pale, 1);
         }
         if (this.debug) h.debug(w, this.fps, this.tris);
-        if (this.menu) h.dither();
+        if (this.menu && !dom) h.dither();
       }
     }
+    if (dom) return;
     if (this.menu) drawMenu(h, this.menu, this.t);
     // pixel pointer for menus
     if (this.menu && this.input.device === 'kbm' && this.input.pointer.x >= 0) {
@@ -683,6 +867,7 @@ function boot(): void {
         game, world: game.world, input: game.input,
         story: { STORY, ARCHIVE, PROLOGUE, WINGMEN, MOMENTS },
         far: { far, ins, old, LEN, CUTS },
+        art: { ART, GALLERY },
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames
         sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.bomb = false; cc.dodge = 0; } },

@@ -60,13 +60,13 @@ export class Viewer {
   }
 
   // `side`: the model stands in the right-hand third of the picture, beside the menu; otherwise it has the middle.
-  update(dt: number, side: boolean, pw: number, ph: number): void {
+  update(dt: number, side: boolean, pw: number, ph: number, wide = false): void { // wide: the painted screens leave it the right-hand half
     this.holder.rotation.y += this.spin * dt;
-    const c = this.cam, tv = Math.tan((c.fov * Math.PI) / 360), th = tv * (pw / ph), room = side ? 124 / pw : 0.8;
+    const c = this.cam, tv = Math.tan((c.fov * Math.PI) / 360), th = tv * (pw / ph), room = side ? (wide ? 0.4 : 124 / pw) : 0.8;
     const d = Math.max(this.rh / (th * room), (this.rv * 1.25) / (tv * (side ? 0.8 : 0.72)), this.rh * 1.6);
     c.aspect = pw / ph;
     c.position.set(0, Viewer.Y + d * 0.26, -d); c.up.set(0, 1, 0); c.lookAt(0, Viewer.Y, 0);
-    if (side) c.setViewOffset(pw, ph, -Math.round(pw * 0.335), 0, pw, ph); else c.setViewOffset(pw, ph, 0, Math.round(ph * 0.06), pw, ph);
+    if (side) c.setViewOffset(pw, ph, -Math.round(pw * (wide ? 0.23 : 0.335)), 0, pw, ph); else c.setViewOffset(pw, ph, 0, Math.round(ph * 0.06), pw, ph);
     c.near = Math.max(1, d - this.rh * 2.2); c.far = d + this.rh * 2.2 + 20000;
     c.updateProjectionMatrix();
     // no haze in here, and the light comes from over the viewer's shoulder

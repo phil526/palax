@@ -59,6 +59,24 @@ export class Input {
     this.layoutTouch();
   }
 
+  // The painted screens are page elements laid over the picture: the pointer is read from them too.
+  // A touch there counts when the finger lifts without having moved, so that a list can be dragged.
+  attach(el: HTMLElement): void {
+    let tap: { id: number; x: number; y: number } | null = null;
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') { this.pDown(e); return; }
+      this.gesture(); this.touchUsed = true; this.device = 'touch'; tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    el.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') this.pMove(e); });
+    el.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'touch') { this.pUp(e); return; }
+      if (tap && tap.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14) { this.pointer = this.toGame(e); this.click = true; }
+      tap = null;
+    });
+    el.addEventListener('pointercancel', (e) => { if (e.pointerType !== 'touch') this.pUp(e); tap = null; });
+  }
+
   private gesture(): void { if (this.onFirstGesture) { const f = this.onFirstGesture; this.onFirstGesture = null; f(); } }
 
   layoutTouch(): void {
@@ -251,6 +269,7 @@ export class Input {
     };
   }
 
+  startHit(): boolean { return this.padHit(9); } // the controller's Start button
   pauseHit(): boolean { return this.hit('pause') || this.padHit(9) || this.pressed.has('touch:pause'); }
   // the next camera view: V or C, the controller's Back / View button, CAM on touch
   viewHit(): boolean { return this.hit('view') || this.padHit(8) || this.pressed.has('touch:view'); }

@@ -1,14 +1,14 @@
 # PALAX: First Flight
 
-Prototype 0.16, the whole campaign: five worlds, each with its own boss, and since 0.16 music while flying, longer missions, wingmen, grades and ship upgrades. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 on rails in the style of Star Fox 64 down each world, then fight its boss in free flight inside an arena. Koran is the first mission and the one built in most detail; Velta, Draxis, Nexus and Lyria were added in 0.14.
+Prototype 0.17, the whole campaign: five worlds, each with its own boss, music while flying, wingmen, grades and ship upgrades, and since 0.17 the approved 1990s cel-anime artwork on every screen outside the cockpit. A voxel, low-resolution arcade flight shooter: on rails to the boss, free flight in the arena.
 
-Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
+The flying is original and built in code: models are made from boxes, sound is synthesised. The title screen, menus, briefing, results, gallery and prologue use the supplied art pack (`art/originals/`, see `docs/ART_ASSETS.md`); the HUD in flight stays pixel art in the same colours and shapes.
 
 ## Play it
 
 - Web link (installable on iPad and phones): https://phil526.github.io/palax/
 - Claude page: https://claude.ai/artifact/7fEffnpWq3cacHXuUhuMz1
-- Or open `palax-first-flight.html` in a browser. It is one self-contained file and needs no server.
+- Or open `palax-first-flight.html` in a browser. It is one file and needs no server, but on its own it has no artwork: the painted screens then stand on plain navy panels. The pictures are in `assets/palax/` beside the page on the two links above.
 
 ## Install on a phone or tablet
 
@@ -21,7 +21,7 @@ Every push to `main` rebuilds and publishes the site (`.github/workflows/pages.y
 ```
 npm install
 npm run dev        # http://localhost:5173
-npm run build      # type-checks, then writes one file: dist/index.html
+npm run build      # type-checks, then writes dist/index.html (one file) and dist/assets/palax/ (the artwork)
 npm run preview    # serves the build on http://localhost:4173
 ```
 
@@ -31,8 +31,9 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 124 acceptance checks on Koran
-node scripts/e2e-campaign.mjs http://localhost:5173/   # 97 checks on the campaign, the mission intros, the 0.16 features and the later worlds
+node scripts/e2e.mjs http://localhost:5173/   # 125 acceptance checks on Koran
+node scripts/e2e-campaign.mjs http://localhost:5173/   # 104 checks on the campaign, the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
+node scripts/e2e-art.mjs http://localhost:5173/        # 35 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, and that every picture loads
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -73,7 +74,7 @@ Five missions, flown in this order. Winning one opens the next; progress, best s
 | 4 Ringfall Assault | Nexus, ring city | defence ring, traffic corridor, ring spine, dockyard district, capital skybridges | Obsidian Dreadnought |
 | 5 Icebound Signal | Lyria, ice | glacier valley, meltwater run, ice cavern, research station, whiteout | Signal Core |
 
-- Every world has its own terrain, 30-colour palette, sky, weather, scenery, enemy paint, radio lines and boss. All five share one skeleton: the same route length (10,300 units since 0.16, a little over two minutes on the rails), six areas, a checkpoint before the arena, and the same rules (enemies arrive ahead, hold in front, never close in, never leave until destroyed, and fire only from in front).
+- Every world has its own terrain, 48-colour palette, sky, weather, scenery, enemy paint, radio lines and boss. All five share one skeleton: the same route length (10,300 units since 0.16, a little over two minutes on the rails), six areas, a checkpoint before the arena, and the same rules (enemies arrive ahead, hold in front, never close in, never leave until destroyed, and fire only from in front).
 - New enemies. The Scythe Energy Ship (from Draxis on) hangs ahead and draws a thin line across the lane before its beam fires along it: move off the line. The Phase Hunter (Nexus and Lyria) flickers out, cannot be hit while it is out, and comes back somewhere else ahead of the ship.
 - The stronger power-ups are out of Koran and placed on the later worlds: wing drones and the shield bubble on Velta; rapid fire, overdrive and the shield on Draxis; all four on Nexus and Lyria.
 - Fixed guns stand on pedestals inside the lane on every new world (4 on Velta, 6 on Draxis, 4 on Nexus, 2 on Lyria). They count toward the area's objective and have to be shot on the way past. The pedestals are solid.
