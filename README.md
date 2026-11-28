@@ -32,7 +32,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 ```
 npm run dev                                   # in one terminal
 node scripts/e2e.mjs http://localhost:5173/   # 122 acceptance checks on Koran
-node scripts/e2e-campaign.mjs http://localhost:5173/   # 47 checks on the campaign and the four later worlds
+node scripts/e2e-campaign.mjs http://localhost:5173/   # 58 checks on the campaign, the mission intros and the four later worlds
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -41,7 +41,7 @@ The scripts use Playwright with Chromium. Set `CHROMIUM_PATH` if Chromium is not
 
 A model sheet for checking ships against the concept art: open the game with `?test` and run `__palax.sheet(['sunlance','razorwing','sandsting','drone','gunship','shielder','skiff'], 30)` in the console.
 
-Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the current area, `1` to `6` jump to an area. Adding `?autostart` to the address skips the menu.
+Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the current area, `1` to `6` jump to an area. Adding `?autostart` to the address skips the menu. On a `?test` page the mission intro is skipped unless `&brief` is added.
 
 ## Controls
 
@@ -86,6 +86,19 @@ Five missions, flown in this order. Winning one opens the next; progress, best s
 - An ending: winning the last mission with the others flown shows CAMPAIGN COMPLETE and the total of the best scores.
 - `?unlock` on the address opens every mission for looking round. `?level=velta` (or draxis, nexus, lyria) with `?autostart` starts straight in one.
 
+### The story, the mission intros and the archive (0.15)
+
+- **Every mission now opens with an intro of about 40 seconds** (about a minute the first time, with the prologue). Fire moves on to the next part, pause (Esc, Start, or the II button on touch) skips the lot, and Settings has a MISSION INTROS switch. It is shown when a mission is started from the menu, from mission select or as NEXT MISSION; a restart, PLAY AGAIN and a checkpoint retry go straight in.
+  1. The prologue, the first time only: four pages over a rising Solaris, then the title.
+  2. The system map: Solaris, the five worlds on their orbits, the route in from the last world flown, and the story so far typed out under it.
+  3. The briefing: the target world turning in space, who holds it, their leader, the objective, and a line from Nero.
+  4. A fly-over of the level: three shots down the route, each with a line about the place, and a slow pass in front of the sleeping boss with its name.
+  5. The drop: the Sunlance dives out of the sky, rolls and levels onto the rail under the mission card. (Koran keeps its lift-off from the hangar pad instead.)
+- The intro has its own music: a slow theme over the map and the briefing, a faster one with drums over the fly-over, and a hit under the mission card. Like every other sound it is computed, not recorded.
+- **After a mission is won, the results screen shows two lines about what was found**, which lead to the next mission.
+- **ARCHIVE on the main menu**: 26 entries on the worlds, factions, people, ships and giants, which open as the missions are flown, and the prologue to watch again.
+- The story lives in `src/story.ts`. Lines taken from the brief and lines written for this build are kept apart there, and the archive marks the second kind with a star.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -97,6 +110,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - The three radio portraits for Selaen, Vorax and the unknown signal. They are drawn by the game from boxes; there is no character art for them in the pack.
 - Faction paint on the new worlds (Verdant, Legion and Frost versions of the Koran enemies), every radio line, every menu and results line, the names of fixed guns and boss parts.
 - The order of the missions after Koran, and which power-up is placed on which world.
+- **The story that joins the missions is a draft.** The brief gives the system, the worlds, the factions and their leaders, Nero and the Sunlance, each mission's job, and that Nero is looking for his missing squadron and for the hidden forces pulling Palax apart. It leaves open Nero's past, what happened to the squadron, how the factions stand with one another and who is behind it all. This build's draft: the Jackals are being armed by someone (Koran); their engines were grown on Velta, and the Seed Core was bound for Draxis (Velta); the Legion needed it for a flagship and armed the Jackals as a distraction (Draxis); the flagship goes for the capital (Nexus); and every order it was given followed a signal from Lyria, which the squadron was tracing when it vanished (Lyria). The ending leaves it open who sent the signal. Selaen's and Vorax's motives, the order of the planets from the sun, and every line in the intros, the debriefs and the starred archive lines belong to this draft.
 
 ## What is in the Koran mission
 
@@ -147,7 +161,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
   - Each zone has its own colour grade, and the picture drifts from one to the next: clear warm morning at the rim, deep reds in the narrows, cold steel at the bridge, orange dusk at the outpost, washed-out storm, furnace red in the arena.
   - HUD: the lock reticle pulses with four circling ticks and fills a ring of dots while locking, pick-ups and the weapons panel show small icons, a wedge at the screen centre points at where a hit came from, and the radio portraits are 40x40.
   - The killing shot on the Scrap-Hauler and its final blast play in slow motion.
-- Sound, since 0.11. Nothing is recorded: each of the 46 sounds is computed once, in layers, and played back like a recording.
+- Sound, since 0.11. Nothing is recorded: each of the 51 sounds is computed once, in layers, and played back like a recording.
   - Cannons are a hard snap, a falling zap with a metallic ring and a thump, alternating left and right. Heavy bolts bark lower. Jackal guns rasp, so theirs never sound like yours. The charged blast tears out with a deep drop.
   - Explosions are a crack, a fireball, a low boom, an uneven rumble and debris raining after. There are four small and three big takes, and each is played at a slightly different pitch, so no two are alike.
   - The plasma bomb has its own launch thump, and its blast pulls the air in first, then booms with lightning in it and a long shimmer.
@@ -186,6 +200,7 @@ src/config.ts          tuning numbers for flight, weapons, enemies and the boss
 src/palette.ts         the colour table of each world
 src/render/            low-resolution renderer, shaders, voxel model builder, particles and bolts
 src/level/terrain.ts   canyon route and heightmap voxel terrain
+src/story.ts           the prologue, each mission's story, briefing and debrief lines, and the archive (brief lines and draft lines kept apart)
 src/level/level.ts     what a world is: areas, waves, pick-ups, theme, radio lines
 src/level/levels.ts    the five worlds, in campaign order
 src/level/scene.ts     shared scenery builder: arches, spans, gun pedestals, rivers
@@ -199,9 +214,11 @@ src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, r
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
 src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines
 src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses
+src/game/briefing.ts   the mission intro: its parts, the fly-over cameras and the drop onto the rail
 src/ui/                bitmap font, HUD, menus, radio portraits
+src/ui/briefhud.ts     the intro's pictures: stars, pixel planets, the system map, the briefing, captions
 src/audio.ts           sound: the mixer, placement in space, canyon echo, engine, wind and enemy motor loops
-src/audio/             dsp.ts builds sounds as sample buffers; sounds.ts holds the 46 recipes; worker.ts builds them off the main thread
+src/audio/             dsp.ts builds sounds as sample buffers; sounds.ts holds the 51 recipes (the intro music is among them); worker.ts builds them off the main thread
 src/main.ts            game loop, menus and screens
 scripts/               acceptance checks, scripted pilot, screenshot helper
 ```
@@ -270,6 +287,12 @@ These were decided to keep the build moving. None is fixed.
 58. **Fixed guns are 90 units off the middle of the lane**, where the ship can line up on them. Flying past one leaves its area's objective open, and the results show it (objectives cleared, out of 6).
 59. **Difficulty changes two numbers only**: what a hit costs and how often the enemy fires. It does not change enemy counts or hit points.
 60. **Weather.** Velta has spore haze in the bio-sanctum, Draxis starts in ash and clears, Lyria ends in a whiteout, and Nexus has none.
+61. **"Longer, more epic intros, more backstory, some lore" was built as one intro per mission plus an archive**, not as new scenes inside the missions. Flying is unchanged.
+62. **The intro is long on purpose and easy to leave**: about 40 seconds, fire for the next part, pause to skip it all, a switch in Settings. It is not shown again on a restart.
+63. **The story beyond the brief is a draft** and is labelled as one in the archive (starred lines) and in this file. It was written so that each mission gives a reason for the next and so that the brief's open questions stay open: who sent the signal, what became of the squadron and where Nero comes from are not answered.
+64. **The system map puts the worlds in the order Draxis, Koran, Velta, Nexus, Lyria out from Solaris.** The brief gives no order; hot world innermost and ice world outermost was the guess.
+65. **The planets are drawn by the game** (lit, turning, dithered balls in each world's own colours), not taken from the solar system sheet in the art pack.
+66. **The intro music is computed, like the other sounds**: two short themes and a hit. There is still no music while flying.
 
 ## Not built yet
 
@@ -278,6 +301,7 @@ These were decided to keep the build moving. None is fixed.
 - The full Scrap-Hauler fight (this one is the simplified two-turret version).
 - The Magma Titan redrawn against its illustration, and a sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
 - Character art for Selaen, Vorax and the Lyria signal.
-- Music, voice and story scenes.
+- Music while flying, and voice. Story scenes inside a mission (the intros and debriefs are outside it).
+- The story confirmed: what is in the game is a draft.
 - Listening by a person: the sounds have been measured (level, length, spectrum) but nobody has listened to them yet.
 - Tuning by a person: every world has been flown to the end by a scripted pilot and checked by automated tests, not hand-played. The four new worlds have had one pass each; Koran has had thirteen.

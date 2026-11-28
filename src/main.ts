@@ -12,6 +12,8 @@ import { C, KORAN_PALETTE, css } from './palette';
 import { PixelRenderer } from './render/pixel';
 import { ACTION_LABELS, DEFAULT_KEYS, Settings, keyName, loadSettings, saveSettings } from './settings';
 import { drawText } from './ui/font';
+import { ARCHIVE, Entry, PROLOGUE, STORY, Shelf } from './story';
+import { drawBrief } from './ui/briefhud';
 import { COL, Hud } from './ui/hud';
 import { Menu, drawMenu, updateMenu } from './ui/menus';
 
@@ -19,7 +21,7 @@ const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, f
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.14';
+export const VERSION = '0.15';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -69,14 +71,15 @@ class Game {
     this.world.onPalette = (p) => this.px.setPalette(p);
     this.world.onShake = (a) => this.chase.addShake(a);
     this.world.skipLaunch = TEST && !params.has('launch'); // tests go straight onto the rail unless they ask for the launch
+    this.world.skipBrief = TEST && !params.has('brief');   // and past the mission intro unless they ask for that
     this.logo = this.makeLogo();
     this.applySettings();
     window.addEventListener('blur', () => { if (this.running) this.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.running) this.pause(); });
     this.openMain();
     const lv = params.get('level') as LevelId | null;
-    if (lv && built(lv)) { this.level = lv; this.startMission(false); }
-    else if (params.has('autostart')) { this.level = 'koran'; this.startMission(false); }
+    if (lv && built(lv)) { this.level = lv; this.startMission(false, true); }
+    else if (params.has('autostart')) { this.level = 'koran'; this.startMission(false, true); }
     requestAnimationFrame(() => this.loop());
   }
 
@@ -152,6 +155,7 @@ class Game {
 
   private openMain(): void {
     this.mode = 'menu'; this.stack = []; this.endShown = false;
+    this.world.brief = null; this.audio.music(null);
     this.world.loadLevel('koran'); // the hangar pad is on Koran
     this.level = (CAMPAIGN.includes(this.settings.level as LevelId) && this.isOpen(this.settings.level as LevelId)) ? this.settings.level as LevelId : 'koran';
     this.paintView = this.settings.paint as Paint;
@@ -163,12 +167,13 @@ class Game {
       if (this.hasPaint(this.paintView)) { this.settings.paint = this.paintView; saveSettings(this.settings); }
     };
     this.menu = new Menu('', [
-      { label: () => 'PLAY  ' + LEVELS[this.level]!.name, act: () => this.startMission(false) },
+      { label: () => 'PLAY  ' + LEVELS[this.level]!.name, act: () => this.startMission(false, true) },
       { label: () => 'MISSION SELECT', act: () => this.open(this.missionMenu()) },
       { label: () => 'PAINT  ' + PAINT_NAMES[this.paintView], left: () => paint(-1), right: () => paint(1) },
+      { label: () => 'ARCHIVE', act: () => this.open(this.archiveMenu()) },
       { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
       { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
-    ], { plain: true, x: 22, y: 142, w: 130 });
+    ], { plain: true, x: 22, y: 124, w: 130 });
     this.input.releaseLock(); this.input.wantLock = false;
   }
 
@@ -181,7 +186,7 @@ class Game {
       ...CAMPAIGN.map((id) => ({
         label: () => NAMES[id].padEnd(27, ' ') + (!built(id) ? 'NOT BUILT YET' : !this.isOpen(id) ? 'LOCKED' : s.cleared.includes(id) ? 'BEST ' + (s.best[id] ?? 0) : 'OPEN'),
         disabled: () => !this.isOpen(id),
-        act: () => { this.level = id; this.startMission(false); },
+        act: () => { this.level = id; this.startMission(false, true); },
       })),
       { label: () => 'DIFFICULTY  ' + DIFF[s.difficulty], left: () => { s.difficulty = (s.difficulty + 2) % 3; saveSettings(s); }, right: () => { s.difficulty = (s.difficulty + 1) % 3; saveSettings(s); } },
       { label: () => 'BACK', act: () => this.back() },
@@ -192,6 +197,34 @@ class Game {
         if (!d) return [['THIS MISSION IS STILL BEING BUILT.', COL.steel], ['', COL.pale], ['', COL.pale]];
         if (!this.isOpen(id)) return [['FLY THE MISSION BEFORE IT TO THE END', COL.steel], ['TO OPEN THIS ONE.', COL.steel], ['', COL.pale]];
         return d.blurb.map((l): [string, string] => [l, COL.pale]);
+      },
+    });
+    return m;
+  }
+
+  // ---- the archive: what is known about Palax. Entries open as the missions are flown. ----
+  private known(e: Entry): boolean { return OPEN || !e.after || this.settings.cleared.includes(e.after); }
+  private archiveMenu(): Menu {
+    return new Menu('ARCHIVE', [
+      ...ARCHIVE.map((sh) => ({ label: () => sh.name.padEnd(12, ' ') + sh.entries.filter((e) => this.known(e)).length + ' OF ' + sh.entries.length, act: () => this.open(this.shelfMenu(sh)) })),
+      { label: () => 'PROLOGUE    WATCH AGAIN', act: () => this.playPrologue() },
+      { label: () => 'BACK', act: () => this.back() },
+    ], { w: 250, back: () => this.back(), lines: () => [['WHAT THE RESISTANCE KNOWS ABOUT PALAX.', COL.pale], ['MORE OPENS AS MISSIONS ARE FLOWN.', COL.steel]] });
+  }
+  private shelfMenu(sh: Shelf): Menu {
+    const m: Menu = new Menu('ARCHIVE / ' + sh.name, [
+      ...sh.entries.map((e) => ({
+        label: () => (this.known(e) ? e.name.padEnd(22, ' ') + e.sub : '- - -'.padEnd(22, ' ') + 'FLY ' + LEVELS[e.after!]!.name + ' TO OPEN'),
+        disabled: () => !this.known(e),
+      })),
+      { label: () => 'BACK', act: () => this.back() },
+    ], {
+      w: 340, back: () => this.back(), lines: (): [string, string][] => {
+        const e = sh.entries[m.sel], out: [string, string][] = [];
+        if (e && this.known(e)) for (const l of e.lines) out.push([(l.draft ? '* ' : '  ') + l.t, l.draft ? COL.teal : COL.pale]);
+        while (out.length < 5) out.push(['', COL.pale]);
+        out.push([e && this.known(e) && e.lines.some((l) => l.draft) ? '* STORY DRAFT, NOT YET CONFIRMED' : '', COL.steel]);
+        return out;
       },
     });
     return m;
@@ -270,6 +303,7 @@ class Game {
       tog('AUTO-LEVEL', () => s.autoLevel, (v) => (s.autoLevel = v)),
       num('PAD DEAD ZONE', () => s.deadzone, (v) => (s.deadzone = v), 0.05, 0, 0.5, (v) => Math.round(v * 100) + '%'),
       tog('CAMERA SHAKE', () => s.shake, (v) => (s.shake = v)),
+      tog('MISSION INTROS', () => s.intros, (v) => (s.intros = v)),
       num('VOLUME', () => s.volume, (v) => (s.volume = v), 0.1, 0, 1, (v) => Math.round(v * 100) + '%'),
       { label: () => 'SOUND TEST'.padEnd(18, ' ') + SOUND_TEST[this.soundI][1], quiet: true, act: () => this.audio.test(SOUND_TEST[this.soundI][0]), left: () => this.soundStep(-1), right: () => this.soundStep(1) },
       { label: () => 'BACK', act: () => this.back() },
@@ -308,23 +342,25 @@ class Game {
   private endMenu(won: boolean): Menu {
     const items = [];
     const next = won ? nextLevel(this.level) : null;
-    if (next && this.isOpen(next)) items.push({ label: () => 'NEXT MISSION  ' + LEVELS[next]!.name, act: () => { this.level = next; this.startMission(false); } });
+    if (next && this.isOpen(next)) items.push({ label: () => 'NEXT MISSION  ' + LEVELS[next]!.name, act: () => { this.level = next; this.startMission(false, true); } });
     if (!won && this.world.checkpoint) items.push({ label: () => 'RETRY FROM CHECKPOINT', act: () => this.startMission(true) });
     items.push({ label: () => (won ? 'PLAY AGAIN' : 'RESTART MISSION'), act: () => this.startMission(false) });
     items.push({ label: () => 'EXIT TO MENU', act: () => this.openMain() });
     // the ending: the last mission won with every other one already flown
     const done = won && !nextLevel(this.level) && CAMPAIGN.every((id) => this.settings.cleared.includes(id));
     const total = CAMPAIGN.reduce((n, id) => n + (this.settings.best[id] ?? 0), 0);
+    const debrief: [string, string][] = won ? STORY[this.level].debrief.map((l): [string, string] => [l, COL.cyan]) : []; // what is found afterwards
     const ending: [string, string][] = done ? [['ALL FIVE FLOWN. WELCOME HOME.', COL.cyan], ['CAMPAIGN SCORE      ' + total, COL.amber]] : [];
     return new Menu(done ? 'CAMPAIGN COMPLETE' : won ? 'MISSION COMPLETE' : 'MISSION FAILED', items, {
-      w: 220, x: won ? 10 : undefined, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red,
-      lines: () => [[won ? this.world.def.won : this.world.def.lost, COL.pale], ...ending, ['', COL.pale], ...this.statLines(),
+      w: won ? 232 : 220, x: won ? 10 : undefined, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red,
+      lines: () => [[won ? this.world.def.won : this.world.def.lost, COL.pale], ...debrief, ...ending, ['', COL.pale], ...this.statLines(),
         ...this.newPaints.map((p): [string, string] => ['NEW PAINT  ' + PAINT_NAMES[p], COL.cyan])],
     });
   }
 
   // ---- flow ---------------------------------------------------------------------
-  startMission(fromCheckpoint: boolean): void {
+  // `intro`: the mission is being started fresh (from a menu, or as the next one), so its intro is shown.
+  startMission(fromCheckpoint: boolean, intro = false): void {
     this.world.freezePlayer = false;
     this.world.setPaint(this.settings.paint as Paint); // a locked scheme can be looked at on the turntable, not flown
     if (this.settings.level !== this.level) { this.settings.level = this.level; saveSettings(this.settings); }
@@ -332,13 +368,27 @@ class Game {
     const other = this.world.def.id !== this.level;
     if (other) this.world.loadLevel(this.level);
     this.world.reset(fromCheckpoint);
-    if (!fromCheckpoint && this.mode === 'menu' && this.level === 'koran' && !other) this.world.startLaunch(); // off the pad the first time; restarts go straight in
+    this.audio.start();
+    // Koran starts off the hangar pad the first time (restarts go straight in); the other worlds are dropped onto
+    const onPad = !fromCheckpoint && this.mode === 'menu' && this.level === 'koran' && !other;
+    const launch = () => { if (onPad) { this.world.startLaunch(); if (this.world.launch) this.world.step(0, ZERO); } };
+    const s = this.settings, first = this.level === 'koran' && !s.prologueSeen;
+    if (intro && !fromCheckpoint && s.intros && this.world.startBrief({ prologue: first, drop: !onPad }, launch)) {
+      if (first) { s.prologueSeen = true; saveSettings(s); }
+    } else launch();
     this.chase.snap(this.world.flight);
     this.mode = 'play'; this.menu = null; this.stack = []; this.endShown = false; this.restartHold = 0;
     this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock();
-    this.audio.start();
   }
-  pause(): void { if (!this.running) return; this.stack = []; this.menu = this.pauseMenu(); this.input.releaseLock(); this.input.wantLock = false; this.audio.engine(0, false, false); this.audio.quiet(); }
+  // The prologue again, from the archive.
+  private playPrologue(): void {
+    this.audio.start();
+    this.world.reset(false);
+    if (!this.world.startBrief({ prologue: true, drop: false, only: ['prologue'] }, () => this.openMain())) return;
+    this.mode = 'play'; this.menu = null; this.stack = []; this.endShown = false; this.restartHold = 0;
+  }
+  private skipBrief(): void { const w = this.world; if (w.brief) { w.brief.skipAll(); w.step(0, ZERO); } }
+  pause(): void { if (!this.running) return; this.skipBrief(); if (!this.running) return; this.stack = []; this.menu = this.pauseMenu(); this.input.releaseLock(); this.input.wantLock = false; this.audio.engine(0, false, false); this.audio.quiet(); }
   resume(): void { this.menu = null; this.stack = []; this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock(); this.last = performance.now(); }
 
   // ---- frame --------------------------------------------------------------------
@@ -371,14 +421,16 @@ class Game {
       this.audio.engine(0, false, false); this.audio.quiet(); this.audio.ambience(0, 0.8); // wind over the pad
     } else {
       // lost pointer lock while flying means the player pressed Esc
-      if (this.wasLocked && !inp.locked && this.running && !this.frozen) this.pause(); // (not while a test is driving the game)
+      const esc = this.wasLocked && !inp.locked && this.running && !this.frozen; // (not while a test is driving the game)
+      if (esc && w.brief) this.skipBrief(); else if (esc) this.pause(); // in the mission intro, pause skips the intro
       if (this.running) {
-        if (inp.pauseHit()) this.pause();
+        if (inp.pauseHit()) { if (w.brief) this.skipBrief(); else this.pause(); }
         else if (!this.frozen) {
-          if (inp.restartHeld() && !w.complete) { this.restartHold += dt; if (this.restartHold > 0.7) { this.startMission(false); } } else this.restartHold = 0;
-          const c = w.complete || w.failed ? ZERO : inp.controls();
+          if (inp.restartHeld() && !w.complete && !w.brief) { this.restartHold += dt; if (this.restartHold > 0.7) { this.startMission(false); } } else this.restartHold = 0;
+          let c = w.complete || w.failed ? ZERO : inp.controls();
+          if (w.brief && inp.click && inp.device === 'touch') c = { ...c, fire: true }; // a tap anywhere moves the intro on
           w.step(dt, c);
-          if (w.flight.boosting && w.playerAlive && !w.launch && !w.cine) this.chase.shake = Math.max(this.chase.shake, 0.2); // the airframe hums under boost
+          if (w.flight.boosting && w.playerAlive && !w.launch && !w.cine && !w.brief) this.chase.shake = Math.max(this.chase.shake, 0.2); // the airframe hums under boost
         }
       } else if (this.menu && this.endShown && !this.frozen) {
         w.step(dt, ZERO); // the world keeps moving behind the results
@@ -427,6 +479,7 @@ class Game {
       if (c.fov !== 46) { c.fov = 46; c.updateProjectionMatrix(); }
       return;
     }
+    if (w.brief) { w.brief.camera(this.cam); this.wasCine = true; return; }
     if (w.launch) { this.launchCamera(w.launch.t); this.wasCine = true; return; }
     if (w.cine) { this.introCamera(w.cine.t); this.wasCine = true; return; }
     if (this.wasCine) { this.wasCine = false; this.cam.up.set(0, 1, 0); this.chase.snap(w.flight); }
@@ -491,10 +544,11 @@ class Game {
       } else h.dither();
     } else {
       if (!this.endShown) {
-        if (w.launch) h.launch(w, this.input, this.t); else if (w.cine) h.intro(w, this.input, this.t); else h.flight(w, this.cam, this.input, this.t);
+        if (w.brief) drawBrief(h, w, this.input, this.t, { cleared: this.settings.cleared, logo: this.logo });
+        else if (w.launch) h.launch(w, this.input, this.t); else if (w.cine) h.intro(w, this.input, this.t); else h.flight(w, this.cam, this.input, this.t);
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
-        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch) {
+        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch && !w.brief) {
           h.text('HOLD FIRE TO CHARGE A BLAST, LET GO TO FIRE IT', h.w / 2, h.h - 58, COL.cyan, 1);
           const d = this.input.device;
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']
@@ -523,6 +577,7 @@ function boot(): void {
       game.world.skipIntro = !/[?&]intro\b/.test(location.search); // tests jump straight into the fight unless they ask for the intro
       (window as any).__palax = {
         game, world: game.world, input: game.input,
+        story: { STORY, ARCHIVE, PROLOGUE },
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames
         sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.bomb = false; cc.dodge = 0; } },

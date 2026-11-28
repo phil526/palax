@@ -1,6 +1,6 @@
 // Campaign checks: the four worlds after Koran, their bosses, saved progress, difficulty and the
 // ending. Needs a server (npm run dev or preview). Koran itself is covered by scripts/e2e.mjs.
-//   node scripts/e2e-campaign.mjs [url] [world ...]
+//   node scripts/e2e-campaign.mjs [url] [world ... | frame]   ('frame': only the checks that are not about one world)
 import { createRequire } from 'module'; const require = createRequire(import.meta.url); const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:5173/';
 const only = process.argv.slice(3);
@@ -27,7 +27,7 @@ const WORLDS = {
 };
 
 // ---- the campaign frame: locks, saved progress, difficulty, the ending ------------------------
-if (!only.length) {
+if (!only.length || only.includes('frame')) {
   let p = await open('?test&locked');
   await p.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
   await p.close(); p = await open('?test&locked');
@@ -49,6 +49,54 @@ if (!only.length) {
   check('difficulty: easy takes less damage and slower fire, hard takes more and faster', diff[0].cost === 6 && diff[1].cost === 10 && diff[2].cost === 13.5 && diff[0].gap > 1 && diff[1].gap === 1 && diff[2].gap < 1, JSON.stringify(diff));
   const tbl = await p.evaluate(() => { const g = window.__palax.game, w = window.__palax.world; g.level = 'koran'; g.startMission(false); g.frozen = true; return w.def.railPickups.map((q) => q[0]); });
   check('Koran carries only the plain power-ups', !tbl.some((k) => ['rapid', 'wing', 'shield', 'overdrive'].includes(k)), tbl.join());
+  await p.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
+  await p.close();
+
+  // ---- the mission intros, the story and the archive ------------------------------------------
+  p = await open('?test&locked&brief');
+  const text = await p.evaluate(() => { const S = window.__palax.story, ids = ['koran', 'velta', 'draxis', 'nexus', 'lyria'], bad = [];
+    for (const id of ids) { const c = S.STORY[id]; if (!c) { bad.push(id); continue; }
+      if (c.story.length !== 4 || c.story.some((l) => l.length > 70)) bad.push(id + ' story');
+      if (c.world.length !== 2 || c.leader.lines.length !== 2 || c.leader.lines.some((l) => l.length > 38) || c.nero.length > 40) bad.push(id + ' briefing');
+      if (c.tour.length !== 4 || c.debrief.length !== 2 || c.debrief.some((l) => l.length > 36)) bad.push(id + ' tour/debrief'); }
+    let n = 0, draft = 0; for (const sh of S.ARCHIVE) for (const e of sh.entries) { n++; if (e.lines.length > 5 || e.lines.some((l) => l.t.length > 50)) bad.push(e.name); if (e.lines.some((l) => l.draft)) draft++; }
+    return { bad, n, draft, pages: S.PROLOGUE.length }; });
+  check('every mission has its story, briefing, fly-over lines and debrief, and they fit the screen', text.bad.length === 0 && text.n === 26 && text.pages === 4 && text.draft > 0, JSON.stringify(text));
+  const intro = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world, o = {}; const run = () => { let n = 0; while (w.brief && n++ < 9000) P.sim(0.05); };
+    w.skipLaunch = false; g.level = 'koran'; g.startMission(false, true); g.frozen = true;
+    o.first = w.brief ? w.brief.phases.join() : 'none'; o.total = w.brief ? Math.round(w.brief.total) : 0; o.seen = g.settings.prologueSeen; o.hidden = !w.rig.root.visible; o.themeA = w.audio.played['music:themeA'] || 0;
+    P.sim(0.2, {}); P.sim(0.8, { fire: true }); o.held = w.brief.i; P.sim(0.1, {}); P.sim(0.6, {}); P.sim(0.1, { fire: true }); o.tapped = w.brief.i;
+    while (w.brief && w.brief.phase !== 'tour') P.sim(0.05); o.themeB = w.audio.played['music:themeB'] || 0; o.picksHidden = w.pickups.filter((q) => q.active).every((q) => !q.mesh.visible);
+    run(); o.launch = !!w.launch; let n = 0; while (w.launch && n++ < 900) P.sim(0.05); o.z = Math.round(w.flight.railZ); o.rails = w.rails; o.shown = w.rig.root.visible; o.zone = w.zone; o.picks = w.pickups.filter((q) => q.active).every((q) => q.mesh.visible);
+    g.frozen = false; g.openMain(); g.startMission(false, true); o.second = w.brief ? w.brief.phases.join() : 'none';
+    g.skipBrief(); o.skipped = !w.brief && !!w.launch;
+    g.startMission(false); o.restart = !!w.brief;
+    g.openMain(); g.settings.intros = false; g.startMission(false, true); o.off = !!w.brief; g.settings.intros = true;
+    w.skipLaunch = true; g.openMain(); g.playPrologue(); o.replay = w.brief ? w.brief.phases.join() : 'none'; g.frozen = true; run(); o.back = g.mode + (g.menu ? ' menu' : ''); g.frozen = false;
+    return o; });
+  check('the first mission opens with the prologue, the system map, the briefing and a fly-over, then the launch', intro.first === 'prologue,map,dossier,tour' && intro.total >= 55 && intro.seen && intro.hidden && intro.themeA > 0 && intro.themeB > 0 && intro.picksHidden && intro.launch && intro.z < 0 && intro.rails && intro.shown && intro.zone === 0 && intro.picks, JSON.stringify(intro));
+  check('fire moves the intro on one part at a time, and pause skips all of it', intro.held === 1 && intro.tapped === 2 && intro.skipped, JSON.stringify({ held: intro.held, tapped: intro.tapped, skipped: intro.skipped }));
+  check('the prologue is shown once; a restart, or intros switched off, shows no intro; the archive plays it again', intro.second === 'map,dossier,tour' && !intro.restart && !intro.off && intro.replay === 'prologue' && intro.back === 'menu menu', JSON.stringify(intro));
+  const shots = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world, out = {};
+    for (const id of ['koran', 'velta', 'draxis', 'nexus', 'lyria']) { const o = { low: 99, wide: 0, dropLow: 99 };
+      g.openMain(); g.level = id; g.startMission(false, true); g.frozen = true; o.phases = w.brief.phases.join();
+      while (w.brief && w.brief.phase !== 'tour') P.sim(0.05);
+      while (w.brief && w.brief.phase === 'tour') { w.brief.camera(g.cam); const c = g.cam.position; o.low = Math.min(o.low, c.y - w.ground(c.x, c.z)); if (w.brief.shot < 3) { const r = w.railAt(c.z); o.wide = Math.max(o.wide, Math.abs(c.x - r.x) / r.hw); } P.sim(0.1); }
+      while (w.brief && w.brief.phase === 'drop') { const f = w.flight.pos; if (w.brief.t > 0.1) o.dropLow = Math.min(o.dropLow, f.y - w.ground(f.x, f.z)); w.brief.camera(g.cam); const c = g.cam.position; o.low = Math.min(o.low, c.y - w.ground(c.x, c.z)); P.sim(0.1); }
+      o.z = Math.round(w.flight.railZ); o.dy = +(w.flight.pos.y - w.railAt(w.flight.pos.z).y).toFixed(1); o.low = +o.low.toFixed(1); o.wide = +o.wide.toFixed(2); o.dropLow = +o.dropLow.toFixed(1); g.frozen = false; out[id] = o; }
+    return out; });
+  for (const [id, o] of Object.entries(shots)) check(`${id}: the intro's cameras stay in the open and the Sunlance ends on the rail at the start`, o.phases === (id === 'koran' ? 'map,dossier,tour' : 'map,dossier,tour,drop') && o.low > 4 && o.wide < 0.8 && (id === 'koran' || o.dropLow > 20) && o.z < 0 && Math.abs(o.dy) < 2, JSON.stringify(o));
+  const lore = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world, o = {}; const count = () => g.archiveMenu().items.slice(0, 5).map((i) => i.label().replace(/\s+/g, ' ')).join('|');
+    g.openMain(); g.settings.cleared = []; o.fresh = count(); g.settings.cleared = ['koran']; o.one = count(); g.settings.cleared = ['koran', 'velta', 'draxis', 'nexus', 'lyria']; o.all = count(); g.settings.cleared = [];
+    g.level = 'velta'; g.world.skipBrief = true; g.startMission(false); g.frozen = true; o.won = g.endMenu(true).o.lines().map((l) => l[0]).slice(0, 3).join('|'); o.lost = g.endMenu(false).o.lines().map((l) => l[0]).slice(0, 2).join('|');
+    return o; });
+  check('the archive opens entry by entry as missions are flown, and a won mission shows what was found', /WORLDS 2 OF 6/.test(lore.fresh) && /GIANTS 1 OF 5/.test(lore.fresh) && /WORLDS 3 OF 6/.test(lore.one) && /WORLDS 6 OF 6\|FACTIONS 4 OF 4\|PEOPLE 4 OF 4\|SHIPS 7 OF 7\|GIANTS 5 OF 5/.test(lore.all) && /CRATED FOR DRAXIS/.test(lore.won) && !/CRATED/.test(lore.lost), JSON.stringify(lore));
+  // the 2D pages are drawn at every render size without an error
+  for (const res of [1, 2, 0]) {
+    await p.evaluate((res) => { const g = window.__palax.game; g.frozen = false; g.openMain(); g.world.skipBrief = false; g.setRes(res); g.settings.prologueSeen = false; g.level = 'koran'; g.startMission(false, true); }, res);
+    for (let i = 0; i < 4; i++) { await p.waitForTimeout(260); await p.evaluate(() => window.__palax.world.brief && window.__palax.world.brief.next()); }
+  }
+  check('the intro draws at all three render sizes', errors.length === 0, errors.slice(0, 2).join(' | '));
   await p.evaluate(() => { try { localStorage.clear(); } catch { /* ignore */ } });
   await p.close();
 }

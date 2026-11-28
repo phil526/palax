@@ -6,6 +6,7 @@ export interface Settings {
   paint: string; paints: string[]; // chosen paint scheme, and the ones earned so far
   cleared: string[]; best: Record<string, number>; // missions flown to the end, and the best score on each
   level: string; difficulty: number; // the mission PLAY starts, and 0 easy / 1 normal / 2 hard
+  intros: boolean; prologueSeen: boolean; // the mission intros are shown, and the prologue has been (it is shown once)
   upIsUp: boolean; // one-time flag: saved settings from before 'up is up' became the default are switched over once
 }
 
@@ -30,7 +31,7 @@ export function defaults(): Settings {
     res: 0, integer: false, sens: 1, mouseInvert: false, stickFlight: false, autoLevel: true,
     deadzone: 0.15, volume: 0.7, mouseMode: 0, keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)), shake: true,
     invertX: false, invertRoll: false, upIsUp: true, paint: 'white', paints: ['white'],
-    cleared: [], best: {}, level: 'koran', difficulty: 1,
+    cleared: [], best: {}, level: 'koran', difficulty: 1, intros: true, prologueSeen: false,
   };
 }
 
@@ -49,6 +50,7 @@ export function loadSettings(): Settings {
       if (!s.best || typeof s.best !== 'object') s.best = {};
       if (typeof s.level !== 'string') s.level = 'koran';
       if (![0, 1, 2].includes(s.difficulty)) s.difficulty = 1;
+      s.intros = s.intros !== false; s.prologueSeen = !!s.prologueSeen;
     }
   } catch { /* storage unavailable */ }
   return s;

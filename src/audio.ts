@@ -219,6 +219,28 @@ export class Audio {
     this.live++; src.onended = () => { this.live--; };
     src.start(now + delay);
   }
+  // One piece of music at a time: a new one, or none, fades the last one out.
+  private mus: { src: AudioBufferSourceNode; g: GainNode; name: string } | null = null;
+  get playing(): string | null { return this.mus ? this.mus.name : null; }
+  music(name: string | null, vol = 0.6): void {
+    this.played['music:' + name] = (this.played['music:' + name] ?? 0) + 1;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (this.mus) {
+      const m = this.mus; this.mus = null;
+      try { m.g.gain.cancelScheduledValues(now); m.g.gain.setValueAtTime(m.g.gain.value, now); m.g.gain.linearRampToValueAtTime(0, now + 0.4); m.src.stop(now + 0.45); } catch { /* already over */ }
+    }
+    const b = name ? this.bank.get(name)?.[0] : null;
+    if (!name || !b) return;
+    const src = ctx.createBufferSource(), g = ctx.createGain(), send = ctx.createGain();
+    src.buffer = b; g.gain.value = vol; send.gain.value = 0.22;
+    src.connect(g); g.connect(this.bus); g.connect(send); send.connect(this.verb);
+    const me = { src, g, name };
+    src.onended = () => { if (this.mus === me) this.mus = null; };
+    src.start(now + 0.02);
+    this.mus = me;
+  }
   // How loud the output is right now (tests read this).
   private tap: AnalyserNode | null = null; private tapBuf: Float32Array | null = null;
   meter(): { peak: number; rms: number; live: number; state: string } {
@@ -303,6 +325,8 @@ export class Audio {
   lockOn(): void { this.play('lockOn', { vol: 0.5, vary: 0, send: 0 }); }
   pickup(): void { this.play('pickup', { vol: 0.6, vary: 0 }); }
   ring(n: number): void { this.play('bell', { vol: 0.6, rate: 0.75 * Math.pow(1.122, n), vary: 0 }); }
+  sweep(): void { this.play('sweep', { vol: 0.5, vary: 0.08, send: 0.3 }); }
+  type(): void { this.play('type', { vol: 0.16, vary: 0.12, send: 0, gap: 0.045 }); }
   radio(): void { this.play('radio', { vol: 0.5, vary: 0, send: 0 }); }
   menu(): void { this.play('menu', { vol: 0.5, vary: 0, send: 0 }); }
   select(): void { this.play('select', { vol: 0.55, vary: 0, send: 0.05 }); }

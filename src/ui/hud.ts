@@ -327,7 +327,7 @@ export class Hud {
     if (touch) this.touch(inp);
   }
 
-  private touch(inp: Input): void {
+  touch(inp: Input): void {
     const s = inp.stick;
     this.frame(s.cx - 31, s.cy - 31, 62, 62, COL.steel);
     this.frame(s.cx - 30, s.cy - 30, 60, 60, COL.navy);

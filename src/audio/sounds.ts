@@ -299,6 +299,57 @@ const radio: Make = (seed) => {
   return done(mix([stat, 0.4], [click, 1], [click, 0.8, 0.12], [tone(0.05, 1180), 0.5, 0.14], [tone(0.07, 1560), 0.5, 0.2]), 0.55, 0.01);
 };
 
+// ---- music for the mission intro -----------------------------------------------------------------
+// A slow pad: detuned saws under a filter that opens, in and out over a second.
+const pad = (d: number, notes: number[], cut: number, att = 1.2): Buf => amp(
+  filt(mix(...notes.flatMap((f) => [[osc(d, f, 'saw'), 0.5], [osc(d, f * 1.006, 'saw'), 0.4], [osc(d, f * 0.5, 'tri'), 0.35]] as [Buf, number][])), 'lp', (t) => cut * (0.5 + 0.5 * Math.min(1, t / (d * 0.6))), 0.9),
+  (t) => Math.min(1, t / att) * Math.min(1, (d - t) / att));
+const drum = (r: () => number, big = 1): Buf => mix(
+  [amp(osc(0.7, slide(120 * big, 42, 0.07)), pluck(0.004, 0.2)), 1],
+  [amp(filt(noise(0.3, r), 'lp', slide(1800, 240, 0.05)), decay(0.05)), 0.5]);
+// The map and the briefing: a low drone, four slow chords in D minor, a far-off signal, a heartbeat.
+const themeA: Make = (seed) => {
+  const r = rng(seed), d = 23;
+  const drone = amp(mix([filt(osc(d, 73.42, 'saw'), 'lp', (t) => 150 + 90 * Math.sin(t * 0.5), 0.8), 0.7], [osc(d, 36.71), 0.6], [osc(d, 73.9, 'tri'), 0.3]), hump(d, 0.4));
+  const chords: number[][] = [[146.83, 174.61, 220], [116.54, 146.83, 174.61], [98, 116.54, 146.83], [110, 138.59, 164.81]];
+  const pads = mix(...chords.map((c, i) => [pad(6.4, c, 900 + i * 120), 1, 0.8 + i * 5.4] as [Buf, number, number]));
+  const pings = comb(mix(...([[880, 2.2], [1174.66, 6.8], [1046.5, 11.6], [932.33, 14.2], [880, 17.6], [1174.66, 19.4]] as [number, number][]).map(([f, t0]) => [bellNote(2.6, f, 0.7), 1, t0] as [Buf, number, number])), 0.34, 0.5, 0.45);
+  const beat = mix(...Array.from({ length: 8 }, (_, i) => [drum(r, 0.7), 1, 1.4 + i * 2.7] as [Buf, number, number]));
+  return done(mix([drone, 0.8], [pads, 0.55], [pings, 0.16], [beat, 0.5]), 0.72, 1.4);
+};
+// The fly-over: drums, a driving low string figure and a brass line over five bars, rising.
+const themeB: Make = (seed) => {
+  const r = rng(seed), b = 0.625;
+  const hits: [Buf, number, number][] = [];
+  for (let bar = 0; bar < 5; bar++) for (const q of [0, 1.5, 2, 3, 3.5]) hits.push([drum(r, q === 0 ? 1.15 : 0.9), q === 0 ? 1 : 0.7, (bar * 4 + q) * b]);
+  for (let i = 0; i < 8; i++) hits.push([drum(r, 1), 0.45 + i * 0.08, (20 + i * 0.25) * b]); // the roll into the title
+  const roots = [146.83, 116.54, 174.61, 130.81, 146.83];
+  const stab = (f: number): Buf => amp(filt(mix([osc(0.22, f, 'saw'), 0.6], [osc(0.22, f * 1.5, 'saw'), 0.3]), 'lp', 1500, 1.1), pluck(0.004, 0.07));
+  const strings: [Buf, number, number][] = [];
+  for (let bar = 0; bar < 5; bar++) for (let e = 0; e < 8; e++) strings.push([stab(roots[bar] * (e % 4 === 3 ? 1.5 : 1)), e % 2 ? 0.6 : 1, (bar * 4 + e * 0.5) * b]);
+  const tune: [number, number, number][] = [
+    [293.66, 0, 2], [349.23, 2, 1], [440, 3, 1], [466.16, 4, 2], [440, 6, 1], [349.23, 7, 1],
+    [440, 8, 2], [523.25, 10, 2], [392, 12, 2], [329.63, 14, 1], [392, 15, 1], [587.33, 16, 5.6],
+  ];
+  const horn = mix(...tune.map(([f, at, len]) => [mix([brass(len * b - 0.03, f), 1], [brass(len * b - 0.03, f * 0.5), 0.6]), 1, at * b] as [Buf, number, number]));
+  const chords: number[][] = [[146.83, 174.61, 220], [116.54, 146.83, 174.61], [87.31, 110, 130.81], [130.81, 164.81, 196], [146.83, 220, 293.66]];
+  const pads = mix(...chords.map((c, i) => [pad(i === 4 ? 4.2 : 3.0, c, 1300, 0.35), 1, i * 4 * b] as [Buf, number, number]));
+  const rise = amp(filt(noise(1.6, r), 'bp', line(700, 5200, 1.6), 1.2), line(0, 1, 1.6));
+  return done(mix([mix(...hits), 0.85], [mix(...strings), 0.3], [horn, 0.42], [pads, 0.4], [rise, 0.25, 20 * b - 0.2]), 0.75, 0.4);
+};
+// The mission card: one blow, a held chord and a bell on top.
+const titleHit: Make = (seed) => {
+  const r = rng(seed), d = 4.6;
+  const boom = amp(osc(2.8, slide(96, 33, 0.28)), pluck(0.004, 0.95));
+  const crash = amp(filt(noise(2.6, r), 'hp', 2300), decay(0.55));
+  const chord = amp(mix(...[146.83, 220, 293.66, 369.99, 440].map((f, i) => [brass(d - 0.6, f), i === 4 ? 0.6 : 1] as [Buf, number])), (t) => Math.exp(-t / 1.9));
+  return done(mix([boom, 1], [crash, 0.22], [chord, 0.34, 0.01], [bellNote(3, 1174.66, 1.1), 0.2, 0.02], [drum(r, 1.2), 0.9]), 0.86, 1.2);
+};
+// A cut from one shot to the next: air going by.
+const sweep: Make = (seed) => { const r = rng(seed), d = 0.9; return done(amp(filt(noise(d, r), 'bp', (t) => 320 + 2300 * Math.sin((Math.PI * t) / d), 1.1), hump(d, 1.4)), 0.5, 0.1); };
+// One letter of the briefing arriving on the screen.
+const type: Make = (seed) => { const r = rng(seed); return done(mix([amp(filt(noise(0.03, r), 'bp', 3100, 2.5), decay(0.004)), 1], [amp(osc(0.03, 1900), decay(0.006)), 0.3]), 0.5, 0.005); };
+
 // Looping beds for the engines and the wind.
 const bedWhite: Make = (seed) => noise(2, rng(seed));
 const bedBrown: Make = (seed) => norm(noise(2.5, rng(seed), 'brown'), 0.8);
@@ -313,7 +364,9 @@ export const RECIPES: Record<string, [Make, number]> = {
   shield: [shield, 2], charged: [charged, 1], blast: [blast, 2], radio: [radio, 1], beep: [beep, 1], buzz: [buzz, 1], deny: [deny, 1],
   bigExplosion: [bigExplosion, 3], spiral: [spiral, 2], bombAway: [bombAway, 1], bomb: [bomb, 1], clear: [clear, 1],
   thunder: [thunder, 2], crack: [crack, 2], klaxon: [klaxon, 1], roar: [roar, 2], slam: [slam, 2], crush: [crush, 2], servo: [servo, 1], charge: [charge, 1], breath: [breath, 1],
-  win: [win, 1], lose: [lose, 1],
+  win: [win, 1], lose: [lose, 1], sweep: [sweep, 1], type: [type, 2],
+  // the music is long, so it is built last
+  titleHit: [titleHit, 1], themeB: [themeB, 1], themeA: [themeA, 1],
 };
 export const ORDER = Object.keys(RECIPES);
 export function render(name: string, take: number): Buf { const [make] = RECIPES[name]; let h = 7; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0; return make(h + take * 1013); }

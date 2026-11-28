@@ -1,0 +1,176 @@
+import type { LevelId } from './level/level';
+
+// The story told round the missions: the prologue, what is said before each one, what is found
+// after it, and the archive.
+//
+// What the brief fixes: the Palax system and its six bodies, the orbital routes and hyperspace
+// corridors, Nero and the Sunlance, the Resistance, the three factions and their leaders, each
+// mission's job, and that Nero is looking for his missing squadron and for the hidden forces
+// pulling Palax apart. Lines marked `draft` below go beyond that. They are a STORY DRAFT to be
+// confirmed, changed or thrown away, not canon: how the five missions lead into one another, what
+// is found after each, the leaders' motives, and everything about Lyria and its signal.
+
+export interface Line { t: string; draft?: boolean }
+const B = (...t: string[]): Line[] => t.map((s) => ({ t: s }));
+const D = (...t: string[]): Line[] => t.map((s) => ({ t: s, draft: true }));
+
+// Shown once, before the first mission (and again from the archive). Each page is a few lines.
+export const PROLOGUE: string[][] = [
+  ['THE PALAX SYSTEM.', 'FIVE WORLDS UNDER ONE SUN, SOLARIS,', 'JOINED BY ORBITAL ROUTES', 'AND HYPERSPACE CORRIDORS.'],
+  ['THEN, ONE BY ONE, THE ROUTES BEGAN TO CLOSE.', 'RAIDERS ON KORAN. LIVING SHIPS OVER VELTA.', 'THE FORGES OF DRAXIS BURNING NIGHT AND DAY.'],
+  ['THE RESISTANCE SENT A SQUADRON TO FIND OUT', 'WHO WAS PULLING THE SYSTEM APART.', '', 'THE SQUADRON DID NOT COME BACK.'],
+  ['ONE PILOT IS STILL LOOKING FOR THEM.', '', 'NERO.', 'SUNLANCE N-01.'],
+];
+
+export interface Chapter {
+  story: string[];              // on the system map, before the mission (up to 70 letters a line)
+  world: string[];              // the world in two short lines (from the brief)
+  faction: string;
+  leader: { who: string; name: string; lines: string[] };
+  nero: string;                 // what Nero says to it
+  tour: string[];               // one line under each of the three fly-over shots, and one for the arena
+  debrief: string[];            // what is found afterwards: two lines on the results screen
+}
+
+export const STORY: Record<LevelId, Chapter> = {
+  koran: {
+    story: [
+      'THE SQUADRON\'S LAST KNOWN HEADING WAS THE KORAN FRONTIER.',
+      'THE DUST JACKALS HOLD THE CANYONS THERE NOW, AND THEY ARE FLYING',
+      'BETTER SHIPS THAN SCAVENGERS SHOULD HAVE. SOMEBODY IS SUPPLYING THEM.',
+      'RIXA KNOWS WHO. HER COMMAND RIG WAITS AT THE END OF THE CANYON.',
+    ],
+    world: ['ROCKY DESERT FRONTIER: RAIDERS,', 'MINING SETTLEMENTS AND DUST.'],
+    faction: 'DUST JACKALS',
+    leader: { who: 'rixa', name: 'RIXA "THE JACKAL"', lines: ['MERCENARY WARLORD. SHE FIGHTS FOR', 'WHOEVER PAYS, AND SOMEBODY IS PAYING.'] },
+    nero: 'IN AND OUT. ALL I WANT IS A NAME.',
+    tour: [
+      'THE OLD ORE ROADS. THE MINES SHUT WHEN THE ROUTES DID.',
+      'THE MINING BRIDGE, CUT BY THE JACKALS TO KEEP THE FRONTIER FOR THEMSELVES.',
+      'A RAIDER TOWN, BUILT FROM WHAT THE CONVOYS WERE CARRYING.',
+      'THE SCRAP-HAULER: RIXA\'S COMMAND RIG, AND HER THRONE.',
+    ],
+    debrief: ['IN THE WRECK: ENGINES THAT WERE', 'GROWN, NOT BUILT. VELTA GROWS THEM.'],
+  },
+  velta: {
+    story: [
+      'THE JACKALS\' ENGINES WERE GROWN ON VELTA, WHERE THE VERDANT ASCENDANCY',
+      'RAISES ITS SHIPS LIKE A CROP. A CONVOY OF LIVING SHIPS IS LEAVING THE',
+      'SKYROOT WITH A CARGO THE ASCENDANCY WANTS NOBODY TO SEE.',
+      'CATCH THE CONVOY. FIND OUT WHAT IT CARRIES, AND WHO IT IS FOR.',
+    ],
+    world: ['JUNGLE PLANET: GIANT TREES,', 'WATERFALLS AND BIO-TECHNOLOGY.'],
+    faction: 'VERDANT ASCENDANCY',
+    leader: { who: 'selaen', name: 'HIGH MATRON SELAEN', lines: ['SHE SPEAKS FOR THE ASCENDANCY. HER', 'SHIPS ARE ALIVE, AND LOYAL TO HER.'] },
+    nero: 'A FOREST THAT SHOOTS BACK. FINE.',
+    tour: [
+      'THE SKYROOT: TREES SO OLD THEY HAVE GROWN INTO ONE ANOTHER.',
+      'A LIVING ARK. THE ASCENDANCY DOES NOT BUILD ITS SHIPS. IT RAISES THEM.',
+      'THE BIO-SANCTUM, WHERE THE SEED CORES ARE KEPT.',
+      'THE THORN SPINE. IT HAS NEVER LEFT THE CORE IT GUARDS.',
+    ],
+    debrief: ['THE SEED CORE WAS A POWER SOURCE,', 'CRATED FOR DRAXIS AND THE LEGION.'],
+  },
+  draxis: {
+    story: [
+      'THE SEED CORE WAS BOUND FOR DRAXIS. IN ITS GREAT FOUNDRY THE OBSIDIAN',
+      'LEGION IS BUILDING SOMETHING THAT NEEDS A LIVING CORE TO RUN, AND IT',
+      'HAS BEEN ARMING THE JACKALS TO KEEP EVERY OTHER EYE ON THE FRONTIER.',
+      'BREAK THE FOUNDRY BEFORE WHAT IS INSIDE IT WALKS OUT.',
+    ],
+    world: ['VOLCANIC INDUSTRIAL WORLD,', 'HELD BY MILITARY FORCES.'],
+    faction: 'OBSIDIAN LEGION',
+    leader: { who: 'vorax', name: 'HIGH PRAETOR VORAX', lines: ['HE COMMANDS THE LEGION, AND THINKS', 'PALAX NEEDS ONE HAND TO RULE IT.'] },
+    nero: 'HOT, LOUD AND WELL DEFENDED. STAY LOW.',
+    tour: [
+      'THE FLAK LINE. NOTHING FLIES THIS VALLEY WITHOUT THE LEGION\'S LEAVE.',
+      'THE REACTOR TRENCH, WHICH FEEDS EVERY FORGE ON THE PLANET.',
+      'THE MECH FOUNDRY. WAR MACHINES, HALF BUILT, IN ROWS.',
+      'THE MAGMA TITAN. THE FOUNDRY WAS BUILT ROUND IT.',
+    ],
+    debrief: ['THE FOUNDRY IS DOWN, BUT ONE HULL', 'LEFT FIRST. IT IS BOUND FOR NEXUS.'],
+  },
+  nexus: {
+    story: [
+      'THE DREADNOUGHT IS OVER NEXUS, THE CAPITAL, AND THE LEGION HAS COME',
+      'WITH IT. WHOEVER HOLDS THE RING CITY HOLDS EVERY ROUTE IN THE SYSTEM.',
+      'THE DEFENCE GRID IS FAILING AND THE RESISTANCE HAS ONE SHIP CLOSE',
+      'ENOUGH TO MATTER. BREAK THROUGH THE RING AND BRING THE FLAGSHIP DOWN.',
+    ],
+    world: ['RINGED CAPITAL OF THE SYSTEM,', 'WITH ENORMOUS ORBITAL CITIES.'],
+    faction: 'OBSIDIAN LEGION',
+    leader: { who: 'vorax', name: 'HIGH PRAETOR VORAX', lines: ['HIS FLAGSHIP HANGS OVER THE', 'CAPITAL. HE IS ABOARD IT.'] },
+    nero: 'IF THE CAPITAL GOES, IT ALL GOES.',
+    tour: [
+      'THE TRAFFIC CORRIDORS. HALF OF PALAX PASSES THROUGH THE RING.',
+      'THE DOCKYARDS, WHERE THE CAPITAL\'S OWN SHIPS WERE CAUGHT AT ANCHOR.',
+      'THE SKYBRIDGES OF THE CAPITAL DISTRICT.',
+      'THE OBSIDIAN DREADNOUGHT, BROADSIDE ON, ITS MAIN GUN RUN OUT.',
+    ],
+    debrief: ['IN THE FLAGSHIP\'S LOG, EVERY ORDER', 'FOLLOWS A SIGNAL. FROM LYRIA.'],
+  },
+  lyria: {
+    story: [
+      'A SIGNAL NOBODY CAN PLACE IS COMING FROM UNDER THE ICE OF LYRIA.',
+      'IT WAS HEARD ON KORAN BEFORE THE RAIDS, ON VELTA BEFORE THE CONVOYS,',
+      'ON DRAXIS BEFORE THE FOUNDRY WAS LIT. THE SQUADRON WAS TRACING IT',
+      'WHEN IT VANISHED. FIND WHAT IS SENDING IT, AND SHUT IT DOWN.',
+    ],
+    world: ['FROZEN WORLD: GLACIERS, ICE', 'CAVERNS AND RESEARCH STATIONS.'],
+    faction: 'UNKNOWN',
+    leader: { who: 'signal', name: 'UNKNOWN SIGNAL', lines: ['NO SHIP, NO FLAG AND NO VOICE.', 'ONLY THE SIGNAL, REPEATING.'] },
+    nero: 'THEY CAME THIS WAY. SO DO I.',
+    tour: [
+      'LYRIA. THE RESEARCH TEAMS LEFT WHEN THE ROUTES CLOSED.',
+      'UNDER THE GLACIER, THE ICE IS OLDER THAN THE COLONIES.',
+      'THE STATION WAS ABANDONED. ITS GUNS WERE NOT.',
+      'THE SOURCE. NOBODY IN PALAX BUILT THIS.',
+    ],
+    debrief: ['ITS LAST BURST WAS NOT AIMED AT', 'ANY WORLD IN PALAX. IT WENT OUT.'],
+  },
+};
+
+// ---- the archive ------------------------------------------------------------------------------
+// An entry opens when its mission does (`after` is the mission that must be flown first, or
+// nothing). Plain lines are the brief's; draft lines are this build's story draft.
+export interface Entry { name: string; sub: string; after?: LevelId; lines: Line[] }
+export interface Shelf { name: string; entries: Entry[] }
+
+export const ARCHIVE: Shelf[] = [
+  { name: 'WORLDS', entries: [
+    { name: 'SOLARIS', sub: 'THE SUN', lines: B('THE CENTRAL STAR THAT POWERS THE SYSTEM.', 'BRIGHT GOLD, ORANGE AND SOLAR PLASMA.', 'THE WORLDS ARE JOINED BY ORBITAL ROUTES', 'AND HYPERSPACE CORRIDORS.') },
+    { name: 'KORAN', sub: 'DESERT FRONTIER', lines: [...B('ROCKY DESERT FRONTIER OF RAIDERS AND', 'MINING SETTLEMENTS. SANDSTONE, RUST AND DUST.', 'HELD BY THE DUST JACKALS.'), ...D('THE MINES SHUT WHEN THE ROUTES CLOSED, AND', 'THE JACKALS TOOK WHAT WAS LEFT.')] },
+    { name: 'VELTA', sub: 'JUNGLE WORLD', after: 'koran', lines: [...B('JUNGLE PLANET OF GIANT TREES, WATERFALLS AND', 'BIO-TECHNOLOGY. HOME OF THE VERDANT ASCENDANCY.'), ...D('ITS OLDEST TREES HAVE GROWN INTO ONE ANOTHER:', 'THE SKYROOT. SHIPS ARE RAISED HERE, NOT BUILT.')] },
+    { name: 'DRAXIS', sub: 'FORGE WORLD', after: 'velta', lines: [...B('VOLCANIC INDUSTRIAL WORLD CONTROLLED BY', 'MILITARY FORCES: BLACK IRON, MAGMA AND FOUNDRIES.', 'SEAT OF THE OBSIDIAN LEGION.'), ...D('ONE REACTOR TRENCH FEEDS EVERY FORGE ON IT.')] },
+    { name: 'NEXUS', sub: 'THE CAPITAL', after: 'draxis', lines: [...B('RINGED PLANETARY CAPITAL WITH ENORMOUS', 'ORBITAL CITIES, TRAFFIC CORRIDORS AND DOCKYARDS.'), ...D('EVERY ROUTE IN PALAX RUNS THROUGH THE RING.', 'WHOEVER HOLDS IT HOLDS THE SYSTEM.')] },
+    { name: 'LYRIA', sub: 'ICE WORLD', after: 'nexus', lines: [...B('FROZEN WORLD OF GLACIERS, ICE CAVERNS AND', 'RESEARCH STATIONS.'), ...D('THE STATIONS WERE ABANDONED WHEN THE ROUTES', 'CLOSED. SOMETHING UNDER THE ICE IS STILL', 'TRANSMITTING.')] },
+  ] },
+  { name: 'FACTIONS', entries: [
+    { name: 'PALAX RESISTANCE', sub: 'NERO\'S SIDE', lines: [...B('NERO\'S AFFILIATION. WHITE, GRAPHITE, AMBER AND', 'CYAN, UNDER A TRIANGULAR INSIGNIA.'), ...D('IT SENT A SQUADRON TO FIND WHO WAS CLOSING', 'THE ROUTES. THE SQUADRON HAS NOT COME BACK.')] },
+    { name: 'DUST JACKALS', sub: 'KORAN', lines: [...B('DESERT RAIDERS, MERCENARIES AND SCAVENGERS.', 'FAST FIGHTERS, DRONES, IMPROVISED WEAPONS,', 'HEAVY TRANSPORTS AND CANYON AMBUSHES.', 'LED BY RIXA "THE JACKAL".')] },
+    { name: 'VERDANT ASCENDANCY', sub: 'VELTA', after: 'koran', lines: [...B('BIO-TECHNOLOGICAL FACTION OF ORGANIC', 'SPACECRAFT, LIVING ARMOUR AND ADVANCED ENERGY', 'SYSTEMS. LED BY HIGH MATRON SELAEN.'), ...D('IT SELLS WHAT IT GROWS, AND DOES NOT ASK WHY.')] },
+    { name: 'OBSIDIAN LEGION', sub: 'DRAXIS', after: 'velta', lines: [...B('MILITARISTIC INDUSTRIAL EMPIRE OF HEAVILY', 'ARMOURED SHIPS, LARGE WAR MACHINES AND MASSIVE', 'FOUNDRIES. LED BY HIGH PRAETOR VORAX.'), ...D('IT ARMED THE JACKALS TO KEEP EVERY EYE ON THE', 'FRONTIER WHILE IT BUILT A FLAGSHIP.')] },
+  ] },
+  { name: 'PEOPLE', entries: [
+    { name: 'NERO', sub: 'RESISTANCE PILOT', lines: B('AN ELITE PILOT AND A RELUCTANT LEADER, WITH A', 'REBELLIOUS STREAK. HE FLIES THE SUNLANCE N-01.', 'HE IS LOOKING FOR HIS MISSING SQUADRON, AND FOR', 'THE HIDDEN FORCES PULLING PALAX APART.') },
+    { name: 'RIXA "THE JACKAL"', sub: 'DUST JACKALS', lines: [...B('MERCENARY WARLORD OF THE DUST JACKALS.'), ...D('SHE COMMANDS FROM THE SCRAP-HAULER AND FIGHTS', 'FOR WHOEVER PAYS.')] },
+    { name: 'HIGH MATRON SELAEN', sub: 'VERDANT ASCENDANCY', after: 'koran', lines: [...B('LEADER OF THE VERDANT ASCENDANCY.'), ...D('SHE SPEAKS FOR THE ASCENDANCY. ITS LIVING SHIPS', 'ANSWER TO HER.')] },
+    { name: 'HIGH PRAETOR VORAX', sub: 'OBSIDIAN LEGION', after: 'velta', lines: [...B('LEADER OF THE OBSIDIAN LEGION.'), ...D('HE THINKS PALAX NEEDS ONE HAND TO RULE IT, AND', 'MEANS IT TO BE HIS. HE FLIES HIS FLAG FROM THE', 'OBSIDIAN DREADNOUGHT.')] },
+  ] },
+  { name: 'SHIPS', entries: [
+    { name: 'SUNLANCE N-01', sub: 'INTERCEPTOR', lines: B('A COMPACT, AGGRESSIVE SINGLE-SEAT INTERCEPTOR.', 'LONG POINTED NOSE, SWEPT VARIABLE WINGS, TWIN', 'PULSE ENGINES BURNING CYAN, AMBER CANOPY.', 'ABOUT 15.8 METRES LONG.') },
+    { name: 'SANDSTING', sub: 'JACKAL INTERCEPTOR', lines: B('THE DUST JACKALS\' OWN FIGHTER: PATCHWORK TAN', 'AND ORANGE ARMOUR, A LONG NOSE, SWEPT WINGS', 'AND EXPOSED ENGINES.') },
+    { name: 'RAZORWING', sub: 'INTERCEPTOR', lines: B('DARK GUNMETAL, SHARP SWEPT WINGS, ANGULAR FINS', 'AND RED MARKINGS. SMALL, SHARP AND FAST.') },
+    { name: 'HUNTER COMBAT DRONE', sub: 'AUTONOMOUS', lines: B('A COMPACT DRONE WITH ONE ROUND RED SENSOR,', 'WING-LIKE STABILISERS AND GUN PODS.', 'THEY HUNT IN SWARMS.') },
+    { name: 'JACKAL HEAVY GUNSHIP', sub: 'DUST JACKALS', lines: B('A LARGE ARMOURED VESSEL IN DARK RED AND', 'GRAPHITE: A MASSIVE SLAB OF A HULL, TWIN', 'FORWARD PLASMA CANNONS, MISSILES, BIG ENGINES.') },
+    { name: 'SCYTHE ENERGY SHIP', sub: 'BEAM CRAFT', after: 'velta', lines: B('CURVED AND ALMOST INSECT-LIKE: TWO HUGE BLADE', 'WINGS ROUND A RED EMITTER. IT CHARGES, FIRES A', 'BEAM AND MOVES TO A NEW PLACE.') },
+    { name: 'PHASE HUNTER', sub: 'ELITE STEALTH', after: 'draxis', lines: B('A SINISTER ELITE STEALTH FIGHTER: HOOKED WINGS,', 'BLACK ARMOUR, THIN RED LINES OF ENERGY.', 'IT CLOAKS, AND COMES BACK SOMEWHERE ELSE.') },
+  ] },
+  { name: 'GIANTS', entries: [
+    { name: 'SCRAP-HAULER', sub: 'COMMAND RIG', lines: [...B('AN ENORMOUS ARMOURED INDUSTRIAL VEHICLE, AND', 'THE DUST JACKALS\' COMMAND PLATFORM.'), ...D('RIXA RULES THE FRONTIER FROM ITS DECK.')] },
+    { name: 'THORN SPINE', sub: 'SEED CORE KEEPER', after: 'koran', lines: [...B('A LARGE ORGANIC ENERGY CRAFT THAT GUARDS THE', 'SEED CORE ON VELTA.'), ...D('IT IS ROOTED OVER THE CORE AND HAS NEVER', 'LEFT IT.')] },
+    { name: 'MAGMA TITAN', sub: 'WAR MECH', after: 'velta', lines: [...B('A GIGANTIC INDUSTRIAL WAR MECH: THICK ANGULAR', 'ARMOUR, HUGE LIMBS, BRIGHT MAGMA CRACKS.'), ...D('THE DRAXIS FOUNDRY WAS BUILT ROUND IT.')] },
+    { name: 'OBSIDIAN DREADNOUGHT', sub: 'FLAGSHIP', after: 'draxis', lines: [...B('A MASSIVE FLAGSHIP WITH ARMOURED SECTIONS,', 'SHIELD GENERATORS, EXTERNAL TURRETS AND A', 'CENTRAL CORE.'), ...D('BUILT ON DRAXIS IN SECRET. IT NEEDED A LIVING', 'CORE TO RUN.')] },
+    { name: 'SIGNAL CORE', sub: 'ORIGIN UNKNOWN', after: 'nexus', lines: D('AN OBELISK OF OLD ICE UNDER LYRIA, WITH A', 'HEART OF LIGHT. IT WAS SENDING BEFORE THE', 'ROUTES CLOSED. NOBODY IN PALAX BUILT IT.') },
+  ] },
+];

@@ -12,6 +12,7 @@ import { LANE, routeAt, setTerrain } from '../level/terrain';
 import { BoltRenderer, PLASMA, Particles } from '../render/effects';
 import { setTheme, shared, voxMaterial } from '../render/materials';
 import { Boss, makeBoss } from './bosses';
+import { Briefing, Phase } from './briefing';
 import { Enemy, Entry } from './enemies';
 import { Flight, RailPoint } from './flight';
 import { Fx } from './fx';
@@ -84,7 +85,7 @@ export class World {
   got: { kind: PickupKind; t: number } = { kind: 'bomb', t: 0 }; // the pick-up just collected (HUD icon)
   private pickupMat = voxMaterial({ unlit: true, fogAmt: 0.5 });
   private pickupGeo: Record<string, THREE.BufferGeometry> = {};
-  private trailL = new THREE.Vector3(); private trailR = new THREE.Vector3(); private trailInit = false;
+  private trailL = new THREE.Vector3(); private trailR = new THREE.Vector3(); trailInit = false;
   private dustT = 0; private wasBoost = false; private msgZone = -1;
   // the ship's looks
   private bankVis = 0; private bankV = 0; private noseVis = 0; private sweepVis = 0; private flameLen = 1; private boostFlare = 0;
@@ -202,7 +203,7 @@ export class World {
     if (!keep) { this.introSeen = false; this.rolls = 0; this.deflects = 0; this.rollHints = 0; }
     this.rollHintT = 0;
     this.neroMesh.visible = false; this.rig.head.visible = true; // aboard
-    this.cine = null; this.launch = null; this.lapT = 0; this.tipInit = false; this.boostFlare = 0;
+    this.cine = null; this.launch = null; if (this.brief) this.audio.music(null); this.brief = null; this.briefEnd = null; this.lapT = 0; this.tipInit = false; this.boostFlare = 0;
     this.boss.reset(keep && this.introSeen);
     this.pw.reset(keep, keep ? CHECKPOINT.z : -1e9);
     this.hp = this.pw.maxHp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
@@ -377,6 +378,7 @@ export class World {
     this.warn = '';
     this.audio.listen(this.flight.pos, this.flight.right);
     this.audio.ambience(this.storm, 1);
+    if (this.brief) { this.stepBrief(dt, c); return; }
     if (this.launch) { this.stepLaunch(dt, c); return; }
     if (this.cine) { this.stepIntro(dt, c); return; }
     if (this.playerAlive && this.freezePlayer) {
@@ -1161,6 +1163,35 @@ export class World {
   }
   // Clear the board for the menu scene.
   menuReset(): void { this.particles.clear(); this.fx.reset(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.menuPose(); }
+
+  // ---- mission intro: the story, the briefing, a look at the world, and the drop onto the rail ----
+  brief: Briefing | null = null;
+  skipBrief = false; // tests
+  briefEnd: (() => void) | null = null; // what follows it (the launch off the pad, on Koran)
+  startBrief(o: { prologue: boolean; drop: boolean; only?: Phase[] }, then: (() => void) | null = null): boolean {
+    if (this.skipBrief) return false;
+    this.particles.clear();
+    this.briefEnd = then;
+    this.brief = new Briefing(this, o);
+    return true;
+  }
+  private stepBrief(dt: number, c: Controls): void {
+    const b = this.brief!;
+    b.update(dt, c);
+    this.fx.update(dt);
+    this.particles.update(dt);
+    this.syncShip(dt);
+    this.radioT = 0; this.bannerT = 0; this.noticeT = 0; this.hurtFlash = 0;
+    const drop = !b.done && b.phase === 'drop';
+    this.audio.engine(drop ? 200 : 0, drop && this.flight.boosting, drop);
+    if (b.done) {
+      this.brief = null; this.syncShip(0);
+      const then = this.briefEnd; this.briefEnd = null;
+      if (then) then();
+    }
+  }
+  // the ship's exhaust and trails while the intro flies it
+  dropFx(dt: number): void { this.effects(dt); }
 
   // ---- launch: spool up on the pad, lift, and away down the canyon ------------------------------
   skipLaunch = false; // tests

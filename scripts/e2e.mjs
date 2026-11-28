@@ -474,7 +474,7 @@ await p.waitForFunction(() => window.__palax.game.audio.progress >= 1, null, { t
 const sb = await ev(() => { const a = window.__palax.game.audio; let takes = 0, bad = 0, quiet = 0, secs = 0; const names = [];
   for (const [name, list] of a.raw) { names.push(name); for (const x of list) { takes++; secs += x.length / 32000; let pk = 0, nan = 0; for (let i = 0; i < x.length; i++) { const v = x[i]; if (!(v === v)) nan++; pk = Math.max(pk, Math.abs(v)); } if (nan || pk > 1) bad++; if (pk < 0.3) quiet++; } }
   return { names: names.length, takes, bad, quiet, secs: Math.round(secs), threaded: !a.slicing, state: a.meter().state, loaded: [...a.bank.values()].reduce((n, l) => n + l.length, 0) }; });
-check('sound bank: 46 sounds in 80 takes, built off the main thread, none silent or over level, loaded into the mixer', sb.names === 46 && sb.takes === 80 && sb.bad === 0 && sb.quiet === 0 && sb.loaded === 80 && sb.threaded && sb.state === 'running', JSON.stringify(sb));
+check('sound bank: 51 sounds in 86 takes, built off the main thread, none silent or over level, loaded into the mixer', sb.names === 51 && sb.takes === 86 && sb.bad === 0 && sb.quiet === 0 && sb.loaded === 86 && sb.threaded && sb.state === 'running', JSON.stringify(sb));
 await fresh();
 const sp = await ev(() => { const P = window.__palax, w = P.world, a = P.game.audio, f = w.flight; w.god = true; a.played = {};
   const log = []; const play = a.play.bind(a); a.play = (name, o = {}) => { log.push({ name, p: o.p ? [o.p.x, o.p.y, o.p.z] : null, pan: o.pan ?? 0 }); return play(name, o); };

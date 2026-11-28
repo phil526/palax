@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15, 28 November 2026
+
+Longer mission intros, a backstory and an archive.
+
+- Every mission opens with an intro of about 40 seconds: the system map with the story so far, a briefing on the world and whoever holds it, a fly-over of the level in four shots, and the Sunlance dropping onto the rail under the mission card. Koran keeps its lift-off from the pad.
+- A prologue before the first mission, shown once: the Palax system, the routes closing, the squadron that did not come back.
+- Fire moves the intro on a part, pause skips all of it, and Settings has a MISSION INTROS switch. Restarts and retries go straight in.
+- Intro music: a slow theme, a faster one with drums, and a hit under the mission card. Computed, like the other sounds (51 now).
+- Two lines on the results screen after a win say what was found, and lead to the next mission.
+- ARCHIVE on the main menu: 26 entries on worlds, factions, people, ships and giants that open as missions are flown, and the prologue to watch again.
+- The story beyond the brief is a draft, kept apart from the brief's own lines in `src/story.ts` and starred in the archive.
+- Pixel planets, drawn by the game: Koran, Velta, Draxis, Nexus with its ring, Lyria and Solaris.
+- 11 new automated checks (58 on the campaign); every fly-over shot was looked at on all five worlds.
+
 ## 0.14, 28 November 2026
 
 The rest of the game: four more worlds, four more bosses, a campaign.
