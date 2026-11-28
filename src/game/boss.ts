@@ -8,7 +8,8 @@ import {
 } from '../entities/scraphauler';
 import { VoxModel } from '../render/voxel';
 import { voxMaterial } from '../render/materials';
-import { AABB, BOSS_POS } from '../level/koran';
+import { AABB, BOSS_POS } from '../level/level';
+import type { BoltRenderer } from '../render/effects';
 import { Enemy } from './enemies';
 import { D2R, Target, clamp, ease, rand } from './types';
 import type { World } from './world';
@@ -71,6 +72,39 @@ export class ScrapHauler {
   private base = BOSS_POS.clone();
   origin = BOSS_POS.clone();
   colours: number[];
+  // what the world, the HUD and the cameras ask of any boss
+  ringR = 196; ringY = 118; lapR = 215; lapY = 150; introDur = 7.4;
+  dyingText = 'COMMAND CORE CRITICAL'; doneText = 'RIG DESTROYED';
+  get nodes(): Target[] { return this.turrets; }
+  get extras(): THREE.Object3D[] { return this.turrets.map((t) => t.group); }
+  get objective(): string { return this.state === 'core' ? 'DESTROY THE COMMAND CORE' : 'DESTROY BOTH RIG TURRETS'; }
+  get hum(): number { return 0.7 + Math.min(1, Math.abs(this.driveV) / 8) * 0.5 + (this.rage ? 0.3 : 0); }
+  // where an escort drone lifts off: the rig's deck
+  escort(i: number, n: number, out: THREE.Vector3): void { out.set(this.origin.x + (i - (n - 1) / 2) * 34, this.origin.y + 62 * RS, this.origin.z + 30 * RS); }
+  draw(_r: BoltRenderer): void { /* nothing of the rig's is drawn with lines */ }
+  dispose(): void {
+    for (const g of [this.group, this.field, ...this.extras]) g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+  }
+  // Boss intro in three shots: the rig looming ahead, the jaw and eyes, then the whole machine.
+  introShot(t: number, c: THREE.PerspectiveCamera): void {
+    const o = this.origin;
+    const sm = (k: number) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+    let px: number, py: number, pz: number, lx = 0, ly = 48, lz = -50, fov = 46;
+    if (t < 2.3) {
+      const k = sm(t / 2.3);
+      px = 170 - 60 * k; py = 16 + 16 * k; pz = -290 + 50 * k; lz = -60;
+    } else if (t < 4.3) {
+      const k = sm((t - 2.3) / 2);
+      px = -62 + 18 * k; py = 24 + 8 * k; pz = -205 + 20 * k; ly = 44; lz = -92; fov = 50;
+      if (t > 2.4 && t < 3.7) { px += (Math.random() - 0.5) * 2.4; py += (Math.random() - 0.5) * 2.4; } // the roar shakes the camera
+    } else {
+      const k = sm((t - 4.3) / 3.1), a = 1.0 - 0.62 * k, r = 285 - 30 * k;
+      px = Math.sin(a) * r; py = 130 - 26 * k; pz = -Math.cos(a) * r; ly = 52; lz = -6; fov = 50;
+    }
+    const S = RS; // the shots were framed on the rig at its model size
+    c.position.set(o.x + px * S, o.y + py * S, o.z + pz * S); c.up.set(0, 1, 0); c.lookAt(o.x + lx * S, o.y + ly * S, o.z + lz * S);
+    if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); }
+  }
 
   constructor(private w: World) {
     const o = this.origin;

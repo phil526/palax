@@ -1,4 +1,4 @@
-import { KORAN_PALETTE, css } from '../palette';
+import { C, D, KORAN_PALETTE, L, V, css } from '../palette';
 
 // Radio portraits, 40 x 40. Each character is an index into KORAN_PALETTE (base 36).
 // They are Philip's own concept art (Nero character sheet, enemy factions compendium)
@@ -11,9 +11,51 @@ const DATA: Record<string, string> = {
 
 const cache = new Map<string, HTMLCanvasElement>();
 
+// The leaders of the other worlds have no concept portrait yet. Until there is one, each is drawn
+// here as a masked bust in the faction's colours: a suggestion, not canon.
+interface Bust { bg: number[]; robe: number; robeHi: number; mask: number; maskLo: number; hood: number; eye: number; crest: 'thorns' | 'horns' | 'signal' }
+const BUSTS: Record<string, Bust> = {
+  selaen: { bg: [V.emerald, V.moss], robe: V.leafHi, robeHi: C.pale, mask: C.pale, maskLo: V.leafHi, hood: V.emerald, eye: V.violetHi, crest: 'thorns' },
+  vorax: { bg: [D.obsidian, D.plum], robe: C.graphite, robeHi: D.iron, mask: C.graphite, maskLo: D.obsidian, hood: D.obsidian, eye: C.magma, crest: 'horns' },
+  signal: { bg: [L.deep, L.rock], robe: L.ice1, robeHi: L.aurora, mask: L.deep, maskLo: L.deep, hood: L.rock, eye: L.aurora, crest: 'signal' },
+};
+function bust(g: CanvasRenderingContext2D, o: Bust): void {
+  const px = (x: number, y: number, col: number, w = 1, h = 1) => { g.fillStyle = css(col); g.fillRect(x, y, w, h); };
+  for (let y = 0; y < 40; y++) px(0, y, o.bg[(y >> 1) % 4 === 0 ? 1 : 0], 40, 1);
+  if (o.crest === 'signal') { // nobody has seen who sends it: only the signal itself
+    for (let r = 3; r <= 18; r += 5) for (let k = -r; k <= r; k++) { const q = r - Math.abs(k); px(20 + k, 20 - q, r === 3 ? o.eye : o.robe); px(20 + k, 20 + q, r === 3 ? o.eye : o.robe); }
+    px(18, 18, o.eye, 4, 4); px(19, 19, C.pale, 2, 2);
+    for (let x = 2; x < 38; x += 2) px(x, 35 + Math.round(Math.sin(x * 0.9) * 2.4), o.robeHi);
+    return;
+  }
+  // shoulders and collar
+  for (let y = 29; y < 40; y++) { const hw = 7 + (y - 29) * 1.6; px(Math.round(20 - hw), y, o.robe, Math.round(hw * 2), 1); px(Math.round(20 - hw), y, o.robeHi, 2, 1); px(Math.round(20 + hw) - 2, y, o.robeHi, 2, 1); }
+  px(16, 27, o.hood, 8, 4); px(19, 31, o.robeHi, 2, 9);
+  // hood, mask and eyes
+  for (let y = 6; y < 28; y++) { const k = (y - 17) / 11, hw = Math.round(9.5 * Math.sqrt(Math.max(0, 1 - k * k))); px(20 - hw, y, o.hood, hw * 2, 1); }
+  for (let y = 10; y < 27; y++) { const k = (y - 17.5) / 9.5, hw = Math.round(6 * Math.sqrt(Math.max(0, 1 - k * k)) * (y > 20 ? 1 - (y - 20) * 0.09 : 1)); px(20 - hw, y, o.mask, hw * 2, 1); px(20, y, o.maskLo, hw, 1); }
+  px(15, 16, o.eye, 3, 1); px(22, 16, o.eye, 3, 1); px(16, 17, o.eye, 2, 1); px(22, 17, o.eye, 2, 1);
+  px(19, 21, o.maskLo, 2, 3); px(18, 25, o.hood, 4, 1);
+  if (o.crest === 'thorns') { // a crown of thorn and leaf
+    for (const [x, h] of [[20, 9], [15, 6], [24, 6], [11, 4], [28, 4]]) { px(x - 1, 7 - h, o.robeHi, 2, h + 1); px(x - 1, 7 - h, o.robe, 1, 2); }
+    px(13, 7, o.robe, 14, 2); px(19, 8, o.eye, 2, 2);
+  } else { // a black helm: two horns and a slit of fire
+    for (let k = 0; k < 8; k++) { px(9 - Math.round(k * 0.5), 12 - k, o.robeHi, 3, 1); px(28 + Math.round(k * 0.5), 12 - k, o.robeHi, 3, 1); }
+    px(12, 9, o.hood, 16, 5); px(19, 3, o.robeHi, 2, 8); px(14, 15, o.hood, 12, 1); px(14, 18, o.hood, 12, 1);
+    px(14, 16, o.eye, 12, 2); px(19, 16, C.yellow, 2, 2);
+    for (const x of [17, 20, 23]) px(x, 22, o.hood, 1, 4);
+  }
+}
+
 export function portrait(who: string): HTMLCanvasElement | null {
   const d = DATA[who];
-  if (!d) return null;
+  if (!d) {
+    const o = BUSTS[who];
+    if (!o) return null;
+    let b = cache.get(who);
+    if (!b) { b = document.createElement('canvas'); b.width = b.height = PORTRAIT_SIZE; bust(b.getContext('2d')!, o); cache.set(who, b); }
+    return b;
+  }
   let c = cache.get(who);
   if (c) return c;
   c = document.createElement('canvas'); c.width = c.height = PORTRAIT_SIZE;

@@ -2,46 +2,16 @@ import * as THREE from 'three';
 import { C } from '../palette';
 import { JACKAL_MARK } from '../entities/models';
 import { VoxModel } from '../render/voxel';
-import { terrainMaterial, voxMaterial } from '../render/materials';
-import { LANE, PAD, Terrain, routeAt } from './terrain';
-
-export interface AABB { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
-// A piece of the scenery that moves: rotors, pump jacks, hanging loads, cable buckets, blinking lamps.
-interface Mover { mesh: THREE.Mesh; kind: 'spin' | 'rock' | 'swing' | 'slide' | 'blink'; speed: number; amp: number; phase: number; x0: number }
-
-export const ZONES = [
-  { name: 'CANYON RIM', z: -600 },
-  { name: 'NARROW CANYON', z: 900 },
-  { name: 'BROKEN MINING BRIDGE', z: 2350 },
-  { name: 'RAIDER OUTPOST', z: 3350 },
-  { name: 'DUST STORM', z: 4450 },
-  { name: 'SCRAP-HAULER ARENA', z: 5780 },
-];
-
-export const BOSS_POS = new THREE.Vector3(0, 12, 6430);
-export const START = new THREE.Vector3(0, 310, -60);
-export const CHECKPOINT = new THREE.Vector3(0, 150, 5560);
-export const STORM = { z0: 4420, z1: 5720 };
-export const FLAK = { z0: 950, z1: 5700, y: 272 };
-export const BOUNDS = { x: 590, z0: -470, z1: 7000, y: 540 };
+import { Scenery } from './scene';
+import { LANE, PAD, routeAt } from './terrain';
 
 // Koran — Canyon Run: terrain plus box-built industrial structures.
-export class Koran {
-  terrain = new Terrain();
-  group = new THREE.Group();
-  solids: AABB[] = [];
-  private buckets = new Map<number, AABB[]>();
+export class Koran extends Scenery {
   turretBridge = new THREE.Vector3();
   turretOutpost = new THREE.Vector3();
-  padPos = new THREE.Vector3(PAD.x, PAD.y, PAD.z);
-  private mat = voxMaterial();
-  private rockMat = terrainMaterial();
-  private farMat = voxMaterial({ unlit: true, rim: 0 }); // storm silhouettes: flat and dark, so only their outline reads
-  movers: Mover[] = [];
-  private blinkA = new VoxModel(); private blinkB = new VoxModel();
 
   constructor() {
-    this.group.add(this.terrain.group);
+    super();
     this.buildRim();
     this.buildNarrows();
     this.buildBridge();
@@ -50,65 +20,8 @@ export class Koran {
     this.buildArena();
     this.dress();
     this.dressWide();
-    for (const [m, ph] of [[this.blinkA, 0], [this.blinkB, 0.5]] as [VoxModel, number][]) if (m.boxes.length) this.mover(m, 0, 0, 0, 'blink', 0.85, 0.5, ph);
-    this.animate(0);
-  }
-
-  private mover(m: VoxModel, x: number, y: number, z: number, kind: Mover['kind'], speed: number, amp = 0, phase = 0): void {
-    const mesh = m.mesh(this.mat, 1);
-    mesh.position.set(x, y, z);
-    this.group.add(mesh);
-    this.movers.push({ mesh, kind, speed, amp, phase, x0: x });
-  }
-
-  // Turn the rotors, rock the pumps, swing the loads. Looks only: none of it can be hit.
-  animate(t: number): void {
-    for (const m of this.movers) {
-      const a = t * m.speed + m.phase;
-      if (m.kind === 'spin') m.mesh.rotation.z = a;
-      else if (m.kind === 'rock') m.mesh.rotation.x = Math.sin(a) * m.amp;
-      else if (m.kind === 'swing') m.mesh.rotation.z = Math.sin(a) * m.amp;
-      else if (m.kind === 'slide') m.mesh.position.x = m.x0 + Math.sin(a) * m.amp;
-      else m.mesh.visible = a - Math.floor(a) < m.amp;
-    }
-  }
-
-  private g(x: number, z: number): number { return this.terrain.heightAt(x, z); }
-
-  // First x from the route centre outward where the ground rises above minH.
-  private wallX(z: number, side: number, minH: number): number {
-    const p = routeAt(z);
-    for (let d = 0; d < 540; d += 6) { const x = p.cx + side * d; if (this.g(x, z) > minH) return x; }
-    return p.cx + side * 540;
-  }
-
-  private commit(m: VoxModel, rock = false): void {
-    if (!m.boxes.length) return;
-    const mesh = m.mesh(rock ? this.rockMat : this.mat, 1);
-    mesh.matrixAutoUpdate = false;
-    this.group.add(mesh);
-    for (const b of m.boxes) {
-      if (!b.solid) continue;
-      const a: AABB = { x0: b.x - b.w / 2, x1: b.x + b.w / 2, y0: b.y - b.h / 2, y1: b.y + b.h / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 };
-      this.addSolid(a);
-    }
-  }
-
-  addSolid(a: AABB): void {
-    this.solids.push(a);
-    for (let k = Math.floor(a.z0 / 120); k <= Math.floor(a.z1 / 120); k++) {
-      let l = this.buckets.get(k); if (!l) { l = []; this.buckets.set(k, l); } l.push(a);
-    }
-  }
-
-  // Structure box overlapping a sphere, if any.
-  solidAt(x: number, y: number, z: number, r: number): AABB | null {
-    const l = this.buckets.get(Math.floor(z / 120));
-    if (!l) return null;
-    for (const a of l) {
-      if (x > a.x0 - r && x < a.x1 + r && y > a.y0 - r && y < a.y1 + r && z > a.z0 - r && z < a.z1 + r) return a;
-    }
-    return null;
+    this.turrets.push({ pos: this.turretBridge, enc: 2 }, { pos: this.turretOutpost, enc: 3 });
+    this.finish();
   }
 
   // ---- reusable pieces ---------------------------------------------------

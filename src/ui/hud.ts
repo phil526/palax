@@ -173,7 +173,7 @@ export class Hud {
     }
 
     // --- top left: title and armour
-    this.text('PALAX / KORAN', 6, 5, COL.cyan);
+    this.text('PALAX / ' + w.def.name, 6, 5, COL.cyan);
     const hpF = w.hp / w.maxHp, lowHp = w.hp < 30;
     this.text('ARMOUR', 6, 17, lowHp && blink ? COL.red : COL.white);
     this.bar(46, 17, Math.round(80 * w.maxHp / 100), 7, hpF, lowHp ? COL.red : w.hp < 60 ? COL.amber : COL.cyan); // a longer bar once ring chains have extended it
@@ -201,9 +201,10 @@ export class Hud {
     // --- boss bar
     if (w.boss.active) {
       const bw = 168, bx = (W - bw) / 2;
-      this.text('SCRAP-HAULER COMMAND RIG', W / 2, 26, COL.red, 1);
+      this.text(w.def.bossName + (w.def.id === 'koran' ? ' COMMAND RIG' : ''), W / 2, 26, COL.red, 1);
       this.bar(bx, 36, bw, 5, w.boss.totalHp / w.boss.totalMax, COL.red);
-      w.boss.turrets.forEach((tu, i) => { this.rect(bx - 9 + i * (bw + 13), 35, 6, 7, COL.navy); this.rect(bx - 8 + i * (bw + 13), 36, 4, 5, tu.alive ? COL.orange : COL.graphite); });
+      // a pip for each thing that guards the core, shared out either side of the bar
+      w.boss.nodes.forEach((tu, i) => { const k = i >> 1, x = i % 2 === 0 ? bx - 9 - k * 8 : bx + bw + 4 + k * 8; this.rect(x, 35, 6, 7, COL.navy); this.rect(x + 1, 36, 4, 5, tu.alive ? COL.orange : COL.graphite); });
     }
     // --- bottom left: speed and boost (moved up on touch so thumbs do not cover them)
     const by = touch ? 29 : H - 42, bxl = 6;
@@ -260,7 +261,7 @@ export class Hud {
       this.text(msg, W / 2, 145, blink ? COL.white : COL.cyan, 1);
     }
     if (stalled && w.playerAlive) { if (blink) this.text('STALL', W / 2, 132, COL.red, 1, 2); this.text('DIVE OR BOOST TO RECOVER', W / 2, 150, COL.white, 1); }
-    if (w.completeT >= 0) this.text('RIG DESTROYED', W / 2, 74, COL.amber, 1, 2);
+    if (w.completeT >= 0) this.text(w.boss.doneText, W / 2, 74, COL.amber, 1, 2);
 
     // --- damage and low armour: hard red frame
     if (pw.shieldFlash > 0.5) { this.frame(0, 0, W, H, COL.cyan); this.frame(1, 1, W - 2, H - 2, COL.cyan); }
@@ -275,7 +276,7 @@ export class Hud {
   private radioBox(w: World, t: number, ry: number): void {
     if (!(w.radioT > 0 && w.radioWho)) return;
       // radio box, left edge: portrait, speaker and up to three short lines
-      const rx = 6, enemy = w.radioWho === 'rixa', edge = enemy ? COL.red : COL.cyan;
+      const rx = 6, enemy = w.radioWho !== 'nero', edge = enemy ? COL.red : COL.cyan;
       const open = Math.min(1, (w.radioT > 0.3 ? 1 : w.radioT / 0.3));
       const pw = PORTRAIT_SIZE;
       this.rect(rx - 1, ry - 1, pw + 2 + 126, pw + 8, COL.navy);
@@ -283,7 +284,7 @@ export class Hud {
       const img = portrait(w.radioWho);
       if (img && open === 1) this.g.drawImage(img, rx, ry);
       if (img && Math.floor(t * 12) % 9 === 0) this.rect(rx, ry + ((Math.floor(t * 31) * 7) % pw), pw, 1, COL.navy); // scan line flicker
-      this.text(enemy ? 'RIXA / DUST JACKALS' : 'NERO / SUNLANCE N-01', rx + pw + 5, ry + 1, edge);
+      this.text(enemy ? w.def.enemyTag : 'NERO / SUNLANCE N-01', rx + pw + 5, ry + 1, edge);
       w.radioLines.forEach((l, i) => this.text(l, rx + pw + 5, ry + 11 + i * 8, COL.white));
       this.rect(rx + pw + 3, ry + pw + 6, 126, 1, edge);
   }
@@ -293,9 +294,9 @@ export class Hud {
     const W = this.w, H = this.h, lt = w.launch!.t;
     this.rect(0, 0, W, 20, COL.navy); this.rect(0, 20, W, 1, COL.amber);
     this.rect(0, H - 20, W, 20, COL.navy); this.rect(0, H - 21, W, 1, COL.amber);
-    this.text('PALAX / KORAN', 6, 7, COL.cyan);
+    this.text('PALAX / ' + w.def.name, 6, 7, COL.cyan);
     this.text('RESISTANCE PAD 7', W - 6, 7, COL.white, 2);
-    if (lt < 2.6) { this.text('CANYON RUN', W / 2, 30, COL.amber, 1, 2); this.text('BREAK THE SCRAP-HAULER', W / 2, 48, COL.pale, 1); }
+    if (lt < 2.6) { this.text(w.def.title, W / 2, 30, COL.amber, 1, 2); this.text(w.def.goal, W / 2, 48, COL.pale, 1); }
     this.radioBox(w, t, 150);
     const touch = inp.device === 'touch';
     this.text(touch ? 'TAP FIRE TO SKIP' : inp.device === 'pad' ? 'RT SKIP' : 'FIRE TO SKIP', W - 6, H - 13, COL.steel, 2);
@@ -308,8 +309,8 @@ export class Hud {
     const blink = Math.floor(t * 5) % 2 === 0;
     this.rect(0, 0, W, 20, COL.navy); this.rect(0, 20, W, 1, COL.red);
     this.rect(0, H - 20, W, 20, COL.navy); this.rect(0, H - 21, W, 1, COL.red);
-    this.text('PALAX / KORAN', 6, 7, COL.cyan);
-    this.text('SCRAP-HAULER ARENA', W - 6, 7, COL.white, 2);
+    this.text('PALAX / ' + w.def.name, 6, 7, COL.cyan);
+    this.text(w.def.arena, W - 6, 7, COL.white, 2);
     if (ct < 2.4) {
       if (blink) this.text('WARNING', W / 2, 30, COL.red, 1, 2);
       this.text('HEAVY CONTACT AHEAD', W / 2, 48, COL.amber, 1);
@@ -317,8 +318,8 @@ export class Hud {
     this.radioBox(w, t, 150);
     if (ct > 4.4) {
       const bw = 168, bx = (W - bw) / 2;
-      this.text('SCRAP-HAULER', W / 2, 30, COL.amber, 1, 2);
-      this.text('DUST JACKAL COMMAND RIG', W / 2, 48, COL.pale, 1);
+      this.text(w.def.bossName, W / 2, 30, COL.amber, 1, 2);
+      this.text(w.def.bossSub, W / 2, 48, COL.pale, 1);
       this.bar(bx, 60, bw, 5, w.boss.power, COL.red);
     }
     const touch = inp.device === 'touch';

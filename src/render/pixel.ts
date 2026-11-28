@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hexToRgb } from '../palette';
 import { postMaterial, skyMaterial } from './materials';
 
 // Renders the scene into a small target, snaps it to the palette and shows it
@@ -40,6 +41,12 @@ export class PixelRenderer {
   }
 
   get skyMesh(): THREE.Mesh { return this.sky; }
+
+  // Another world, another thirty colours.
+  setPalette(palette: number[]): void {
+    const u = this.post.uniforms.uPal.value as THREE.Vector3[];
+    u.forEach((v, i) => { const c = hexToRgb(palette[i % palette.length]); v.set(c[0], c[1], c[2]); });
+  }
 
   setResolution(w: number, h: number): void {
     this.w = w; this.h = h;

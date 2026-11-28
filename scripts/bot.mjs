@@ -1,6 +1,6 @@
 // A scripted pilot flies the whole mission. Reports time, damage and progress.
 import { createRequire } from 'module'; const require = createRequire(import.meta.url); const { chromium } = require('playwright');
-const URL = (process.argv[2] || 'http://localhost:5173/') + '?test&autostart';
+const URL = (process.argv[2] || 'http://localhost:5173/') + '?test&autostart' + (process.env.LEVEL ? '&level=' + process.env.LEVEL : '');
 const skill = +(process.argv[3] || 1); // 1 = sharp, lower = sloppier aim
 const shots = process.env.SHOT_DIR;
 const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

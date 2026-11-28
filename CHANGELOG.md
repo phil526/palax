@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.14, 28 November 2026
+
+The rest of the game: four more worlds, four more bosses, a campaign.
+
+- Velta, Skyroot Pursuit: a jungle valley with a river, giant trees, floating islands, root tunnels, a spore field, the Living Ark and the bio-sanctum. Boss: the Thorn Spine and its Seed Core.
+- Draxis, Forge Siege: basalt and lava, ash cloud, an anti-air gauntlet, the reactor trench, carriers overhead and the mech foundry. Boss: the Magma Titan.
+- Nexus, Ringfall Assault: the ring city at night, with traffic lanes, the ring spine, dockyards and skybridges between towers. Boss: the Obsidian Dreadnought (turrets, shield nodes, engines, core).
+- Lyria, Icebound Signal: a glacier valley, a meltwater run, an ice cavern, an abandoned research station and a whiteout. Boss: the Signal Core. All of Lyria is a suggestion; the brief leaves it open.
+- Two new enemies: the Scythe Energy Ship (a warning line, then a beam along it) and the Phase Hunter (flickers out and comes back elsewhere ahead).
+- Campaign: missions open one after another, progress and best scores are saved, the end screen offers the next mission, and winning the last one shows CAMPAIGN COMPLETE with a total score.
+- Difficulty: Easy, Normal and Hard on the mission screen.
+- Shield bubble, overdrive, rapid fire and wing drones are placed on the later worlds.
+- Fixed guns on pedestals on every new world.
+- Each boss has its own victory line (it was RIG DESTROYED for all of them).
+- Nothing on the new worlds closes in on the ship, enemies stay until destroyed, and every boss stays in its place and fires only at a pilot facing it.
+- 122 automated checks on Koran and 47 new ones on the campaign; a scripted pilot has flown all five worlds to the end.
+
 ## 0.13, 27 November 2026
 
 A wider canyon, more scenery, faster flying.

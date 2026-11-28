@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ENEMY, EnemyStats } from '../config';
-import { C } from '../palette';
+import { C, V } from '../palette';
+import { PHASE_SCALE, SCYTHE_SCALE, phaseHunter, scythe } from '../entities/factions';
+import type { BoltRenderer } from '../render/effects';
 import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, SHIELDER_SCALE, SKIFF_SCALE, TURRET_SCALE, gunship, hunterDrone, razorwing, sandSkiff, sandsting, shieldDrone, turretBase, turretHead } from '../entities/models';
 import { voxMaterial } from '../render/materials';
 import { VoxModel } from '../render/voxel';
@@ -8,7 +10,8 @@ import { D2R, Target, clamp, ease, faceAlong, rand, turnToward } from './types';
 import type { RailPoint } from './flight';
 import type { World } from './world';
 
-export type EnemyKind = 'razorwing' | 'sandsting' | 'gunship' | 'drone' | 'turret' | 'shielder' | 'skiff';
+import type { EnemyKind } from '../level/level';
+export type { EnemyKind };
 
 // Finite-state machine names used by the fighters and drones.
 export type EState = 'idle' | 'approach' | 'attack' | 'evade' | 'reposition' | 'tail' | 'enter' | 'turn' | 'swarm' | 'leave' | 'destroyed';
@@ -86,23 +89,31 @@ export class Enemy implements Target {
   private body: THREE.Mesh; private gk: string; private gb: Build; private gs: number;
   // after the killing shot some go down as a burning wreck before they blow up
   wreck = 0; private wt = 0; private wSide = 1;
+  // Scythe: 0 waiting, 1 charging (a thin red line shows where the beam will go), 2 firing
+  beamS = 0; beamT = 0; private beamHit = false; private sxT = 0;
+  aim = new THREE.Vector3(); private emit = new THREE.Vector3();
+  // Phase Hunter: 0 in view, 1 fading out, 2 gone, 3 fading in. While cloaked nothing can hit or lock it.
+  cloakS = 0; cloakT = 0; cloaked = false; private shots = 0;
+  private shotCol: number | null = null; // a faction's own colour of fire
 
   constructor(public kind: EnemyKind, public enc: number, private w: World) {
-    this.stats = ENEMY[kind];
+    const sk = w.def.skins[kind];
+    this.stats = sk ? { ...ENEMY[kind], name: sk.name } : ENEMY[kind];
     this.hp = this.maxHp = this.stats.hp; this.radius = this.stats.radius; this.name = this.stats.name;
     this.mat = voxMaterial();
+    this.shotCol = sk?.shot ?? (kind === 'phase' ? V.violetHi : null);
     if (kind === 'turret') {
-      const b = geo('tb', turretBase, TURRET_SCALE), h = geo('th', turretHead, TURRET_SCALE);
+      const b = geo(sk ? sk.key + 'b' : 'tb', sk ? sk.build : turretBase, TURRET_SCALE), h = geo(sk ? sk.key + 'h' : 'th', sk?.head ?? turretHead, TURRET_SCALE);
       this.group.add(new THREE.Mesh(b.geo, this.mat));
       this.head = new THREE.Mesh(h.geo, this.mat);
       this.head.position.y = 4 * TURRET_SCALE;
       this.group.add(this.head);
       this.colours = h.colours;
-      this.body = this.head; this.gk = 'th'; this.gb = turretHead; this.gs = TURRET_SCALE;
+      this.body = this.head; this.gk = sk ? sk.key + 'h' : 'th'; this.gb = sk?.head ?? turretHead; this.gs = TURRET_SCALE;
     } else {
-      const [key, build, scale]: [string, Build, number] = kind === 'razorwing' ? ['rz', razorwing, RAZOR_SCALE] : kind === 'sandsting' ? ['ss', sandsting, SANDSTING_SCALE]
+      const [key, build, scale]: [string, Build, number] = sk ? [sk.key, sk.build, sk.scale] : kind === 'razorwing' ? ['rz', razorwing, RAZOR_SCALE] : kind === 'sandsting' ? ['ss', sandsting, SANDSTING_SCALE]
         : kind === 'gunship' ? ['gs', gunship, GUNSHIP_SCALE] : kind === 'shielder' ? ['sh', shieldDrone, SHIELDER_SCALE]
-        : kind === 'skiff' ? ['sk', sandSkiff, SKIFF_SCALE] : ['dr', hunterDrone, DRONE_SCALE];
+        : kind === 'skiff' ? ['sk', sandSkiff, SKIFF_SCALE] : kind === 'scythe' ? ['sc', scythe, SCYTHE_SCALE] : kind === 'phase' ? ['ph', phaseHunter, PHASE_SCALE] : ['dr', hunterDrone, DRONE_SCALE];
       const g = geo(key, build, scale);
       this.body = new THREE.Mesh(g.geo, this.mat);
       this.group.add(this.body);
@@ -167,8 +178,9 @@ export class Enemy implements Target {
   die(): void {
     this.alive = false; this.targetable = false; this.state = 'destroyed';
     const k = this.kind, huge = k === 'gunship';
+    this.beamS = 0; this.cloaked = false; this.mat.uniforms.uDither.value = 1;
     // fighters and drones often go down burning; the gunship always does
-    const falls = huge || ((k === 'razorwing' || k === 'sandsting' || k === 'drone' || k === 'shielder') && Math.random() < 0.6);
+    const falls = huge || k === 'scythe' || ((k === 'razorwing' || k === 'sandsting' || k === 'drone' || k === 'shielder') && Math.random() < 0.6);
     if (falls) {
       this.wreck = huge ? 2.7 : 1.7; this.wt = 0; this.wSide = Math.random() < 0.5 ? -1 : 1;
       this.ahead = this.pos.z - this.w.flight.pos.z;
@@ -182,7 +194,7 @@ export class Enemy implements Target {
   }
 
   private blowUp(): void {
-    const k = this.kind, big = k === 'turret', huge = k === 'gunship';
+    const k = this.kind, big = k === 'turret' || k === 'scythe', huge = k === 'gunship' || k === 'phase';
     this.wreck = 0;
     this.w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, huge ? 18 : big ? 12 : k === 'drone' ? 9 : 10, this.colours, this.vel.x, this.vel.y, this.vel.z);
     if (huge) {
@@ -251,7 +263,7 @@ export class Enemy implements Target {
     if (this.kind === 'skiff') return; // skiffs only run on the rails
     if (this.kind === 'razorwing' || this.kind === 'sandsting') this.updateRazor(dt);
     else if (this.kind === 'gunship') this.updateGunship(dt);
-    else if (this.kind === 'drone') this.updateDrone(dt);
+    else if (this.kind === 'drone' || this.kind === 'scythe' || this.kind === 'phase') this.updateDrone(dt);
     else if (this.kind === 'shielder') this.updateShielder(dt);
     else this.updateTurret(dt);
   }
@@ -270,6 +282,7 @@ export class Enemy implements Target {
   private shoot(from: THREE.Vector3, speed: number, spread: number, lead: number, col: number, len = 5, wid = 0.9): void {
     const w = this.w, P = w.flight.pos;
     from = muzzle.copy(from);
+    if (this.shotCol !== null) col = this.shotCol;
     if (w.rails && from.z < P.z + 30) return; // never from beside or behind on the rails
     if (w.rails) {
       // On the rails a shot is slow and fat. It is aimed in the pilot's own frame, at where the
@@ -300,7 +313,8 @@ export class Enemy implements Target {
     this.state = 'enter'; this.enterT = 0; this.face = 0; this.pose = 0; this.settled = false; this.fresh = true;
     this.slotI = slotI; this.sx = sx; this.sy = sy; this.row = row; this.entry = entry; this.eSide = eSide;
     this.fwd.set(0, 0, 1);
-    this.setSize(this.kind === 'gunship' ? 1.15 : this.kind === 'skiff' ? 1.25 : 1.35);
+    this.setSize(this.kind === 'gunship' ? 1.15 : this.kind === 'skiff' || this.kind === 'scythe' || this.kind === 'phase' ? 1.25 : 1.35);
+    this.sxT = sx; this.beamS = 0; this.cloakS = 0; this.cloaked = false; this.shots = 0;
     this.updateRail(0);
   }
 
@@ -336,12 +350,15 @@ export class Enemy implements Target {
     const e = this.state === 'enter' ? clamp(this.enterT / Tin, 0, 1) : 1, es = e * e * (3 - 2 * e);
     // station: a distance ahead along the rail and a small weave round its slot in the window
     const ph = w.time + this.slot * 1.7;
-    let D = (big ? 250 : k === 'drone' ? 176 : k === 'sandsting' ? 190 : k === 'shielder' ? 215 : skiff ? 215 : 200) + this.row, wx = 0, wy = 0;
+    let D = (big ? 250 : k === 'scythe' ? 270 : k === 'phase' ? 225 : k === 'drone' ? 176 : k === 'sandsting' ? 190 : k === 'shielder' ? 215 : skiff ? 215 : 200) + this.row, wx = 0, wy = 0;
+    if (k === 'scythe' || k === 'phase') this.sx += (this.sxT - this.sx) * ease(dt, k === 'phase' ? 0.25 : 0.7); // it shifts to a new place between attacks
     if (k === 'drone') { wx = Math.cos(ph * 0.9) * 0.1; wy = Math.sin(ph * 0.9) * 9; }
     else if (k === 'sandsting') { wx = Math.sin(ph * 0.7) * 0.13; wy = Math.sin(ph * 1.3 + 1) * 8; }
     else if (k === 'razorwing') { wx = Math.sin(ph * 1.15) * 0.17; wy = Math.sin(ph * 2.1) * 11; }
     else if (k === 'shielder') { wx = Math.sin(ph * 0.6 + 2) * 0.05; wy = Math.sin(ph * 1.1) * 5; }
     else if (skiff) { wx = Math.sin(ph * 0.5) * 0.22; }
+    else if (k === 'scythe') { wy = Math.sin(ph * 0.8) * 4; }
+    else if (k === 'phase') { wx = Math.sin(ph * 0.9) * 0.06; wy = Math.sin(ph * 1.4) * 6; }
     else { wx = Math.sin(ph * 0.3 + 1) * 0.2; }
     const hx = fl.heading.x, hz = fl.heading.z;
     const lat = (r: RailPoint) => { const fw = Math.min(r.hw, 120); return clamp((this.sx + wx) * fw + fl.offX * (skiff ? 0.2 : 0.4), -fw, fw); }; // the formation drifts part of the way with the player
@@ -425,7 +442,87 @@ export class Enemy implements Target {
     const flare = this.state === 'turn' ? Math.sin(Math.PI * this.pose) : 0;
     this.group.scale.setScalar(this.size * (1 + flare * 0.16));
     if (leaving || this.state !== 'swarm' || !w.playerAlive || dist > 620 || k === 'shielder') return;
-    this.fireRail(dt, dist);
+    if (k === 'scythe') this.beam(dt); else if (k === 'phase') this.phase(dt); else this.fireRail(dt, dist);
+  }
+
+  // ---- Scythe energy ship: holds well back, shows a thin red line where its beam will go, fires
+  // along that line, then moves to a new place. Fly off the line (or roll through it) and it misses.
+  private beam(dt: number): void {
+    const w = this.w, fl = w.flight, P = fl.pos;
+    this.emit.copy(this.pos).addScaledVector(this.fwd, this.radius * 0.9);
+    if (this.beamS === 0) {
+      this.fireT -= dt;
+      if (this.fireT <= 0 && w.level.terrain.lineClear(this.pos, P)) { this.beamS = 1; this.beamT = 0; this.beamHit = false; this.aim.set(P.x, P.y, 0); w.audio.charge(this.pos); }
+      return;
+    }
+    this.beamT += dt;
+    if (this.beamS === 1) {
+      // the line follows the ship for the first second, then stays where it is
+      if (this.beamT < 1.0) { const k = ease(dt, 0.18); this.aim.x += (P.x - this.aim.x) * k; this.aim.y += (P.y - this.aim.y) * k; }
+      if (this.beamT >= 1.55) { this.beamS = 2; this.beamT = 0; w.audio.enemyLaser(this.pos); w.audio.breath(this.pos); }
+      return;
+    }
+    // firing: the beam passes through the marked point beside the ship
+    if (!this.beamHit && !fl.deflecting && Math.hypot(P.x - this.aim.x, P.y - this.aim.y) < 7.5) {
+      this.beamHit = true; w.damagePlayer(this.stats.damage, this.pos);
+      w.particles.sparks(P.x, P.y, P.z, C.red, 10, 60);
+    }
+    if (this.beamT >= 0.65) {
+      this.beamS = 0; this.fireT = this.stats.fire * w.fireScale + rand(0, 1.2);
+      // and away to another part of the sky
+      let n = this.sxT; for (let i = 0; i < 6 && Math.abs(n - this.sxT) < 0.4; i++) n = rand(-0.8, 0.8);
+      this.sxT = n; this.sy = rand(0, 40);
+    }
+  }
+
+  // ---- Phase Hunter: fires two heavy slow shots, fades out, and comes back somewhere else in
+  // front of the ship. It never makes a run at the player.
+  private phase(dt: number): void {
+    const w = this.w, P = w.flight.pos;
+    this.cloakT += dt;
+    const U = this.mat.uniforms.uDither;
+    if (this.cloakS === 0) {
+      U.value = 1;
+      const t0 = this.cloakT - dt;
+      for (const at of [1.1, 2.3]) if (this.cloakT >= at && t0 < at && w.level.terrain.lineClear(this.pos, P)) {
+        v3.copy(this.pos).addScaledVector(this.fwd, this.radius);
+        this.shoot(v3, 250, 0.03, 0.6, C.red, 5, 3);
+        w.particles.sparks(v3.x, v3.y, v3.z, this.shotCol ?? C.red, 6, 30);
+      }
+      if (this.cloakT >= 3.6 * w.fireScale) { this.cloakS = 1; this.cloakT = 0; w.audio.posture(this.pos); }
+    } else if (this.cloakS === 1) {
+      U.value = Math.max(0.04, 1 - this.cloakT / 0.45);
+      if (this.cloakT >= 0.25) { this.cloaked = true; this.targetable = false; }
+      if (this.cloakT >= 0.45) {
+        this.cloakS = 2; this.cloakT = 0; this.group.visible = false;
+        let n = this.sxT; for (let i = 0; i < 6 && Math.abs(n - this.sxT) < 0.5; i++) n = rand(-0.75, 0.75);
+        this.sxT = n; this.sy = rand(-8, 34);
+      }
+    } else if (this.cloakS === 2) {
+      if (this.cloakT >= 1.25) { this.cloakS = 3; this.cloakT = 0; this.group.visible = true; w.audio.swoop(this.pos); w.particles.sparks(this.pos.x, this.pos.y, this.pos.z, this.shotCol ?? C.red, 16, 70); }
+    } else {
+      U.value = Math.min(1, 0.04 + this.cloakT / 0.45);
+      if (this.cloakT >= 0.25) { this.cloaked = false; this.targetable = true; }
+      if (this.cloakT >= 0.45) { this.cloakS = 0; this.cloakT = 0; U.value = 1; }
+    }
+  }
+
+  // Lines drawn for the Scythe's beam and its warning (between the bolt renderer's begin and end).
+  drawFx(R: BoltRenderer): void {
+    if (this.kind !== 'scythe' || this.beamS === 0 || !this.alive) return;
+    const w = this.w, P = w.flight.pos, e = this.emit;
+    v1.set(this.aim.x - e.x, this.aim.y - e.y, P.z - e.z); const gap = v1.length(); v1.divideScalar(gap || 1);
+    const len = gap + 160, cx = e.x + v1.x * len / 2, cy = e.y + v1.y * len / 2, cz = e.z + v1.z * len / 2;
+    if (this.beamS === 1) {
+      const k = this.beamT / 1.55;
+      if (Math.sin(this.beamT * (18 + k * 50)) > -0.3) R.add(cx, cy, cz, v1, len, 0.3 + k * 0.5, k > 0.65 ? C.red : C.darkred);
+      const g = 1.5 + k * 4.5; R.add(e.x, e.y, e.z, v1, g, g, C.red); R.add(e.x, e.y, e.z, v1, g * 0.5, g * 0.5, C.pale);
+      w.fx.light(e.x, e.y, e.z, C.red, 30 + k * 40, 0, 0.8);
+    } else {
+      const k = 1 - this.beamT / 0.65, wd = 2.2 + k * 2.6;
+      R.add(cx, cy, cz, v1, len, wd, C.red); R.add(cx, cy, cz, v1, len, wd * 0.4, C.pale);
+      w.fx.light(this.aim.x, this.aim.y, P.z, C.red, 90, 0, 1.2);
+    }
   }
 
   private fireRail(dt: number, dist: number): void {
@@ -434,7 +531,7 @@ export class Enemy implements Target {
     // the formation shares its fire: only so many volleys a second, however many are on screen
     if (this.fireT <= 0 && this.vol <= 0) {
       if (w.volleyT > 0) this.fireT = rand(0.1, 0.35);
-      else { w.volleyT = w.volleyGap; this.vol = k === 'gunship' ? 3 : k === 'drone' ? 1 : 2; }
+      else { w.volleyT = w.volleyGap * w.fireScale; this.vol = k === 'gunship' ? 3 : k === 'drone' ? 1 : 2; }
     }
     if (this.fireT <= 0) {
       this.vol--;
@@ -596,8 +693,8 @@ export class Enemy implements Target {
       while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
       this.ringA += clamp(da, -0.55 * dt, 0.55 * dt);
     }
-    const R = 196 + (this.slot % 2) * 26; // clear of the hull and the grinder arms
-    v1.set(o.x + Math.sin(this.ringA) * R, o.y + 118 + this.slot * 17 + Math.sin(w.time * 1.1 + this.slot * 2) * 9, o.z + Math.cos(this.ringA) * R);
+    const R = w.boss.ringR + (this.slot % 2) * 26; // clear of the hull and whatever it swings
+    v1.set(o.x + Math.sin(this.ringA) * R, o.y + w.boss.ringY + this.slot * 17 + Math.sin(w.time * 1.1 + this.slot * 2) * 9, o.z + Math.cos(this.ringA) * R);
     des.copy(v1).sub(this.pos);
     const dg = des.length();
     des.multiplyScalar(Math.min(1.8, S.speed / Math.max(dg, 0.001)));

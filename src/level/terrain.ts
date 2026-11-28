@@ -19,88 +19,122 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ---- route ---------------------------------------------------------------
-// [z, centre x, half width, floor height]
-const ROUTE: [number, number, number, number][] = [
-  [-600, 0, -90, 150], [-380, 0, -50, 150], [-120, 0, 220, 146], [0, 0, 270, 140],
-  [500, 0, 275, 92], [900, 40, 220, 52], [1300, 125, 190, 40], [1700, -95, 185, 36],
-  [2100, 60, 195, 32], [2400, 0, 240, 30], [2800, 0, 270, 26], [3200, -40, 260, 26],
-  [3500, -60, 305, 24], [3900, -40, 330, 22], [4300, 0, 270, 22], [4600, 95, 215, 22],
-  [5000, -75, 210, 20], [5400, 45, 215, 20], [5750, 0, 240, 18], [6000, 0, 375, 14],
-  [6430, 0, 430, 12], [6880, 0, 375, 14], [7100, 0, 60, 30], [7200, 0, -80, 120], [7400, 0, -90, 150],
-];
-// Half width of the lane the ship flies in on the rails. The canyon is wider than this everywhere.
+// The shape of a world's ground. route rows are [z, centre x, half width, floor height].
+export interface TerrainDef {
+  route: [number, number, number, number][];
+  pillars: [number, number, number, number][];          // free-standing: [x, z, radius, height above floor]
+  beside: [number, number, number, number, number][];   // beside the lane, never in it: [z, side, radius, height, k]; k 0 just outside the lane, 1 on the wall
+  rim: number;       // height of the high ground either side
+  rimVar: number;    // how much it rolls
+  mesa: boolean;     // flat-topped steps above the rim
+  wob: number;       // how ragged the edge of the route is
+  terraces: number;  // steps in the wall
+  wallW: [number, number]; // how far the wall runs back: least, and extra
+  floorN: number;    // roughness of the floor
+  pad: boolean;      // the landing pad on the plateau (the menu scene)
+  channel?: { w: number; depth: number }; // a river bed down the middle
+  blocks?: { size: number; h: number };   // the high ground is city blocks of different heights
+}
+export const KORAN_TERRAIN: TerrainDef = {
+  route: [
+    [-600, 0, -90, 150], [-380, 0, -50, 150], [-120, 0, 220, 146], [0, 0, 270, 140],
+    [500, 0, 275, 92], [900, 40, 220, 52], [1300, 125, 190, 40], [1700, -95, 185, 36],
+    [2100, 60, 195, 32], [2400, 0, 240, 30], [2800, 0, 270, 26], [3200, -40, 260, 26],
+    [3500, -60, 305, 24], [3900, -40, 330, 22], [4300, 0, 270, 22], [4600, 95, 215, 22],
+    [5000, -75, 210, 20], [5400, 45, 215, 20], [5750, 0, 240, 18], [6000, 0, 375, 14],
+    [6430, 0, 430, 12], [6880, 0, 375, 14], [7100, 0, 60, 30], [7200, 0, -80, 120], [7400, 0, -90, 150],
+  ],
+  pillars: [
+    [-120, 420, 34, 110], [140, 640, 30, 90],
+    [-70, 2560, 26, 120], [95, 3080, 30, 100],
+    [-190, 3640, 34, 130], [110, 3760, 28, 90], [-60, 4140, 30, 120],
+    [-250, 6130, 48, 150], [260, 6170, 44, 135], [-225, 6790, 40, 120], [245, 6760, 42, 140],
+  ],
+  beside: [
+    [150, 1, 30, 70, 0.5], [330, -1, 26, 96, 0.9], [560, 1, 36, 120, 1], [770, -1, 30, 84, 0.2],
+    [990, 1, 24, 110, 1], [1180, -1, 26, 130, 1], [1390, 1, 22, 90, 1], [1560, -1, 24, 120, 1], [1790, 1, 26, 140, 1], [2020, -1, 22, 100, 1], [2240, 1, 26, 120, 0.6],
+    [2450, 1, 32, 96, 0.3], [2660, -1, 30, 140, 1], [2930, 1, 34, 110, 0.7], [3160, -1, 28, 84, 0.2], [3330, 1, 36, 150, 1],
+    [3480, -1, 30, 110, 1], [3590, 1, 36, 150, 1], [3830, -1, 34, 96, 1], [3990, 1, 30, 120, 0.9], [4200, -1, 38, 140, 1], [4380, -1, 28, 90, 0.3],
+    [4530, -1, 26, 120, 1], [4740, 1, 24, 150, 1], [4960, -1, 28, 100, 0.7], [5150, 1, 26, 130, 1], [5330, -1, 24, 150, 1], [5510, 1, 28, 110, 0.6], [5680, -1, 30, 130, 0.9],
+  ],
+  rim: 228, rimVar: 60, mesa: true, wob: 38, terraces: 4, wallW: [42, 30], floorN: 1, pad: true,
+};
+// Half width of the lane the ship flies in on the rails. Every route is wider than this everywhere.
 export const LANE = 140;
 
+let T: TerrainDef = KORAN_TERRAIN;
+export let PILLARS: [number, number, number, number][] = [];
+export let RIM = 228;
+
 export function routeAt(z: number): { cx: number; hw: number; floor: number } {
+  const R = T.route;
   let i = 0;
-  while (i < ROUTE.length - 2 && z > ROUTE[i + 1][0]) i++;
-  const a = ROUTE[i], b = ROUTE[i + 1];
+  while (i < R.length - 2 && z > R[i + 1][0]) i++;
+  const a = R[i], b = R[i + 1];
   const t = sstep(a[0], b[0], z);
   return { cx: a[1] + (b[1] - a[1]) * t, hw: a[2] + (b[2] - a[2]) * t, floor: a[3] + (b[3] - a[3]) * t };
 }
 
-// Free-standing rock: [x, z, radius, height above floor]
-export const PILLARS: [number, number, number, number][] = [
-  [-120, 420, 34, 110], [140, 640, 30, 90],
-  [-70, 2560, 26, 120], [95, 3080, 30, 100],
-  [-190, 3640, 34, 130], [110, 3760, 28, 90], [-60, 4140, 30, 120],
-  [-250, 6130, 48, 150], [260, 6170, 44, 135], [-225, 6790, 40, 120], [245, 6760, 42, 140],
-];
-// Buttes, spires and buttresses beside the lane, never in it: [z, side, radius, height, k]. k = 0 stands
-// just outside the lane, k = 1 leans on the canyon wall.
-const BESIDE: [number, number, number, number, number][] = [
-  [150, 1, 30, 70, 0.5], [330, -1, 26, 96, 0.9], [560, 1, 36, 120, 1], [770, -1, 30, 84, 0.2],
-  [990, 1, 24, 110, 1], [1180, -1, 26, 130, 1], [1390, 1, 22, 90, 1], [1560, -1, 24, 120, 1], [1790, 1, 26, 140, 1], [2020, -1, 22, 100, 1], [2240, 1, 26, 120, 0.6],
-  [2450, 1, 32, 96, 0.3], [2660, -1, 30, 140, 1], [2930, 1, 34, 110, 0.7], [3160, -1, 28, 84, 0.2], [3330, 1, 36, 150, 1],
-  [3480, -1, 30, 110, 1], [3590, 1, 36, 150, 1], [3830, -1, 34, 96, 1], [3990, 1, 30, 120, 0.9], [4200, -1, 38, 140, 1], [4380, -1, 28, 90, 0.3],
-  [4530, -1, 26, 120, 1], [4740, 1, 24, 150, 1], [4960, -1, 28, 100, 0.7], [5150, 1, 26, 130, 1], [5330, -1, 24, 150, 1], [5510, 1, 28, 110, 0.6], [5680, -1, 30, 130, 0.9],
-];
-for (const [z, side, r, h, k] of BESIDE) {
-  const p = routeAt(z), mid = (routeAt(z - 110).cx + 2 * p.cx + routeAt(z + 110).cx) / 4;
-  const near = LANE + r + 22, wall = Math.max(near, p.hw - r * 0.4 + (p.cx - mid) * side);
-  PILLARS.push([mid + side * (near + (wall - near) * k), z, r, h]);
+// Choose the world whose ground is built next (and that routeAt answers for).
+export function setTerrain(def: TerrainDef): void {
+  T = def; RIM = def.rim;
+  PILLARS = def.pillars.map((p) => [...p] as [number, number, number, number]);
+  for (const [z, side, r, h, k] of def.beside) {
+    const p = routeAt(z), mid = (routeAt(z - 110).cx + 2 * p.cx + routeAt(z + 110).cx) / 4;
+    const near = LANE + r + 22, wall = Math.max(near, p.hw - r * 0.4 + (p.cx - mid) * side);
+    PILLARS.push([mid + side * (near + (wall - near) * k), z, r, h]);
+  }
 }
+setTerrain(KORAN_TERRAIN);
 
 // Flat pad on the plateau for the menu scene.
 export const PAD = { x: -420, z: -260, r: 44, y: 246 };
 
-export const RIM = 228;
+// Where the river runs: it wanders a little either side of the middle of the route.
+export function riverX(z: number): number { return routeAt(z).cx + (noise(z * 0.0042, 31.7) - 0.5) * 90; }
 
 function rawHeight(x: number, z: number): number {
   const p = routeAt(z);
   const n1 = noise(x * 0.004 + 3.1, z * 0.004 + 1.7);
   const n2 = noise(x * 0.021, z * 0.021 + 5);
-  let rim = RIM + (n1 - 0.5) * 60;
-  if (n1 > 0.64) rim += 36; if (n1 > 0.76) rim += 30;
-  const wob = (noise(x * 0.013 + 7, z * 0.013) - 0.5) * 38 + (noise(x * 0.05, z * 0.05 + 3) - 0.5) * 10;
+  let rim = RIM + (n1 - 0.5) * T.rimVar;
+  if (T.mesa) { if (n1 > 0.64) rim += 36; if (n1 > 0.76) rim += 30; }
+  if (T.blocks) rim += Math.floor(h2(Math.floor(x / T.blocks.size), Math.floor(z / T.blocks.size)) * 4) * T.blocks.h;
+  const wob = (noise(x * 0.013 + 7, z * 0.013) - 0.5) * T.wob + (noise(x * 0.05, z * 0.05 + 3) - 0.5) * T.wob * (10 / 38);
   const dEdge = Math.abs(x - p.cx) - p.hw + wob * (p.hw > 60 ? 1 : 0.4);
   let h: number;
   if (dEdge <= 0) {
-    h = p.floor + n2 * 7 + noise(x * 0.006, z * 0.009 + 9) * 8;
+    h = p.floor + (n2 * 7 + noise(x * 0.006, z * 0.009 + 9) * 8) * T.floorN;
     const tal = clamp(1 + dEdge / 28, 0, 1);
-    h += tal * tal * 14;
+    h += tal * tal * 14 * Math.min(1, T.floorN + 0.3);
+    if (T.channel && z > 250 && z < 5900) {
+      const dr = Math.abs(x - riverX(z)), cw = T.channel.w * (0.8 + 0.4 * noise(z * 0.008, 3.3));
+      if (dr < cw + 12) h = Math.min(h, p.floor - T.channel.depth * (1 - sstep(cw, cw + 12, dr)) + n2 * 3);
+    }
   } else {
-    const wallW = 42 + noise(x * 0.01, z * 0.01 + 11) * 30;
+    const wallW = T.wallW[0] + noise(x * 0.01, z * 0.01 + 11) * T.wallW[1];
     const t = dEdge / wallW;
-    if (t >= 1) h = rim + n2 * 8;
+    if (t >= 1) h = rim + n2 * 8 * T.floorN;
     else {
-      const f = t * 4, fi = Math.floor(f), ff = f - fi;
-      const prof = (fi + sstep(0.45, 0.95, ff)) / 4;
-      h = p.floor + 14 + (rim - p.floor - 14) * prof + n2 * 6;
+      const N = T.terraces, f = t * N, fi = Math.floor(f), ff = f - fi;
+      const prof = (fi + sstep(0.45, 0.95, ff)) / N;
+      h = p.floor + 14 + (rim - p.floor - 14) * prof + n2 * 6 * T.floorN;
     }
   }
   for (const [px, pz, r, ph] of PILLARS) {
     const dx = x - px, dz = z - pz;
     if (Math.abs(dx) > r + 20 || Math.abs(dz) > r + 20) continue;
-    const d = Math.hypot(dx, dz) + (noise(x * 0.07, z * 0.07) - 0.5) * 12;
+    const d = Math.hypot(dx, dz) + (noise(x * 0.07, z * 0.07) - 0.5) * 12 * Math.min(1, T.floorN + 0.2);
     if (d < r) {
       const t = 1 - d / r;
       const prof = (Math.floor(t * 3) + sstep(0.2, 0.7, t * 3 - Math.floor(t * 3))) / 3;
       h = Math.max(h, p.floor + ph * Math.min(1, prof * 1.35));
     }
   }
-  const pd = Math.hypot(x - PAD.x, z - PAD.z);
-  if (pd < PAD.r + 30) h = h + (PAD.y - h) * (1 - sstep(PAD.r, PAD.r + 30, pd));
+  if (T.pad) {
+    const pd = Math.hypot(x - PAD.x, z - PAD.z);
+    if (pd < PAD.r + 30) h = h + (PAD.y - h) * (1 - sstep(PAD.r, PAD.r + 30, pd));
+  }
   return h;
 }
 
@@ -109,6 +143,7 @@ export class Terrain {
   H = new Uint8Array(NX * NZ);
   group = new THREE.Group();
   outside = RIM + 12;
+  private tex!: THREE.DataTexture;
 
   constructor() {
     for (let k = 0; k < NZ; k++) {
@@ -122,9 +157,14 @@ export class Terrain {
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.unpackAlignment = 1;
     tex.needsUpdate = true;
-    shared.uHM.value = tex;
+    shared.uHM.value = tex; this.tex = tex;
     shared.uHMo.value.set(X0, Z0, NX * CS, NZ * CS);
     this.buildMesh();
+  }
+
+  dispose(): void {
+    this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+    this.tex.dispose();
   }
 
   // Top of the voxel column under a point.

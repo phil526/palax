@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { ARENA, PLAYER, POWER, TUNE, WEAPON } from '../config';
-import { RIG_SCALE } from '../entities/scraphauler';
 import { C } from '../palette';
 import { Audio } from '../audio';
 import { nero } from '../entities/models';
 import { GUN_MUZZLE, Paint, RACK, SUNLANCE_SCALE, SunlanceRig, buildSunlance, turntableModel } from '../entities/sunlance';
 import { PickupKind, PICKUP_INFO, pickupModel } from '../entities/pickups';
-import { CHECKPOINT, Koran, START, STORM, ZONES, AABB } from '../level/koran';
-import { LANE, routeAt } from '../level/terrain';
+import { AABB, CHECKPOINT, EnemyKind, LevelDef, LevelId, START, STORM, TRIG_Z, WARP_Z, Wave, ZONE_Z } from '../level/level';
+import { KORAN, LEVELS, SCENES } from '../level/levels';
+import { Scenery } from '../level/scene';
+import { LANE, routeAt, setTerrain } from '../level/terrain';
 import { BoltRenderer, PLASMA, Particles } from '../render/effects';
-import { shared, voxMaterial } from '../render/materials';
-import { ScrapHauler } from './boss';
-import { Enemy, EnemyKind, Entry } from './enemies';
+import { setTheme, shared, voxMaterial } from '../render/materials';
+import { Boss, makeBoss } from './bosses';
+import { Enemy, Entry } from './enemies';
 import { Flight, RailPoint } from './flight';
 import { Fx } from './fx';
 import { Controls } from './input';
@@ -19,55 +20,35 @@ import { Powers } from './powers';
 import { Bolt, D2R, Missile, Target, clamp, rand, turnToward } from './types';
 
 export interface Encounter { zone: number; trigZ: number; endZ: number; label: string; active: boolean; cleared: boolean; enemies: Enemy[]; spawned: boolean; wave: number; gapT: number }
-// Waves on the rails, per area: where along the route each one arrives (the next also comes early
-// once the one before is destroyed), what is in it, and which unit a shield drone covers.
-interface Wave { z: number; k: EnemyKind[]; shield?: number }
-const SS: EnemyKind = 'sandsting', RZ: EnemyKind = 'razorwing', DR: EnemyKind = 'drone', SK: EnemyKind = 'skiff', GS: EnemyKind = 'gunship';
-export const WAVES: Wave[][] = [
-  [{ z: 110, k: [SS, SS, SS, SS] }, { z: 400, k: [SS, SS, SS] }, { z: 690, k: [SS, SS, SS, SS] }],
-  [{ z: 1000, k: [RZ, RZ, RZ, RZ] }, { z: 1400, k: [SK, SK, RZ, RZ, RZ] }, { z: 1800, k: [RZ, RZ, RZ, RZ] }],
-  [{ z: 2400, k: [DR, DR, DR, DR, DR], shield: 0 }, { z: 2850, k: [DR, DR, DR, DR] }],
-  [{ z: 3400, k: [GS, SS, SS, SS, SS], shield: 0 }, { z: 3900, k: [SS, SS, SS, SS] }],
-  [{ z: 4450, k: [DR, DR, DR, DR] }, { z: 4720, k: [SK, SK, DR, DR, DR] }, { z: 4990, k: [DR, DR, DR, DR] }],
-];
+// Waves on the rails come from the level's table, per area: where along the route each one
+// arrives (the next also comes early once the one before is destroyed), what is in it, and which
+// unit a shield drone covers.
 // Nothing that flies in ever leaves: it holds in front of the ship until it is shot down. So a
 // wave waits its turn while the sky is full, and none arrives once the checkpoint is passed.
 export const FORMATION_MAX = 8, LAST_WAVE_Z = 5250;
 const ENEMY_BOLT_LIFE = 4.2; // long enough for a slow shot to cross the gap on the rails
 const SLOTS: [number, number, number][] = [[-0.34, 12, 0], [0.34, 18, 12], [0, 34, 26], [-0.68, 28, 18], [0.68, 6, 22], [-0.16, -10, 34], [0.5, 38, 40], [-0.52, -6, 44], [0.2, -16, 30], [0.84, 30, 50], [-0.86, 8, 52]];
 export interface Pickup { kind: PickupKind; pos: THREE.Vector3; mesh: THREE.Mesh; active: boolean; t: number; hidden: boolean }
-// Power-ups on the rail: [kind, distance along the route, offset to the right, offset up].
-// Koran is the first level, so it carries only the plain ones, well apart and clear of the ring
-// chains. Rapid fire, wing drones, the shield bubble and boost overdrive are built and waiting
-// for later levels (LATER_LEVELS).
-export const RAIL_PICKUPS: [PickupKind, number, number, number][] = [
-  ['cannon', 650, 30, 0], ['repair', 2400, -36, 8], ['missile', 3650, 38, 10], ['bomb', 4300, -32, 4], ['repairL', 5000, 34, 6], ['cannon', 5540, -30, 4],
-];
-// in the boss arena: [kind, x, y, z]
-const ARENA_PICKUPS: [PickupKind, number, number, number][] = [
-  ['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780],
-];
-export const LATER_LEVELS: PickupKind[] = ['rapid', 'wing', 'shield', 'overdrive'];
-// The extra life is off the main line: under the broken bridge, tucked behind the left-hand pylon.
-export const HIDDEN_LIFE = { x: 98, y: 70, z: 2813 };
 const sstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export interface Stats { kills: number; time: number; damage: number; objectives: number; shots: number; hits: number; retries: number; score: number }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), nrm = new THREE.Vector3();
 const UPV = new THREE.Vector3(0, 1, 0);
 const PROBES = [new THREE.Vector3(0, -0.4, 9), new THREE.Vector3(0, 0, -6), new THREE.Vector3(6, -0.3, -4), new THREE.Vector3(-6, -0.3, -4), new THREE.Vector3(0, -1.4, 0)];
-const FOG_CLEAR = new THREE.Color(C.sandHi), FOG_STORM = new THREE.Color(C.desert2);
+const FOG_CLEAR = new THREE.Color(C.sandHi), FOG_STORM = new THREE.Color(C.desert2); // set from the level's theme
 const MENU_LIGHT = 2.5; // the menu camera stands on this bearing from the pad
 
 export class World {
   scene = new THREE.Scene();
-  level = new Koran();
+  def: LevelDef = KORAN;
+  level!: Scenery;
+  onPalette: (p: number[]) => void = () => {}; // the renderer swaps its palette when the world changes
   flight = new Flight();
   rig: SunlanceRig = buildSunlance();
   particles = new Particles(2600);
   boltR = new BoltRenderer(700);
   fx: Fx;
-  boss: ScrapHauler;
+  boss!: Boss;
   pw!: Powers;
   enemies: Enemy[] = [];
   targets: Target[] = [];
@@ -85,6 +66,8 @@ export class World {
   missileCd = 0; missileSide = 1;
   // enemy fire on the rails is shared out: the gap between volleys, and between drone missiles
   volleyT = 0; volleyGap = 0.85; missileGapT = 0;
+  difficulty = 1; // 0 easy, 1 normal, 2 hard: how much a hit costs and how often the enemy fires
+  get fireScale(): number { return [1.3, 1, 0.78][this.difficulty] ?? 1; }
   lockTarget: Target | null = null; lockProgress = 0; locked = false; lockLost = 0; lockTick = 0;
   // messages
   bannerTitle = ''; bannerSub = ''; bannerT = 0;
@@ -114,12 +97,10 @@ export class World {
   onShake: (a: number) => void = () => {};
 
   constructor(public audio: Audio) {
-    this.scene.add(this.level.group, this.rig.root, this.particles.mesh, this.boltR.mesh);
+    this.scene.add(this.rig.root, this.particles.mesh, this.boltR.mesh);
     for (let i = 0; i < 200; i++) this.bolts.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, dmg: 0, owner: 0, col: 0, len: 1, wid: 1, active: false });
     for (let i = 0; i < 16; i++) this.missiles.push({ pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, dmg: 0, owner: 0, target: null, turn: 0, active: false, smokeT: 0, tracking: true, drop: 0 });
-    this.boss = new ScrapHauler(this);
-    this.scene.add(this.boss.group); this.scene.add(this.boss.field);
-    for (const t of this.boss.turrets) this.scene.add(t.group);
+    this.build(KORAN);
     // Nero stands by the landing pad in the menu scene
     this.neroMesh = nero().mesh(voxMaterial(), 0.19);
     const pad = this.level.padPos;
@@ -133,6 +114,36 @@ export class World {
     this.pw = new Powers(this);
     this.fx = new Fx(this);
     this.particles.onBoom = (x, y, z, size, col) => this.fx.boom(x, y, z, size, col);
+    this.reset(false);
+  }
+
+  // ---- worlds ---------------------------------------------------------------------
+  // Put up a world: its ground, scenery, colours and boss. Everything else (the ship, effects,
+  // power-ups) is shared.
+  private build(def: LevelDef): void {
+    this.def = def;
+    setTerrain(def.terrain);
+    const t = def.theme;
+    setTheme(t);
+    FOG_CLEAR.setHex(t.fog); FOG_STORM.setHex(t.fogStorm);
+    shared.uStorm.value = 0; shared.uFogNear.value = t.fogNear; shared.uFogFar.value = t.fogFar; shared.uFogCol.value.copy(FOG_CLEAR);
+    this.onPalette(t.palette);
+    this.level = SCENES[def.id]!();
+    this.scene.add(this.level.group);
+    this.boss = makeBoss(def.id, this);
+    this.scene.add(this.boss.group, this.boss.field, ...this.boss.extras);
+  }
+  // Change world (nothing happens if it is the one already standing).
+  loadLevel(id: LevelId): void {
+    const def = LEVELS[id];
+    if (!def || def === this.def) return;
+    for (const e of this.enemies) this.scene.remove(e.group);
+    this.enemies = []; this.targets.length = 0; this.lockTarget = null; this.locked = false;
+    this.scene.remove(this.level.group, this.boss.group, this.boss.field, ...this.boss.extras);
+    this.level.dispose(); this.boss.dispose();
+    this.build(def);
+    this.fx.snapGrade();
+    this.storm = 0;
     this.reset(false);
   }
 
@@ -159,7 +170,7 @@ export class World {
   say(text: string, col: number = C.amber, t = 2.2): void { this.notice = text; this.noticeT = t; this.noticeCol = col; }
   // Radio message with a portrait. Lines are placeholder wording, not canon.
   radioWho = ''; radioLines: string[] = []; radioT = 0; private radioDone = new Set<string>();
-  radio(id: string, who: 'nero' | 'rixa', lines: string[], t = 4.6): void {
+  radio(id: string, who: string, lines: string[], t = 4.6): void {
     if (this.radioDone.has(id) || !this.playerAlive) return;
     this.radioDone.add(id); this.radioWho = who; this.radioLines = lines; this.radioT = t;
     this.audio.radio();
@@ -173,8 +184,7 @@ export class World {
     for (const m of this.missiles) m.active = false;
     this.particles.clear(); this.fx.reset();
     const keep = fromCheckpoint && this.checkpoint;
-    const labels = ['CLEAR THE RIM PATROL', 'SURVIVE THE CANYON CHASE', 'BREAK THE BRIDGE DEFENCE', 'DESTROY THE GUNSHIP AND ESCORTS', 'CROSS THE DUST STORM', 'DESTROY THE SCRAP-HAULER'];
-    const trig = [140, 1000, 2380, 3380, 4480, 5800];
+    const labels = this.def.labels, trig = TRIG_Z, WAVES = this.def.waves;
     const old = this.encounters;
     this.encounters = labels.map((label, i) => ({ zone: i, trigZ: trig[i], endZ: i === 4 ? 5620 : (trig[i + 1] ?? 99999) - 60, label, active: false, cleared: keep && i < 5 ? !!old[i]?.cleared : false, enemies: [], spawned: false, wave: 0, gapT: 0 }));
     if (keep) {
@@ -208,10 +218,8 @@ export class World {
 
   // The two fixed turrets are in place from the start. Everything that flies or drives arrives in waves.
   private spawnStatic(): void {
-    const L = this.level;
     const add = (e: Enemy) => { this.enemies.push(e); this.encounters[e.enc].enemies.push(e); this.scene.add(e.group); return e; };
-    add(new Enemy('turret', 2, this)).place(L.turretBridge.x, L.turretBridge.y, L.turretBridge.z);
-    add(new Enemy('turret', 3, this)).place(L.turretOutpost.x, L.turretOutpost.y, L.turretOutpost.z);
+    for (const t of this.level.turrets) add(new Enemy('turret', t.enc, this)).place(t.pos.x, t.pos.y, t.pos.z);
   }
 
   // A wave arrives in front of the player: over the rim from the sides, down from above, up from
@@ -232,26 +240,29 @@ export class World {
     let skiffs = this.enemies.filter((e) => e.alive && e.kind === 'skiff').length; // any still out there keep their places
     wave.k.forEach((kind, i) => {
       if (kind === 'skiff') { const sd = skiffs++ % 2 ? 1 : -1; add(kind, i, -1, sd * 0.42, 0, skiffs * 16, 'ground', sd); return; }
-      if (kind === 'gunship') { add(kind, i, -1, 0, 16, 0, 'top', 1); return; }
+      if (kind === 'gunship' || kind === 'phase') { add(kind, i, -1, 0, kind === 'phase' ? 6 : 16, 0, 'top', 1); return; }
       const si = free(), [sx, sy, row] = SLOTS[si];
-      add(kind, i, si, sx, sy, row, kind === 'drone' ? 'rise' : 'side', sx === 0 ? (i % 2 ? 1 : -1) : Math.sign(sx));
+      add(kind, i, si, sx, sy, row, kind === 'drone' ? 'rise' : kind === 'scythe' ? 'top' : 'side', sx === 0 ? (i % 2 ? 1 : -1) : Math.sign(sx));
     });
     if (wave.shield !== undefined) {
       const ward = made[wave.shield], big = ward.kind === 'gunship';
       const e = add('shielder', wave.shield, -1, ward.sx, ward.sy + (big ? 44 : 30), ward.row + 22, ward.entry, ward.eSide);
       e.ward = ward; ward.shieldedBy = e;
     }
-    if (wave.k.includes('gunship') && this.playerAlive) { this.say('HEAVY GUNSHIP AHEAD', C.red, 2.4); this.radio('gunship', 'nero', ['JACKAL GUNSHIP.', 'THAT IS WHAT HOLDS', 'THE SETTLEMENT.']); }
+    if (wave.k.includes('gunship') && this.playerAlive) { this.say(this.def.radio.heavyNote, C.red, 2.4); this.radio('gunship', 'nero', this.def.radio.heavy); }
+    if (wave.k.includes('scythe')) this.radio('scythe', 'nero', ['SCYTHE SHIP. WATCH', 'FOR THE RED LINE AND', 'GET OFF IT.']);
+    if (wave.k.includes('phase') && this.playerAlive) { this.say('PHASE HUNTER', C.red, 2.4); this.radio('phase', 'nero', ['PHASE HUNTER. HIT IT', 'WHILE YOU CAN SEE IT.']); }
   }
   // Bring on the next wave of an area now (tests).
   debugWave(zone: number): Enemy[] {
     const enc = this.encounters[zone], n = this.enemies.length;
     enc.active = true; enc.spawned = true;
+    const WAVES = this.def.waves;
     if (enc.wave < WAVES[zone].length) this.spawnWave(enc, WAVES[zone][enc.wave++]);
     return this.enemies.slice(n);
   }
   private waves(enc: Encounter, dt: number): void {
-    const list = WAVES[enc.zone], z = this.flight.pos.z;
+    const list = this.def.waves[enc.zone], z = this.flight.pos.z;
     if (enc.wave >= list.length || !this.playerAlive) return;
     if (z > LAST_WAVE_Z) { // the rig is next: no more waves
       enc.wave = list.length;
@@ -270,19 +281,19 @@ export class World {
 
   // A few Hunter Drones guard the rig. They lift off its deck and hold in front of the player.
   spawnArenaDrones(n: number): void {
-    const o = this.boss.origin, enc = this.encounters[5];
+    const enc = this.encounters[5];
     n = Math.min(n, 3 - enc.enemies.filter((e) => e.alive && e.kind === 'drone').length); // never more than three in the air
     if (n <= 0) return;
     for (let i = 0; i < n; i++) {
       const e = new Enemy('drone', 5, this);
-      e.place(o.x + (i - (n - 1) / 2) * 34, o.y + 62 * RIG_SCALE, o.z + 30 * RIG_SCALE);
+      this.boss.escort(i, n, v1); e.place(v1.x, v1.y, v1.z);
       // each takes a free place on the guard ring
       let slot = 0; while (enc.enemies.some((q) => q.alive && q.kind === 'drone' && q.slot === slot)) slot++;
       e.state = 'swarm'; e.slot = slot; e.slots = 3; e.setSize(1.2);
       e.vel.set(0, 40, 0); e.missileT = 1e9; // guns only: the rig throws enough missiles of its own
       this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group);
     }
-    if (this.playerAlive) this.say('HUNTER DRONES LAUNCHED', C.red, 2);
+    if (this.playerAlive) this.say((this.def.skins.drone?.name ?? 'HUNTER DRONE') + 'S LAUNCHED', C.red, 2);
   }
 
   // Free flight anywhere, with the arena edge switched off (tests).
@@ -304,9 +315,10 @@ export class World {
   }
   private spawnPickups(afterZ: number): void {
     for (const p of this.pickups) { p.active = false; p.mesh.visible = false; }
-    for (const [kind, z, ox, oy] of RAIL_PICKUPS) { if (z <= afterZ) continue; const r = this.railAt(z); this.addPickup(kind, r.x - ox, r.y + oy, z); }
-    for (const [kind, x, y, z] of ARENA_PICKUPS) this.addPickup(kind, x, y, z);
-    if (HIDDEN_LIFE.z > afterZ) this.addPickup('life', HIDDEN_LIFE.x, HIDDEN_LIFE.y, HIDDEN_LIFE.z, true);
+    for (const [kind, z, ox, oy] of this.def.railPickups) { if (z <= afterZ) continue; const r = this.railAt(z); this.addPickup(kind, r.x - ox, r.y + oy, z); }
+    for (const [kind, x, y, z] of this.def.arenaPickups) this.addPickup(kind, x, y, z);
+    const hl = this.def.hiddenLife;
+    if (hl && hl.z > afterZ) this.addPickup('life', hl.x, hl.y, hl.z, true);
   }
   // A drop from a destroyed enemy, put where the ship can reach it.
   private drop(kind: PickupKind, at: THREE.Vector3): void {
@@ -351,9 +363,9 @@ export class World {
 
   // Jump to the start of an encounter (debug and tests).
   warp(i: number): void {
-    const z = [0, 900, 2250, 3280, 4400, 5700][i] ?? 0;
+    const z = WARP_Z[i] ?? 0;
     this.flight.resetRail(z);
-    for (const enc of this.encounters) if (enc.trigZ < z) { enc.active = true; enc.spawned = true; if (enc.zone < 5) enc.wave = WAVES[enc.zone].length; }
+    for (const enc of this.encounters) if (enc.trigZ < z) { enc.active = true; enc.spawned = true; if (enc.zone < 5) enc.wave = this.def.waves[enc.zone].length; }
     this.hitCd = 1; this.trailInit = false;
   }
 
@@ -391,9 +403,9 @@ export class World {
     this.volleyT = Math.max(0, this.volleyT - dt); this.missileGapT = Math.max(0, this.missileGapT - dt);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 3); this.hurtDir.t = Math.max(0, this.hurtDir.t - dt);
     this.targets.length = 0;
-    for (const e of this.enemies) { e.update(dt); if (e.alive) this.targets.push(e); }
+    for (const e of this.enemies) { e.update(dt); if (e.alive && !e.cloaked) this.targets.push(e); }
     this.boss.update(dt);
-    if (this.boss.active) { for (const t of this.boss.turrets) if (t.alive) this.targets.push(t); if (this.boss.core.targetable) this.targets.push(this.boss.core); }
+    if (this.boss.active) { for (const t of this.boss.nodes) if (t.alive && t.targetable) this.targets.push(t); if (this.boss.core.targetable) this.targets.push(this.boss.core); if (this.boss.minor) for (const t of this.boss.minor) if (t.alive) this.targets.push(t); }
     this.updateLock(dt, c);
     this.updateBolts(dt);
     this.updateBomb(dt);
@@ -412,7 +424,7 @@ export class World {
     this.audio.engine(this.flight.speed * (this.rails ? 1.7 : 1), this.flight.boosting, this.playerAlive);
     // the motors of whatever is nearest, and the rig's furnace and treads
     const rig = this.boss.active && this.boss.state !== 'dead' && this.boss.state !== 'dormant';
-    this.audio.enemies(this.enemies, dt, rig ? this.boss.core.pos : null, 0.7 + Math.min(1, Math.abs(this.boss.driveV) / 8) * 0.5 + (this.boss.rage ? 0.3 : 0));
+    this.audio.enemies(this.enemies, dt, rig ? this.boss.core.pos : null, this.boss.hum);
     if (this.playerAlive && this.hp < 30 && !this.complete) this.audio.alarm(dt);
     else if (this.playerAlive && this.flight.stalled) this.audio.stallWarn(dt);
   }
@@ -421,9 +433,11 @@ export class World {
   // Draws each shield drone's cage and beam, and has Nero call out the new enemies the first time.
   private specials(): void {
     const P = this.flight.pos, R = this.boltR;
+    this.boss.draw(R);
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      if (e.kind === 'skiff' && e.pos.z - P.z < 430 && e.pos.z > P.z) this.radio('skiff', 'nero', ['SAND SKIFFS ON THE', 'CANYON FLOOR. GET', 'LOW AND HIT THEM.']);
+      if (e.kind === 'skiff' && e.pos.z - P.z < 430 && e.pos.z > P.z) this.radio('skiff', 'nero', ['SKIFFS ON THE', 'FLOOR. GET', 'LOW AND HIT THEM.']);
+      if (e.kind === 'scythe' || e.kind === 'phase') e.drawFx(R);
       if (e.kind !== 'shielder' || !e.ward || !e.ward.alive) continue;
       const wd = e.ward, c = wd.pos;
       if (c.z - P.z < 520 && c.z > P.z) this.radio('shield', 'nero', ['SHIELD DRONE. NOTHING', 'GETS THROUGH UNTIL', 'IT IS DOWN.']);
@@ -458,6 +472,7 @@ export class World {
   damagePlayer(dmg: number, from?: THREE.Vector3): void {
     if (!this.playerAlive || this.god || this.completeT >= 0 || this.complete) return;
     if (this.pw.invuln > 0 || this.pw.absorb()) return;
+    dmg *= [0.6, 1, 1.35][this.difficulty] ?? 1;
     this.hp -= dmg; this.stats.damage += dmg; this.hurtFlash = 1;
     if (from) {
       const fl = this.flight, dx = from.x - fl.pos.x, dy = from.y - fl.pos.y, dz = from.z - fl.pos.z;
@@ -583,7 +598,7 @@ export class World {
   introSeen = false; // kept across checkpoint retries, so the intro plays once per mission
   skipIntro = false; // tests
   private startIntro(): void {
-    this.cine = { t: 0, dur: 7.4 };
+    this.cine = { t: 0, dur: this.boss.introDur };
     this.clearCanyon();
     for (const b of this.bolts) b.active = false;
     for (const m of this.missiles) m.active = false;
@@ -591,7 +606,7 @@ export class World {
     this.pw.charge = 0; this.pw.blast.active = false;
     this.bannerT = 0; this.noticeT = 0;
     this.radioDone.delete('rixa');
-    this.radio('rixa', 'rixa', ['ONE SHIP? THE', 'RESISTANCE MUST BE', 'DESPERATE. BURN IT.'], 5.2);
+    this.radio('rixa', this.def.villain, this.def.radio.taunt, 5.2);
   }
   private stepIntro(dt: number, c: Controls): void {
     const ci = this.cine!;
@@ -893,13 +908,13 @@ export class World {
     this.stats.kills++; this.stats.score += e.stats.score;
     if (e.kind === 'shielder' && this.playerAlive) this.drop('repair', e.pos);
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
-    if (e.enc === 5) { if (e.kind === 'turret' && this.boss.turrets.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }
+    if (e.enc === 5) { if (e.kind === 'turret' && this.boss.nodes.some((t) => t.alive)) this.say('TURRET DOWN', C.amber, 1.6); return; }
     const enc = this.encounters[e.enc];
     if (e.kind === 'gunship' && this.playerAlive) {
       // the gunship drops a plasma bomb where the ship can reach it
       this.drop('bomb', e.pos);
     }
-    if (enc && !enc.cleared && enc.wave >= WAVES[enc.zone].length && enc.enemies.every((q) => !q.alive && !q.escaped)) this.clearEncounter(enc);
+    if (enc && !enc.cleared && enc.wave >= this.def.waves[enc.zone].length && enc.enemies.every((q) => !q.alive && !q.escaped)) this.clearEncounter(enc);
   }
   onEnemyEscaped(e: Enemy): void {
     if (this.lockTarget === e) { this.lockTarget = null; this.locked = false; this.lockProgress = 0; }
@@ -914,9 +929,9 @@ export class World {
     }
   }
 
-  onBossDying(): void { this.lockTarget = null; this.locked = false; this.banner('COMMAND CORE CRITICAL', '', 3); for (const b of this.bolts) if (b.owner === 1) b.active = false; for (const m of this.missiles) if (m.owner === 1) m.active = false; }
+  onBossDying(): void { this.lockTarget = null; this.locked = false; this.banner(this.boss.dyingText, '', 3); for (const b of this.bolts) if (b.owner === 1) b.active = false; for (const m of this.missiles) if (m.owner === 1) m.active = false; }
   onBossDestroyed(): void {
-    this.radio('win', 'nero', ['COMMAND RIG IS DOWN.', 'KORAN CAN BREATHE.'], 6);
+    this.radio('win', 'nero', this.def.radio.win, 6);
     const enc = this.encounters[5]; if (!enc.cleared) { enc.cleared = true; this.stats.objectives++; }
     this.stats.score += 2000;
     this.completeT = 3.2; this.audio.win();
@@ -925,8 +940,8 @@ export class World {
   get objectiveText(): string {
     const enc = this.encounters[this.zone];
     if (!enc) return '';
-    if (enc.cleared) return this.zone < 5 ? 'AREA CLEAR' : 'RIG DESTROYED';
-    if (this.zone === 5) return this.boss.state === 'core' ? 'DESTROY THE COMMAND CORE' : 'DESTROY BOTH RIG TURRETS';
+    if (enc.cleared) return this.zone < 5 ? 'AREA CLEAR' : this.boss.doneText;
+    if (this.zone === 5) return this.boss.objective;
     return enc.label;
   }
   get objectiveLeft(): number { const enc = this.encounters[this.zone]; return enc ? enc.enemies.filter((e) => e.alive).length : 0; }
@@ -934,28 +949,31 @@ export class World {
   private mission(dt: number): void {
     const p = this.flight.pos;
     let z = 0;
-    for (let i = 0; i < ZONES.length; i++) if (p.z >= ZONES[i].z) z = i;
+    for (let i = 0; i < ZONE_Z.length; i++) if (p.z >= ZONE_Z[i]) z = i;
+    if (this.encounters[5]?.cleared) z = 5; // once the boss is down the mission stays on its last line, wherever the ship flies
     this.zone = z;
     if (z !== this.msgZone && this.playerAlive) {
       this.msgZone = z;
-      this.banner('KORAN / ' + ZONES[z].name, this.encounters[z].cleared ? '' : this.encounters[z].label, 3.6);
+      this.banner(this.def.name + ' / ' + this.def.zones[z], this.encounters[z].cleared ? '' : this.encounters[z].label, 3.6);
       if (z === 5 && !this.encounters[5].cleared) this.audio.bossWarning();
-      if (z === 0) this.radio('start', 'nero', ['SUNLANCE N-01 OVER', 'KORAN. DROPPING INTO', 'THE CANYON.']);
-      if (z === 4) this.radio('storm', 'nero', ['DUST STORM AHEAD.', 'EYES ON THE SCOPE.']);
+      if (z === 0) this.radio('start', 'nero', this.def.radio.start);
+      if (z === 4 && !this.def.theme.stormZ) this.radio('storm', 'nero', this.def.radio.storm);
     }
     let queued = false;
     for (const enc of this.encounters) {
       if (!enc.active && p.z > enc.trigZ) { enc.active = true; enc.spawned = true; }
       // one area's waves at a time, in order
-      if (enc.active && enc.zone < 5 && this.rails && !queued) { this.waves(enc, dt); queued = enc.wave < WAVES[enc.zone].length; }
+      if (enc.active && enc.zone < 5 && this.rails && !queued) { this.waves(enc, dt); queued = enc.wave < this.def.waves[enc.zone].length; }
     }
     if (!this.checkpoint && p.z > CHECKPOINT.z && this.playerAlive) { this.checkpoint = true; this.saved = { missileLevel: this.missileLevel, bombs: this.bombs }; this.pw.save(); this.say('CHECKPOINT REACHED', C.cyan, 2.5); }
     // dust storm thickens the fog
-    const s = clamp((p.z - STORM.z0) / 260, 0, 1) * clamp((STORM.z1 - p.z) / 260, 0, 1);
+    const th = this.def.theme, sz = th.stormZ ?? [STORM.z0, STORM.z1];
+    const s = clamp((p.z - sz[0]) / 260, 0, 1) * clamp((sz[1] - p.z) / 260, 0, 1) * (th.stormDepth ?? 1);
     this.storm += (s - this.storm) * Math.min(1, dt * 2);
     shared.uStorm.value = this.storm;
-    shared.uFogNear.value = 260 + (15 - 260) * this.storm;
-    shared.uFogFar.value = 1650 + (330 - 1650) * this.storm;
+    if (th.stormZ && th.stormZ[0] > 0 && this.storm > 0.3) this.radio('storm', 'nero', this.def.radio.storm);
+    shared.uFogNear.value = th.fogNear + (15 - th.fogNear) * this.storm;
+    shared.uFogFar.value = th.fogFar + (330 - th.fogFar) * this.storm;
     shared.uFogCol.value.copy(FOG_CLEAR).lerp(FOG_STORM, this.storm);
   }
 
@@ -1024,8 +1042,9 @@ export class World {
       const d = rand(40, 190), sx = rand(-75, 75), sy = rand(-40, 40);
       v3.copy(fl.pos).addScaledVector(fl.velDir, d).addScaledVector(fl.right, sx).addScaledVector(fl.up, sy);
       if (v3.y < this.ground(v3.x, v3.z)) continue;
-      if (this.storm > 0.2 && Math.random() < 0.3) P.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: 26, vy: rand(-3, 3), vz: -12, life: 1.3, s0: rand(7, 16), c0: Math.random() < 0.5 ? C.sand : C.desert2, a0: 0.34, a1: 0.05 });
-      else if (this.storm > 0.2 || low) P.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: 12 + this.storm * 30, vz: -6, life: 0.9, s0: 0.6, c0: C.sandHi, a0: 0.9, a1: 0.3 });
+      const du = this.def.theme.dust;
+      if (this.storm > 0.2 && Math.random() < 0.3) P.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: 26, vy: rand(-3, 3), vz: -12, life: 1.3, s0: rand(7, 16), c0: Math.random() < 0.5 ? du[2] : du[3], a0: 0.34, a1: 0.05 });
+      else if (this.storm > 0.2 || low) P.spawn({ x: v3.x, y: v3.y, z: v3.z, vx: 12 + this.storm * 30, vz: -6, life: 0.9, s0: 0.6, c0: du[0], a0: 0.9, a1: 0.3 });
     }
   }
 
@@ -1124,7 +1143,7 @@ export class World {
     this.rig.shell.visible = false; this.rig.chargeL.visible = this.rig.chargeR.visible = false;
     for (const sc of this.rig.scorch) for (const m of sc) m.visible = false;
     this.rig.tipL.visible = true; this.rig.stubL.visible = false; this.rig.missiles.forEach((m, i) => { m.visible = i % 3 === 0; });
-    shared.uStorm.value = 0; shared.uFogNear.value = 260; shared.uFogFar.value = 1650; shared.uFogCol.value.copy(FOG_CLEAR);
+    shared.uStorm.value = 0; shared.uFogNear.value = this.def.theme.fogNear; shared.uFogFar.value = this.def.theme.fogFar; shared.uFogCol.value.copy(FOG_CLEAR);
   }
   menuSpin(dt: number): void {
     this.time += dt; shared.uTime.value = this.time;
@@ -1196,11 +1215,11 @@ export class World {
   private victoryLap(dt: number): void {
     const fl = this.flight, o = this.boss.origin;
     this.lapT += dt;
-    const a = -this.lapT * 0.34 + 2.2, R = 215, E = 1.3, x = o.x + Math.cos(a) * R, z = o.z + Math.sin(a) * R * E; // wide of the rig's arms, inside the rock pillars
+    const a = -this.lapT * 0.34 + 2.2, R = this.boss.lapR, E = 1.3, x = o.x + Math.cos(a) * R, z = o.z + Math.sin(a) * R * E; // wide of the rig's arms, inside the rock pillars
     // heading along the path; banked into the turn, with a full roll every few seconds
     const vx = Math.sin(a) * R, vz = -Math.cos(a) * R * E;
     const cyc = this.lapT % 4.5, roll = -0.75 + (cyc < 0.8 ? (1 - Math.pow(1 - cyc / 0.8, 1.7)) * Math.PI * 2 : 0);
-    fl.place(x, o.y + 150 + Math.sin(this.lapT * 0.7) * 8, z, Math.atan2(vx, vz), Math.cos(this.lapT * 0.7) * 0.06, roll, 80);
+    fl.place(x, o.y + this.boss.lapY + Math.sin(this.lapT * 0.7) * 8, z, Math.atan2(vx, vz), Math.cos(this.lapT * 0.7) * 0.06, roll, 80);
     fl.barrel = cyc < 0.8 ? 0.1 : 0; // wing-tip ribbons through the roll
     this.rig.root.visible = true;
   }

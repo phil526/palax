@@ -122,6 +122,9 @@ export const ENEMY: Record<string, EnemyStats> = {
   shielder: { hp: 24, speed: 120, damage: 0, fire: 9, radius: 7, name: 'SHIELD DRONE', score: 120 },
   skiff: { hp: 34, speed: 120, damage: 5, fire: 1.1, radius: 9.5, name: 'SAND SKIFF', score: 110 },
   turret: { hp: 70, speed: 0, damage: 10, fire: 1.2, radius: 7.5, name: 'ENERGY TURRET', score: 150 },
+  // the brief's figures are 28 and 30 damage; both are a little lower here because armour is 100
+  scythe: { hp: 85, speed: 95, damage: 24, fire: 4, radius: 10, name: 'SCYTHE', score: 300 },
+  phase: { hp: 160, speed: 185, damage: 22, fire: 3, radius: 11, name: 'PHASE HUNTER', score: 600 },
 };
 
 // The rails end and free flight begins here; the arena edge triggers the automatic turn back.

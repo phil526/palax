@@ -5,9 +5,9 @@ import { ChaseCamera } from './game/camera';
 import { Controls, Input } from './game/input';
 import { World } from './game/world';
 import { modelByName } from './entities/models';
-import { RIG_SCALE } from './entities/scraphauler';
 import { PAINTS, PAINT_LOCKS, PAINT_NAMES, Paint } from './entities/sunlance';
-import { BOSS_POS } from './level/koran';
+import { CAMPAIGN, LevelId } from './level/level';
+import { LEVELS, built, nextLevel } from './level/levels';
 import { C, KORAN_PALETTE, css } from './palette';
 import { PixelRenderer } from './render/pixel';
 import { ACTION_LABELS, DEFAULT_KEYS, Settings, keyName, loadSettings, saveSettings } from './settings';
@@ -18,6 +18,9 @@ import { Menu, drawMenu, updateMenu } from './ui/menus';
 const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, bomb: false, dodge: 0 };
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
+export const VERSION = '0.14';
+const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
 
@@ -63,6 +66,7 @@ class Game {
     this.input = new Input(hudC, this.settings, () => ({ w: this.hud.w, h: this.hud.h }));
     this.input.onFirstGesture = () => { this.audio.start(); this.audio.setVolume(this.settings.volume); };
     this.world = new World(this.audio);
+    this.world.onPalette = (p) => this.px.setPalette(p);
     this.world.onShake = (a) => this.chase.addShake(a);
     this.world.skipLaunch = TEST && !params.has('launch'); // tests go straight onto the rail unless they ask for the launch
     this.logo = this.makeLogo();
@@ -70,7 +74,9 @@ class Game {
     window.addEventListener('blur', () => { if (this.running) this.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.running) this.pause(); });
     this.openMain();
-    if (params.has('autostart')) this.startMission(false);
+    const lv = params.get('level') as LevelId | null;
+    if (lv && built(lv)) { this.level = lv; this.startMission(false); }
+    else if (params.has('autostart')) { this.level = 'koran'; this.startMission(false); }
     requestAnimationFrame(() => this.loop());
   }
 
@@ -140,8 +146,14 @@ class Game {
   private open(m: Menu, push = true): void { if (push && this.menu) this.stack.push(this.menu); this.menu = m; this.input.releaseLock(); this.input.wantLock = false; }
   private back(): void { this.menu = this.stack.pop() ?? null; if (!this.menu && this.mode === 'play') this.resume(); }
 
+  level: LevelId = 'koran'; // the mission PLAY starts
+  // A mission is open once the one before it has been flown to the end.
+  isOpen(id: LevelId): boolean { const i = CAMPAIGN.indexOf(id); return built(id) && (OPEN || i === 0 || this.settings.cleared.includes(CAMPAIGN[i - 1])); }
+
   private openMain(): void {
     this.mode = 'menu'; this.stack = []; this.endShown = false;
+    this.world.loadLevel('koran'); // the hangar pad is on Koran
+    this.level = (CAMPAIGN.includes(this.settings.level as LevelId) && this.isOpen(this.settings.level as LevelId)) ? this.settings.level as LevelId : 'koran';
     this.paintView = this.settings.paint as Paint;
     this.world.setPaint(this.paintView);
     this.world.menuReset();
@@ -151,7 +163,7 @@ class Game {
       if (this.hasPaint(this.paintView)) { this.settings.paint = this.paintView; saveSettings(this.settings); }
     };
     this.menu = new Menu('', [
-      { label: () => 'PLAY', act: () => this.startMission(false) },
+      { label: () => 'PLAY  ' + LEVELS[this.level]!.name, act: () => this.startMission(false) },
       { label: () => 'MISSION SELECT', act: () => this.open(this.missionMenu()) },
       { label: () => 'PAINT  ' + PAINT_NAMES[this.paintView], left: () => paint(-1), right: () => paint(1) },
       { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
@@ -163,15 +175,26 @@ class Game {
   hasPaint(p: Paint): boolean { return this.settings.paints.includes(p); }
 
   private missionMenu(): Menu {
-    const off = () => true;
-    return new Menu('MISSION SELECT', [
-      { label: () => 'KORAN    CANYON RUN', act: () => this.startMission(false) },
-      { label: () => 'VELTA    SKYROOT PURSUIT  NOT BUILT', disabled: off },
-      { label: () => 'DRAXIS   FORGE SIEGE      NOT BUILT', disabled: off },
-      { label: () => 'NEXUS    RINGFALL ASSAULT NOT BUILT', disabled: off },
-      { label: () => 'LYRIA    NO DESIGN YET', disabled: off },
+    const NAMES: Record<LevelId, string> = { koran: 'KORAN    CANYON RUN', velta: 'VELTA    SKYROOT PURSUIT', draxis: 'DRAXIS   FORGE SIEGE', nexus: 'NEXUS    RINGFALL ASSAULT', lyria: 'LYRIA    ICEBOUND SIGNAL' };
+    const s = this.settings;
+    const m: Menu = new Menu('MISSION SELECT', [
+      ...CAMPAIGN.map((id) => ({
+        label: () => NAMES[id].padEnd(27, ' ') + (!built(id) ? 'NOT BUILT YET' : !this.isOpen(id) ? 'LOCKED' : s.cleared.includes(id) ? 'BEST ' + (s.best[id] ?? 0) : 'OPEN'),
+        disabled: () => !this.isOpen(id),
+        act: () => { this.level = id; this.startMission(false); },
+      })),
+      { label: () => 'DIFFICULTY  ' + DIFF[s.difficulty], left: () => { s.difficulty = (s.difficulty + 2) % 3; saveSettings(s); }, right: () => { s.difficulty = (s.difficulty + 1) % 3; saveSettings(s); } },
       { label: () => 'BACK', act: () => this.back() },
-    ], { w: 270, back: () => this.back(), lines: () => [['DUST JACKALS HOLD THE KORAN CANYONS.', COL.pale], ['FLY THE SUNLANCE THROUGH AND BREAK', COL.pale], ['THE SCRAP-HAULER COMMAND RIG.', COL.pale]] });
+    ], {
+      w: 330, back: () => this.back(), lines: (): [string, string][] => {
+        const id = CAMPAIGN[Math.min(m.sel, CAMPAIGN.length - 1)], d = LEVELS[id];
+        if (m.sel >= CAMPAIGN.length) return [['EASY: LESS DAMAGE TAKEN. HARD: MORE, AND', COL.pale], ['THE ENEMY SHOOTS MORE OFTEN.', COL.pale], ['', COL.pale]];
+        if (!d) return [['THIS MISSION IS STILL BEING BUILT.', COL.steel], ['', COL.pale], ['', COL.pale]];
+        if (!this.isOpen(id)) return [['FLY THE MISSION BEFORE IT TO THE END', COL.steel], ['TO OPEN THIS ONE.', COL.steel], ['', COL.pale]];
+        return d.blurb.map((l): [string, string] => [l, COL.pale]);
+      },
+    });
+    return m;
   }
 
   private controlsMenu(): Menu {
@@ -277,18 +300,25 @@ class Game {
       ['TIME TAKEN          ' + this.fmtTime(st.time), COL.white],
       ['DAMAGE RECEIVED     ' + Math.round(st.damage), COL.white],
       ['OBJECTIVES CLEARED  ' + st.objectives + ' / 6', COL.white],
+      ['DIFFICULTY          ' + DIFF[this.settings.difficulty], COL.white],
       ['CANNON ACCURACY     ' + acc + '%', COL.steel],
     ];
   }
 
   private endMenu(won: boolean): Menu {
     const items = [];
+    const next = won ? nextLevel(this.level) : null;
+    if (next && this.isOpen(next)) items.push({ label: () => 'NEXT MISSION  ' + LEVELS[next]!.name, act: () => { this.level = next; this.startMission(false); } });
     if (!won && this.world.checkpoint) items.push({ label: () => 'RETRY FROM CHECKPOINT', act: () => this.startMission(true) });
     items.push({ label: () => (won ? 'PLAY AGAIN' : 'RESTART MISSION'), act: () => this.startMission(false) });
     items.push({ label: () => 'EXIT TO MENU', act: () => this.openMain() });
-    return new Menu(won ? 'MISSION COMPLETE' : 'MISSION FAILED', items, {
+    // the ending: the last mission won with every other one already flown
+    const done = won && !nextLevel(this.level) && CAMPAIGN.every((id) => this.settings.cleared.includes(id));
+    const total = CAMPAIGN.reduce((n, id) => n + (this.settings.best[id] ?? 0), 0);
+    const ending: [string, string][] = done ? [['ALL FIVE FLOWN. WELCOME HOME.', COL.cyan], ['CAMPAIGN SCORE      ' + total, COL.amber]] : [];
+    return new Menu(done ? 'CAMPAIGN COMPLETE' : won ? 'MISSION COMPLETE' : 'MISSION FAILED', items, {
       w: 220, x: won ? 10 : undefined, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red,
-      lines: () => [[won ? 'THE SCRAP-HAULER IS BURNING.' : 'SUNLANCE N-01 LOST OVER KORAN.', COL.pale], ['', COL.pale], ...this.statLines(),
+      lines: () => [[won ? this.world.def.won : this.world.def.lost, COL.pale], ...ending, ['', COL.pale], ...this.statLines(),
         ...this.newPaints.map((p): [string, string] => ['NEW PAINT  ' + PAINT_NAMES[p], COL.cyan])],
     });
   }
@@ -297,8 +327,12 @@ class Game {
   startMission(fromCheckpoint: boolean): void {
     this.world.freezePlayer = false;
     this.world.setPaint(this.settings.paint as Paint); // a locked scheme can be looked at on the turntable, not flown
+    if (this.settings.level !== this.level) { this.settings.level = this.level; saveSettings(this.settings); }
+    this.world.difficulty = this.settings.difficulty;
+    const other = this.world.def.id !== this.level;
+    if (other) this.world.loadLevel(this.level);
     this.world.reset(fromCheckpoint);
-    if (!fromCheckpoint && this.mode === 'menu') this.world.startLaunch(); // off the pad the first time; restarts go straight in
+    if (!fromCheckpoint && this.mode === 'menu' && this.level === 'koran' && !other) this.world.startLaunch(); // off the pad the first time; restarts go straight in
     this.chase.snap(this.world.flight);
     this.mode = 'play'; this.menu = null; this.stack = []; this.endShown = false; this.restartHold = 0;
     this.input.centreCursor(); this.input.wantLock = true; this.input.requestLock();
@@ -352,6 +386,7 @@ class Game {
       if (!this.endShown && (w.complete || w.failed) && !this.menu) {
         this.endShown = true; w.freezePlayer = true;
         this.newPaints = this.earnPaints();
+        if (w.complete) this.record();
         this.open(this.endMenu(w.complete), false);
       }
       this.placeCamera(dt);
@@ -428,27 +463,15 @@ class Game {
     return got;
   }
 
-  // Boss intro in three shots: the rig looming ahead, the jaw and eyes, then the whole machine.
-  private introCamera(t: number): void {
-    const o = this.world.boss.origin, c = this.cam;
-    const sm = (k: number) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
-    let px: number, py: number, pz: number, lx = 0, ly = 48, lz = -50, fov = 46;
-    if (t < 2.3) {
-      const k = sm(t / 2.3);
-      px = 170 - 60 * k; py = 16 + 16 * k; pz = -290 + 50 * k; lz = -60;
-    } else if (t < 4.3) {
-      const k = sm((t - 2.3) / 2);
-      px = -62 + 18 * k; py = 24 + 8 * k; pz = -205 + 20 * k; ly = 44; lz = -92; fov = 50;
-      if (t > 2.4 && t < 3.7) { px += (Math.random() - 0.5) * 2.4; py += (Math.random() - 0.5) * 2.4; } // the roar shakes the camera
-    } else {
-      const k = sm((t - 4.3) / 3.1), a = 1.0 - 0.62 * k, r = 285 - 30 * k;
-      px = Math.sin(a) * r; py = 130 - 26 * k; pz = -Math.cos(a) * r; ly = 52; lz = -6; fov = 50;
-    }
-    const S = RIG_SCALE; // the shots were framed on the rig at its model size
-    c.position.set(o.x + px * S, o.y + py * S, o.z + pz * S); c.up.set(0, 1, 0); c.lookAt(o.x + lx * S, o.y + ly * S, o.z + lz * S);
-    if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); }
+  // The mission is flown: it is marked on the campaign and the next one opens.
+  private record(): void {
+    const s = this.settings, id = this.level, sc = this.world.stats.score;
+    if (!s.cleared.includes(id)) s.cleared.push(id);
+    if (sc > (s.best[id] ?? 0)) s.best[id] = sc;
+    saveSettings(s);
   }
 
+  private introCamera(t: number): void { this.world.boss.introShot(t, this.cam); }
   private drawHud(): void {
     const h = this.hud, w = this.world;
     h.clear();
@@ -457,7 +480,7 @@ class Game {
       if (this.menu && this.menu.o.plain) {
         h.g.drawImage(this.logo, 20, 26);
         h.text('FIRST FLIGHT', 24, 80, COL.amber, 0, 2);
-        h.text('KORAN CANYON RUN  /  PROTOTYPE 0.13', 24, 100, COL.pale);
+        h.text(this.settings.cleared.length + ' OF ' + CAMPAIGN.length + ' MISSIONS FLOWN  /  ' + VERSION, 24, 100, COL.pale);
         h.text('NERO AND THE SUNLANCE N-01', h.w - 8, h.h - 22, COL.white, 2);
         h.text('MOUSE, KEYS, CONTROLLER OR TOUCH', h.w - 8, h.h - 12, COL.steel, 2);
         if (this.menu.sel === 2) { // paint

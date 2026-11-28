@@ -17,7 +17,25 @@ export const shared = {
   uLP: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
   uLC: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
   uBolt: { value: 0 }, // lightning: lifts the fog and the sky for a frame or two
+  // the look of the world being flown: rock colours and how they are laid, and the sky
+  uRamp: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3()) },
+  uStyle: { value: 0 },
+  uSky: { value: [0, 1, 2].map(() => new THREE.Vector3()) },
+  uSkyStyle: { value: 0 },
+  uSun: { value: new THREE.Vector3() }, uHalo: { value: new THREE.Vector3() }, uCloud: { value: new THREE.Vector3() },
+  uFar: { value: [0, 1].map(() => new THREE.Vector3()) },
 };
+
+// Point every material at one world's colours.
+export function setTheme(t: { ramp: number[]; style: number; sky: number[]; skyStyle: number; sun: number; halo: number; cloud: number; far: number[]; light: number[] }): void {
+  const put = (v: THREE.Vector3, h: number) => { const c = hexToRgb(h); v.set(c[0], c[1], c[2]); };
+  t.ramp.forEach((h, i) => put(shared.uRamp.value[i], h));
+  t.sky.forEach((h, i) => put(shared.uSky.value[i], h));
+  t.far.forEach((h, i) => put(shared.uFar.value[i], h));
+  put(shared.uSun.value, t.sun); put(shared.uHalo.value, t.halo); put(shared.uCloud.value, t.cloud);
+  shared.uStyle.value = t.style; shared.uSkyStyle.value = t.skyStyle;
+  shared.uLight.value.set(t.light[0], t.light[1], t.light[2]).normalize();
+}
 
 const COMMON = /* glsl */ `
 uniform vec3 uLight; uniform vec3 uFogCol; uniform float uFogNear; uniform float uFogFar;
@@ -162,11 +180,8 @@ export function particleMaterial(): THREE.ShaderMaterial {
   });
 }
 
-const ramp = [C.rust, C.rust2, C.desert, C.desert2, C.sand, C.sandHi].map(hexToRgb);
-const v3 = (c: number[]) => `vec3(${c.map((x) => x.toFixed(4)).join(',')})`;
-
-// Terrain colours come from world position: sandstone strata plus per-voxel
-// jitter, so big quads still read as stacked blocks.
+// Terrain colours come from world position: strata plus per-voxel jitter, so big quads still
+// read as stacked blocks. Each world lays its six rock colours in its own way (uStyle).
 export function terrainMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { ...shared },
@@ -175,43 +190,136 @@ export function terrainMaterial(): THREE.ShaderMaterial {
       void main(){ vN = normal; vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
+      uniform vec3 uRamp[6]; uniform float uStyle;
       varying vec3 vN; varying vec3 vW;
       vec3 rampCol(int i){
-        if (i <= 0) return ${v3(ramp[0])}; if (i == 1) return ${v3(ramp[1])}; if (i == 2) return ${v3(ramp[2])};
-        if (i == 3) return ${v3(ramp[3])}; if (i == 4) return ${v3(ramp[4])}; return ${v3(ramp[5])};
+        if (i <= 0) return uRamp[0]; if (i == 1) return uRamp[1]; if (i == 2) return uRamp[2];
+        if (i == 3) return uRamp[3]; if (i == 4) return uRamp[4]; return uRamp[5];
       }
       void main(){
         vec3 n = normalize(vN);
         vec3 v = floor((vW - n * 0.2) / ${VOX.toFixed(1)});
         float h = hash3(v);
+        float emi = 0.0;
         int idx;
-        if (n.y > 0.5) {
-          float pch = vnoise(v.xz * 0.11) + 0.35 * vnoise(v.xz * 0.47);
-          idx = pch > 0.78 ? 5 : (pch > 0.5 ? 4 : 3);
-          if (h > 0.9) idx -= 1;
+        bool top = n.y > 0.5;
+        // how far below the top of its own column this face is (hanging moss, snow caps)
+        float under = hAt(vW.xz - n.xz * ${(VOX * 0.5).toFixed(1)}) - vW.y;
+        if (uStyle < 0.5) {
+          // Koran: sandstone
+          if (top) {
+            float pch = vnoise(v.xz * 0.11) + 0.35 * vnoise(v.xz * 0.47);
+            idx = pch > 0.78 ? 5 : (pch > 0.5 ? 4 : 3);
+            if (h > 0.9) idx -= 1;
+          } else {
+            float warp = floor(vnoise(v.xz * 0.06) * 3.0);
+            float band = hash1(floor((v.y + warp) / 2.0) + 3.0);
+            idx = int(floor(band * 3.99));
+            if (h > 0.86) idx += 1; else if (h < 0.1) idx -= 1;
+            // broad beds laid down over ages: dark iron-rich layers and pale ones, with a thin salt line now and then
+            float bed = vnoise(vec2((v.y + warp) * 0.055, 7.0));
+            if (bed > 0.7) idx -= 1; else if (bed < 0.27) idx += 1;
+            idx = idx < 0 ? 0 : (idx > 4 ? 4 : idx);
+            if (mod(v.y + warp, 9.0) < 1.0) idx = 0;
+            if (mod(v.y + warp + 5.0, 31.0) < 1.0) idx = 5;
+          }
+        } else if (uStyle < 1.5) {
+          // Velta: moss and fern on top, dark root-bound earth below, moss hanging over every edge
+          if (top) {
+            float pch = vnoise(v.xz * 0.09) + 0.4 * vnoise(v.xz * 0.41);
+            idx = pch > 0.86 ? 5 : (pch > 0.52 ? 4 : 3);
+            if (h > 0.93) idx = 5; else if (h < 0.08) idx = 2;
+          } else {
+            float col = hash3(vec3(v.x, 3.0, v.z));
+            float band = hash1(floor(v.y / 3.0) + 11.0);
+            idx = band > 0.6 ? 1 : 0;
+            if (col > 0.7) idx += 1;                       // roots running down the face
+            if (h > 0.9) idx += 1;
+            if (under < 6.0 + col * 30.0) idx = col > 0.5 ? 3 : 4; // the moss curtain
+            idx = idx > 4 ? 4 : idx;
+          }
+        } else if (uStyle < 2.5) {
+          // Draxis: black basalt columns, ash on the flats, and cracks that glow
+          if (top) {
+            float pch = vnoise(v.xz * 0.1) + 0.3 * vnoise(v.xz * 0.5);
+            idx = pch > 0.8 ? 3 : (pch > 0.45 ? 2 : 1);
+            if (h > 0.92 && idx < 3) idx += 1;
+            float cr = abs(vnoise(v.xz * 0.17 + 9.0) - 0.5);
+            if (cr < 0.018) { idx = 5; emi = 1.0; }
+          } else {
+            float col = hash3(vec3(floor(v.x / 2.0), 5.0, floor(v.z / 2.0)));
+            idx = col > 0.66 ? 2 : (col > 0.3 ? 1 : 0);
+            if (mod(v.y + floor(col * 7.0), 11.0) < 1.0) idx = 0;
+            if (h > 0.94) idx += 1;
+            float cr = abs(vnoise(vec2(v.x + v.z, v.y) * 0.13 + 4.0) - 0.5);
+            if (cr < 0.014 && col > 0.25) { idx = h > 0.5 ? 5 : 4; emi = 1.0; }
+          }
+        } else if (uStyle < 3.5) {
+          // Nexus: hull plate in panels, seams between them, lit ports in the walls
+          vec2 pn = floor(v.xz / 4.0);
+          float ph = hash3(vec3(pn, 2.0));
+          if (top) {
+            idx = ph > 0.72 ? 3 : (ph > 0.3 ? 2 : 1);
+            if (mod(v.x, 4.0) < 1.0 || mod(v.z, 4.0) < 1.0) idx = 0;
+            if (ph > 0.965 && mod(v.x, 4.0) > 1.5 && mod(v.z, 4.0) > 1.5) { idx = 5; emi = 1.0; }
+          } else {
+            float storey = floor(v.y / 3.0);
+            float wh = hash3(vec3(floor((v.x + v.z) / 2.0), storey, 7.0));
+            idx = mod(v.y, 3.0) < 1.0 ? 0 : (hash1(storey + 2.0) > 0.5 ? 2 : 1);
+            if (mod(v.x + v.z, 8.0) < 1.0) idx = 0;
+            if (mod(v.y, 3.0) >= 1.0 && mod(v.y, 3.0) < 2.0 && wh > 0.8) { idx = wh > 0.94 ? 4 : 5; emi = 1.0; }
+          }
         } else {
-          float warp = floor(vnoise(v.xz * 0.06) * 3.0);
-          float band = hash1(floor((v.y + warp) / 2.0) + 3.0);
-          idx = int(floor(band * 3.99));
-          if (h > 0.86) idx += 1; else if (h < 0.1) idx -= 1;
-          // broad beds laid down over ages: dark iron-rich layers and pale ones, with a thin salt line now and then
-          float bed = vnoise(vec2((v.y + warp) * 0.055, 7.0));
-          if (bed > 0.7) idx -= 1; else if (bed < 0.27) idx += 1;
-          idx = idx < 0 ? 0 : (idx > 4 ? 4 : idx);
-          if (mod(v.y + warp, 9.0) < 1.0) idx = 0;
-          if (mod(v.y + warp + 5.0, 31.0) < 1.0) idx = 5;
+          // Lyria: snow lying on blue ice, with dark rock showing through low down
+          if (top) {
+            float pch = vnoise(v.xz * 0.08) + 0.3 * vnoise(v.xz * 0.37);
+            idx = pch > 0.62 ? 5 : 4;
+            if (pch < 0.3) idx = 3;
+            if (h > 0.95) idx = 3;
+          } else {
+            float warp = floor(vnoise(v.xz * 0.05) * 4.0);
+            float band = hash1(floor((v.y + warp) / 3.0) + 5.0);
+            idx = band > 0.7 ? 3 : (band > 0.3 ? 2 : 1);
+            if (vnoise(vec2(v.x + v.z, v.y) * 0.08) > 0.74) idx = 0;
+            if (h > 0.9) idx += 1;
+            if (under < 7.0) idx = 5;
+            idx = idx > 5 ? 5 : idx;
+          }
         }
         vec3 base = rampCol(idx);
-        vec3 col = shadeVox(base, n, vW, 0.0, 1.0);
+        vec3 col = shadeVox(base, n, vW, emi, 1.0);
         vec3 gl = glow(vW, n); col += base * gl + gl * 0.1;
-        col = applyFog(col, vW, 1.0);
+        col = applyFog(col, vW, 1.0 - emi * 0.35);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
 }
 
-// Sky: banded and dithered gradient, the star Solaris, a pale ringed Nexus and
-// flat-topped mesas on the horizon.
+// A river down the route: two colours sliding past each other. Lava glows through the fog.
+export function liquidMaterial(a: number, b: number, glow: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uGlow: { value: glow } },
+    vertexShader: /* glsl */ `
+      varying vec3 vW;
+      void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: /* glsl */ `
+      ${COMMON}
+      uniform vec3 uA; uniform vec3 uB; uniform float uGlow;
+      varying vec3 vW;
+      void main(){
+        vec2 q = floor(vW.xz / 3.0);
+        float f = vnoise(vec2(q.x * 0.21, q.y * 0.07 - uTime * 0.5)) + 0.5 * vnoise(vec2(q.x * 0.5 + 4.0, q.y * 0.19 - uTime * 0.9));
+        vec3 col = f > 0.86 ? uB : uA;
+        if (f > 1.18) col = mix(uB, vec3(1.0), 0.45);
+        if (uGlow < 0.5) { col = shadeVox(col, vec3(0.0, 1.0, 0.0), vW, 0.0, 1.0); vec3 gl = glow(vW, vec3(0.0, 1.0, 0.0)); col += col * gl + gl * 0.15; }
+        col = applyFog(col, vW, 1.0 - uGlow * 0.5);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+}
+
+// Sky: banded and dithered gradient, the star Solaris, and whatever stands on the horizon of the
+// world being flown: mesas, giant trees, volcanoes, the curve of Palax from orbit, ice peaks.
 export function skyMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -230,46 +338,97 @@ export function skyMaterial(): THREE.ShaderMaterial {
       }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
+      uniform vec3 uSky[3]; uniform float uSkyStyle; uniform vec3 uSun; uniform vec3 uHalo; uniform vec3 uCloud; uniform vec3 uFar[2];
       varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir);
         float b = bayer4(gl_FragCoord.xy);
-        vec3 zen = ${v3(hexToRgb(C.sky1))}; vec3 mid = ${v3(hexToRgb(C.sky2))}; vec3 low = ${v3(hexToRgb(C.sky3))};
+        vec3 zen = uSky[0]; vec3 mid = uSky[1]; vec3 low = uSky[2];
         float t = clamp(d.y * 1.5 + 0.02, 0.0, 1.0);
         t = floor(t * 6.0 + b) / 6.0;
         vec3 col = t < 0.34 ? mix(uFogCol, low, t / 0.34) : (t < 0.67 ? mix(low, mid, (t - 0.34) / 0.33) : mix(mid, zen, (t - 0.67) / 0.33));
-        // high cloud: thin dithered streaks drifting on the wind
         float az0 = atan(d.x, d.z);
-        float cl = vnoise(vec2(az0 * 2.6 + uTime * 0.004, d.y * 34.0)) * 0.7 + vnoise(vec2(az0 * 7.0 - uTime * 0.007, d.y * 70.0 + 3.0)) * 0.3;
-        float cband = smoothstep(0.07, 0.16, d.y) * (1.0 - smoothstep(0.34, 0.5, d.y));
-        if (cl * cband > 0.5 + b * 0.22) col = mix(col, ${v3(hexToRgb(C.pale))}, 0.55);
-        // Solaris, low over the canyon, with a stepped halo and four rays
+        bool space = uSkyStyle > 2.5 && uSkyStyle < 3.5;
+        if (space) {
+          // orbit: black sky, stars, and the lit curve of Palax below
+          col = zen;
+          vec2 sg = floor(vec2(az0 * 90.0, d.y * 140.0));
+          float st = hash3(vec3(sg, 3.0));
+          if (st > 0.985) col = st > 0.996 ? uSun : mid;
+          float limb = -0.02 - 0.12 * (1.0 - cos(az0 * 0.5 + 0.6));
+          if (d.y < limb + 0.012) col = low;
+          if (d.y < limb) { float band = vnoise(vec2(az0 * 9.0, d.y * 60.0)); col = band > 0.6 + b * 0.2 ? uFar[0] : uFar[1]; }
+        } else {
+          // high cloud: thin dithered streaks drifting on the wind
+          float cl = vnoise(vec2(az0 * 2.6 + uTime * 0.004, d.y * 34.0)) * 0.7 + vnoise(vec2(az0 * 7.0 - uTime * 0.007, d.y * 70.0 + 3.0)) * 0.3;
+          float cband = smoothstep(0.07, 0.16, d.y) * (1.0 - smoothstep(0.34, 0.5, d.y));
+          float thick = uSkyStyle > 1.5 && uSkyStyle < 2.5 ? 0.36 : 0.5; // ash hangs heavy over Draxis
+          if (cl * cband > thick + b * 0.22) col = mix(col, uCloud, 0.55);
+        }
+        // Solaris, with a stepped halo and four rays
         float s = dot(d, uLight);
         vec3 sr = d - uLight * s; float sx = dot(sr, normalize(cross(uLight, vec3(0.0, 1.0, 0.0)))); float sy = dot(sr, normalize(cross(normalize(cross(uLight, vec3(0.0, 1.0, 0.0))), uLight)));
         float ray = max(1.0 - abs(sx) * 160.0, 1.0 - abs(sy) * 160.0) * (1.0 - clamp(length(sr) / 0.16, 0.0, 1.0));
-        if (s > 0.9972) col = ${v3(hexToRgb(C.pale))};
-        else if (s > 0.99 && b < (s - 0.99) / 0.0072) col = ${v3(hexToRgb(C.yellow))};
-        else if (ray > 0.3 + b * 0.5) col = ${v3(hexToRgb(C.yellow))};
-        else if (s > 0.965 && b < (s - 0.965) / 0.04) col = ${v3(hexToRgb(C.sandHi))};
-        // Nexus, pale in the daytime sky
-        vec3 pd = normalize(vec3(-0.5, 0.42, 0.76));
-        float pc = dot(d, pd);
-        vec3 pr = d - pd * pc; vec3 ax = normalize(vec3(0.9, 0.35, 0.3));
-        float ringX = dot(pr, ax); float ringY = dot(pr, normalize(cross(pd, ax)));
-        if (pc > 0.9972) { col = (b < 0.5 + ringY * 9.0) ? ${v3(hexToRgb(C.sky3))} : mid; }
-        else if (abs(ringY) < 0.006 && abs(ringX) < 0.13 && abs(ringX) > 0.085) col = ${v3(hexToRgb(C.sky3))};
-        // Velta, small and green, and red Draxis lower down: the other worlds of Palax
+        if (s > 0.9972) col = uSun;
+        else if (s > 0.99 && b < (s - 0.99) / 0.0072) col = uHalo;
+        else if (ray > 0.3 + b * 0.5) col = uHalo;
+        else if (!space && s > 0.965 && b < (s - 0.965) / 0.04) col = mix(uHalo, low, 0.5);
+        // Nexus and its ring, pale in the sky (from its own orbit it is what the ship is flying over)
+        if (!space) {
+          vec3 pd = normalize(vec3(-0.5, 0.42, 0.76));
+          float pc = dot(d, pd);
+          vec3 pr = d - pd * pc; vec3 ax = normalize(vec3(0.9, 0.35, 0.3));
+          float ringX = dot(pr, ax); float ringY = dot(pr, normalize(cross(pd, ax)));
+          if (pc > 0.9972) { col = (b < 0.5 + ringY * 9.0) ? low : mid; }
+          else if (abs(ringY) < 0.006 && abs(ringX) < 0.13 && abs(ringX) > 0.085) col = low;
+        } else {
+          // the orbital ring itself, a bright band arching overhead
+          float rb = abs(d.y - 0.42 - 0.2 * sin(az0 + 1.0));
+          if (rb < 0.012) col = (mod(floor(az0 * 60.0), 3.0) < 1.0) ? uCloud : mid;
+          else if (rb < 0.02 && b > 0.5) col = mid;
+        }
+        // two more worlds of Palax, small and far
         vec3 vd2 = normalize(vec3(0.62, 0.5, 0.6)); float vc = dot(d, vd2);
-        if (vc > 0.99965) { vec3 q = d - vd2 * vc; col = (dot(q, normalize(vec3(0.5, 0.6, -0.5))) > -0.004 + b * 0.008) ? ${v3(hexToRgb(C.teal))} : ${v3(hexToRgb(C.sky2))}; }
+        if (vc > 0.99965) { vec3 q = d - vd2 * vc; col = (dot(q, normalize(vec3(0.5, 0.6, -0.5))) > -0.004 + b * 0.008) ? uCloud : mid; }
         vec3 dd = normalize(vec3(-0.8, 0.44, 0.45)); float dc = dot(d, dd);
-        if (dc > 0.99955) { vec3 q = d - dd * dc; col = (dot(q, normalize(vec3(0.7, 0.6, 0.2))) > -0.006 + b * 0.012) ? ${v3(hexToRgb(C.orange))} : ${v3(hexToRgb(C.rust2))}; }
-        // distant mesas
-        float az = atan(d.x, d.z);
-        float mh = 0.012 + 0.05 * floor(vnoise(vec2(az * 7.0, 2.0)) * 4.0) / 4.0;
-        float mh2 = 0.006 + 0.03 * floor(vnoise(vec2(az * 15.0, 9.0)) * 3.0) / 3.0;
-        if (d.y < mh) col = mix(${v3(hexToRgb(C.desert2))}, uFogCol, 0.55);
-        if (d.y < mh2) col = mix(${v3(hexToRgb(C.desert))}, uFogCol, 0.35);
-        if (d.y < 0.0) col = uFogCol;
+        if (dc > 0.99955) { vec3 q = d - dd * dc; col = (dot(q, normalize(vec3(0.7, 0.6, 0.2))) > -0.006 + b * 0.012) ? uHalo : uFar[1]; }
+        if (!space) {
+          float az = atan(d.x, d.z);
+          float mh; float mh2;
+          if (uSkyStyle < 0.5) {
+            // distant mesas
+            mh = 0.012 + 0.05 * floor(vnoise(vec2(az * 7.0, 2.0)) * 4.0) / 4.0;
+            mh2 = 0.006 + 0.03 * floor(vnoise(vec2(az * 15.0, 9.0)) * 3.0) / 3.0;
+          } else if (uSkyStyle < 1.5) {
+            // the great trees of Velta: round crowns on tall trunks, a lower canopy in front
+            float cell = az * 5.0; float ci = floor(cell); float cf = fract(cell) - 0.5;
+            float ht = 0.1 + 0.16 * hash1(ci + 4.0);
+            float crown = ht - 0.9 * cf * cf * (0.6 + hash1(ci) * 1.4);
+            float trunk = abs(cf) < 0.05 ? ht - 0.03 : 0.0;
+            mh = max(max(crown > ht - 0.07 ? crown : 0.0, trunk), 0.02);
+            mh2 = 0.03 + 0.035 * vnoise(vec2(az * 26.0, 5.0)) + 0.015 * vnoise(vec2(az * 70.0, 1.0));
+          } else if (uSkyStyle < 2.5) {
+            // Draxis: broken cones, one of them alight
+            float cell = az * 3.0; float ci = floor(cell); float cf = abs(fract(cell) - 0.5);
+            float ht = 0.07 + 0.11 * hash1(ci + 9.0);
+            mh = max(ht * (1.0 - cf * 2.6) + 0.01 * vnoise(vec2(az * 60.0, 3.0)), 0.015);
+            if (cf < 0.03 && d.y > mh && d.y < mh + 0.07 * hash1(ci + 2.0) && hash1(ci + 1.0) > 0.5 && b < 0.7) col = uHalo;
+            mh2 = 0.012 + 0.04 * abs(vnoise(vec2(az * 22.0, 9.0)) - 0.5);
+          } else {
+            // Lyria: ice peaks, sharp and pale, and a low white range in front
+            float cell = az * 6.0; float ci = floor(cell); float cf = abs(fract(cell) - 0.5);
+            float ht = 0.05 + 0.13 * hash1(ci + 6.0);
+            mh = max(ht * (1.0 - cf * 2.0), 0.02);
+            mh2 = 0.014 + 0.03 * abs(vnoise(vec2(az * 30.0, 2.0)) - 0.4);
+            // aurora: curtains high in the sky
+            float au = vnoise(vec2(az * 3.0 + uTime * 0.02, 1.0));
+            float ay = 0.3 + 0.12 * sin(az * 2.0 + uTime * 0.05);
+            if (abs(d.y - ay) < 0.05 * au && fract(az * 40.0 + uTime * 0.1) > 0.45 + b * 0.4) col = mix(col, uCloud, 0.6);
+          }
+          if (d.y < mh) col = mix(uFar[0], uFogCol, 0.55);
+          if (d.y < mh2) col = mix(uFar[1], uFogCol, 0.35);
+          if (d.y < 0.0) col = uFogCol;
+        }
         col = mix(col, uFogCol, clamp(uStorm * 1.1 - b * 0.25, 0.0, 1.0));
         col = mix(col, vec3(0.95, 0.94, 0.87), uBolt * (0.5 + 0.5 * b));
         gl_FragColor = vec4(col, 1.0);

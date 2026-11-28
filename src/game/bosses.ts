@@ -1,0 +1,44 @@
+import * as THREE from 'three';
+import type { LevelId } from '../level/level';
+import type { AABB } from '../level/level';
+import type { BoltRenderer } from '../render/effects';
+import { ScrapHauler, BossState } from './boss';
+import { Dreadnought } from './dreadnought';
+import { MagmaTitan } from './magmatitan';
+import { SignalCore } from './signalcore';
+import { ThornSpine } from './thornspine';
+import type { Target } from './types';
+import type { World } from './world';
+
+// What the world, the HUD, the cameras and the tests ask of whatever waits in the arena.
+export interface Boss {
+  group: THREE.Group; field: THREE.Group; readonly extras: THREE.Object3D[];
+  state: BossState;
+  readonly nodes: Target[]; // what has to be destroyed before the core opens (the HUD shows a pip for each)
+  core: Target;
+  readonly minor?: Target[]; // lesser things it throws out that can be shot (mines, spores)
+  origin: THREE.Vector3;
+  readonly active: boolean; readonly totalHp: number; readonly totalMax: number;
+  power: number; rage: boolean; readonly hum: number;
+  ringR: number; ringY: number; lapR: number; lapY: number; introDur: number;
+  readonly objective: string; dyingText: string; doneText: string;
+  intro(t: number, dt: number): void;
+  introShot(t: number, cam: THREE.PerspectiveCamera): void;
+  begin(): void;
+  reset(awake?: boolean): void;
+  update(dt: number): void;
+  draw(r: BoltRenderer): void;
+  solidAt(x: number, y: number, z: number, r: number): AABB | null;
+  escort(i: number, n: number, out: THREE.Vector3): void;
+  dispose(): void;
+}
+
+const MAKERS: Partial<Record<LevelId, (w: World) => Boss>> = {
+  koran: (w) => new ScrapHauler(w),
+  velta: (w) => new ThornSpine(w),
+  draxis: (w) => new MagmaTitan(w),
+  nexus: (w) => new Dreadnought(w),
+  lyria: (w) => new SignalCore(w),
+};
+export function register(id: LevelId, make: (w: World) => Boss): void { MAKERS[id] = make; }
+export function makeBoss(id: LevelId, w: World): Boss { return (MAKERS[id] ?? MAKERS.koran!)(w); }

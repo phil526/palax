@@ -38,6 +38,36 @@ export const C = {
   teal: 0x2ec4a6, // Dust Jackal tech glow (concept art: sand / rust / charcoal / teal)
 };
 
+// ---- the other worlds: each keeps the ship, weapon and effect colours and swaps the thirteen
+// that are Koran's sandstone and sky for its own rock, sky and faction colours ------------------
+export const V = { // Velta: jungle, and the Verdant Ascendancy's living ships
+  earth0: 0x2a2418, earth1: 0x4a3a24, root: 0x6b5232, moss: 0x3f7a3a, leaf: 0x65b85b, leafHi: 0xa6d977,
+  sky1: 0x2f7f8c, sky2: 0x7fc4b0, sky3: 0xd6ecc4,
+  emerald: 0x1f5a3a, violet: 0x8068b8, violetHi: 0xc7a8ee, water: 0x2f8fa8,
+};
+export const D = { // Draxis: basalt, ash and the Obsidian Legion
+  bas0: 0x15121b, bas1: 0x26222c, bas2: 0x3a343e, ash: 0x5c5358, ashHi: 0x8d8182,
+  sky1: 0x1c1016, sky2: 0x4c1d1d, sky3: 0x9c3b22,
+  haze: 0x6f4a44, ember: 0xc24a1e, obsidian: 0x0f0b12, plum: 0x2c1a2b, iron: 0x7a2026,
+};
+export const N = { // Nexus: the orbital ring, hull plate and capital violet
+  hull0: 0x161c2a, hull1: 0x2a3446, hull2: 0x44506a, hull3: 0x66758c, hullHi: 0x94a4b8,
+  sky1: 0x05070f, sky2: 0x5a6a9a, sky3: 0x9fd0ff,
+  violet: 0x8068b8, violetDeep: 0x3a3070, violetHi: 0xb8a8f0, obsidian: 0x0f0b12, iron: 0x7a2026,
+};
+export const L = { // Lyria: snow, blue ice and the cold light of the signal
+  rock: 0x2c3a4c, ice1: 0x3f6f96, ice2: 0x62a4c8, ice3: 0x95d8eb, snow: 0xd4ecf2, snowHi: 0xf4fbfb,
+  sky1: 0x243a66, sky2: 0x5f8fc0, sky3: 0xbfe0ea,
+  aurora: 0x6fe0b0, violet: 0x8068b8, deep: 0x18304e, violetHi: 0xc7a8ee,
+};
+
+// Colours every world shows: the ship, its weapons, explosions and smoke.
+const CORE: number[] = [
+  C.navy, C.shadow, C.graphite, C.gunmetal, C.steel, C.white, C.pale,
+  C.orange, C.amber, C.yellow, C.cyan, C.blue, C.red, C.darkred, C.magma, C.smoke, C.teal,
+];
+const own = (o: Record<string, number>) => [...CORE, ...Object.values(o)];
+
 // Colours the Koran level is allowed to show after the palette pass.
 export const KORAN_PALETTE: number[] = [
   C.navy, C.shadow, C.graphite, C.gunmetal, C.steel, C.white, C.pale,
@@ -45,6 +75,7 @@ export const KORAN_PALETTE: number[] = [
   C.rustDeep, C.rust, C.rust2, C.desert, C.desert2, C.sand, C.sandHi,
   C.dusk, C.dusk2, C.sky1, C.sky2, C.sky3, C.smoke, C.skin, C.teal,
 ];
+export const VELTA_PALETTE = own(V), DRAXIS_PALETTE = own(D), NEXUS_PALETTE = own(N), LYRIA_PALETTE = own(L);
 
 export function hexToRgb(h: number): [number, number, number] {
   return [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];

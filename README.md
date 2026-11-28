@@ -1,6 +1,6 @@
 # PALAX: First Flight
 
-Prototype 0.13, the Koran Canyon Run vertical slice. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 down one connected canyon on Koran, on rails in the style of Star Fox 64, then fight the Dust Jackals' Scrap-Hauler command rig in free flight.
+Prototype 0.14, the whole campaign: five worlds, each with its own boss. A voxel, low-resolution arcade flight shooter that runs in a browser. You fly Nero's Sunlance N-01 on rails in the style of Star Fox 64 down each world, then fight its boss in free flight inside an arena. Koran is the first mission and the one built in most detail; Velta, Draxis, Nexus and Lyria were added in 0.14.
 
 Everything in the game is original: models are built from boxes in code, sound is synthesised, and there are no downloaded or generated assets.
 
@@ -31,8 +31,9 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 122 acceptance checks
-node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies the mission (skill 0 to 1)
+node scripts/e2e.mjs http://localhost:5173/   # 122 acceptance checks on Koran
+node scripts/e2e-campaign.mjs http://localhost:5173/   # 47 checks on the campaign and the four later worlds
+LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
 
@@ -60,7 +61,44 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 
 Keyboard keys can be remapped in Controls. Settings start with four steering switches: stick, D-pad and arrow keys (up climbs by default, or down climbs for flight-stick feel), mouse up/down, left/right reversed and roll reversed. They also cover resolution (456x248, 608x330, 304x166), whole-number scaling, mouse sensitivity, mouse mode, auto-level, stick deadzone, screen shake and volume.
 
-## What is in the slice
+## The campaign
+
+Five missions, flown in this order. Winning one opens the next; progress, best scores and the difficulty are saved in the browser. The order after Koran is a choice made for this build (the brief does not give one): the worlds get harder and stranger as they go, and the unknown one comes last.
+
+| Mission | World | The run | Boss |
+| --- | --- | --- | --- |
+| 1 Canyon Run | Koran, desert canyons | canyon rim, narrow canyon, broken mining bridge, raider outpost, dust storm | Scrap-Hauler Command Rig |
+| 2 Skyroot Pursuit | Velta, jungle | upper canopy, root tunnels, spore field, living ark, bio-sanctum | Thorn Spine, keeper of the Seed Core |
+| 3 Forge Siege | Draxis, volcanic forge | ash clouds, anti-air gauntlet, reactor trench, carrier zone, mech foundry | Magma Titan |
+| 4 Ringfall Assault | Nexus, ring city | defence ring, traffic corridor, ring spine, dockyard district, capital skybridges | Obsidian Dreadnought |
+| 5 Icebound Signal | Lyria, ice | glacier valley, meltwater run, ice cavern, research station, whiteout | Signal Core |
+
+- Every world has its own terrain, 30-colour palette, sky, weather, scenery, enemy paint, radio lines and boss. All five share one skeleton: the same route length, six areas, a checkpoint before the arena, and the same rules (enemies arrive ahead, hold in front, never close in, never leave until destroyed, and fire only from in front).
+- New enemies. The Scythe Energy Ship (from Draxis on) hangs ahead and draws a thin line across the lane before its beam fires along it: move off the line. The Phase Hunter (Nexus and Lyria) flickers out, cannot be hit while it is out, and comes back somewhere else ahead of the ship.
+- The stronger power-ups are out of Koran and placed on the later worlds: wing drones and the shield bubble on Velta; rapid fire, overdrive and the shield on Draxis; all four on Nexus and Lyria.
+- Fixed guns stand on pedestals inside the lane on every new world (4 on Velta, 6 on Draxis, 4 on Nexus, 2 on Lyria). They count toward the area's objective and have to be shot on the way past. The pedestals are solid.
+- The bosses stay where they are. None of them moves toward the ship; the Titan, the Thorn Spine and the Signal Core are rooted, and the Dreadnought holds station broadside.
+  - Thorn Spine: four thorn pods (lower pair, then the crown pair), then the Seed Core behind its petals. Aimed shots, a sweeping stream from the head, drifting spores that can be shot.
+  - Magma Titan: two shoulder batteries, then the two arm couplings (each arm rears up and slams, and the ground breaks open in a line toward the ship), then the core behind the chest plate, which fires a beam after a warning line. When the core is nearly gone it erupts the ground round the ship.
+  - Obsidian Dreadnought: three external turrets, two shield nodes, two engines at the stern, then the core in its bay. Its main gun shows a red line before it fires.
+  - Signal Core: three resonators, three emitters that take turns firing a beam after a warning line, then the heart behind its ice shutters. Drifting ice shards, and spikes of ice through the floor at the end.
+- Three difficulty levels on the mission screen. Easy: hits cost 40 percent less and the enemy waits 30 percent longer between shots. Hard: hits cost 35 percent more and the enemy waits 22 percent less. Normal is what the earlier versions were.
+- An ending: winning the last mission with the others flown shows CAMPAIGN COMPLETE and the total of the best scores.
+- `?unlock` on the address opens every mission for looking round. `?level=velta` (or draxis, nexus, lyria) with `?autostart` starts straight in one.
+
+### What is canon and what is a suggestion
+
+The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
+
+Everything else on the four new worlds is a suggestion until it is confirmed:
+
+- All of Lyria. The brief gives only a sketch and marks it as a suggestion: the name "Icebound Signal", a frozen valley, an ice cavern, an abandoned station and an unknown boss. The Signal Core, its look, its fight and its radio lines are made up for this build.
+- The shapes of all four new bosses, their hit points, attack patterns and timings. The Magma Titan is built from the description in the brief; it has not yet been redrawn against the standalone Magma Titan illustration, which the brief names as its main reference.
+- The three radio portraits for Selaen, Vorax and the unknown signal. They are drawn by the game from boxes; there is no character art for them in the pack.
+- Faction paint on the new worlds (Verdant, Legion and Frost versions of the Koran enemies), every radio line, every menu and results line, the names of fixed guns and boss parts.
+- The order of the missions after Koran, and which power-up is placed on which world.
+
+## What is in the Koran mission
 
 - One connected voxel canyon with six landmarks: canyon rim, narrow canyon, broken mining bridge, raider settlement, dust storm passage and the Scrap-Hauler arena.
 - A wide canyon, since 0.13: the floor is about 475 units across on average (365 before) and never under 300, and the lane the ship flies in is 140 units either side of the middle (it was 100 to 120). Buttes and spires stand beside the lane, never in it.
@@ -71,7 +109,7 @@ Keyboard keys can be remapped in Controls. Settings start with four steering swi
 - Free flight at the Scrap-Hauler: fast roll, dive speed gain, climb speed loss, turn drag, stalls and recovery. Fly out of the arena and the ship barrel-rolls round to face the rig again by itself. Three Hunter Drones guard the rig; they use guns only and only shoot from in front of you.
 - Charged blast. Holding fire keeps the cannons firing and charges a blast in one second; a bar under the crosshair fills and a diamond marks what it will chase. Letting go launches it: a homing shot that does 45 damage to what it strikes and 24 to everything within 50 units. The next charge starts 0.9 seconds later.
 - Cannon upgrades, picked up as GUN: twin bolts, then a wide spread (the usual bolt plus two angled outward), then heavy bolts from both guns at once. A hit of 10 damage or more knocks the cannons down one level.
-- Power-ups, each a glowing cube with a label on the HUD. Koran, the first level, carries only the plain ones (GUN, M, B, the two repairs and the hidden 1UP), six on the rails at least 500 units apart and three in the arena. SHLD, BOOST, RAPID and WING are built and kept for later levels (`LATER_LEVELS` in `src/game/world.ts`).
+- Power-ups, each a glowing cube with a label on the HUD. Koran, the first level, carries only the plain ones (GUN, M, B, the two repairs and the hidden 1UP), six on the rails at least 500 units apart and three in the arena. SHLD, BOOST, RAPID and WING are placed on the later worlds (`railPickups` in each file under `src/level/`).
   - M: one more homing missile per salvo, up to three. B: a plasma bomb, carry up to three.
   - `+` and `++`: armour repair, 25 and 60.
   - SHLD: a shield bubble that absorbs three hits, then pops. A hoop round the ship loses a side with each hit.
@@ -139,21 +177,28 @@ The art pack (`PALAX_All_Concept_Art_and_Assets_Claude_Handoff.zip`, kept in the
 | Enemy factions compendium | Dust Jackal colours (sand, rust, charcoal, teal) on the Scrap-Hauler: tarps, teal lamps, marked banners. Rixa's radio portrait |
 | Nero character sheet | Nero's radio portrait |
 
-Not used yet, and kept for later levels: the Scythe Energy Ship, the Phase Hunter, the Magma Titan, the Velta, Draxis and Nexus level sheets, the six-world system sheets, and the exploratory enemy line-ups (the pack marks those as not canon). In the pack, the folders `04_Hunter_Combat_Drone` and `05_Jackal_Heavy_Gunship` hold each other's sheet.
+Used loosely since 0.14, from their descriptions and not yet checked sheet against model: the Scythe Energy Ship, the Phase Hunter, the Magma Titan, and the Velta, Draxis and Nexus level sheets. Not used: the six-world system sheets and the exploratory enemy line-ups (the pack marks those as not canon). In the pack, the folders `04_Hunter_Combat_Drone` and `05_Jackal_Heavy_Gunship` hold each other's sheet.
 
 ## Project structure
 
 ```
 src/config.ts          tuning numbers for flight, weapons, enemies and the boss
-src/palette.ts         the Koran colour table
+src/palette.ts         the colour table of each world
 src/render/            low-resolution renderer, shaders, voxel model builder, particles and bolts
 src/level/terrain.ts   canyon route and heightmap voxel terrain
-src/level/koran.ts     landmarks, props, zones, collision boxes
+src/level/level.ts     what a world is: areas, waves, pick-ups, theme, radio lines
+src/level/levels.ts    the five worlds, in campaign order
+src/level/scene.ts     shared scenery builder: arches, spans, gun pedestals, rivers
+src/level/koran.ts     Koran: landmarks, props, zones, collision boxes
+src/level/velta.ts, draxis.ts, nexus.ts, lyria.ts   the four later worlds, tables and scenery
 src/entities/sunlance.ts the Sunlance: hull, swing wings, cockpit, guns, racks, damage, paint schemes, wing drone, turntable
+src/entities/factions.ts Scythe, Phase Hunter and the faction paint for the later worlds
 src/entities/models.ts Razorwing, Sandsting, Hunter Drone, Shield Drone, Sand Skiff, Gunship, turret models
 src/entities/pickups.ts power-up cubes, wing drone and score ring models
 src/game/powers.ts     charged blast, cannon levels, shield bubble, overdrive, rapid fire, wing drones, rings, extra life
 src/game/              input, flight (rails and free), chase camera, enemies, boss, world rules, power-ups
+src/game/bosskit.ts    what every later boss is built from: parts to shoot off, a core, beams, eruptions, mines
+src/game/thornspine.ts, magmatitan.ts, dreadnought.ts, signalcore.ts   the four later bosses
 src/ui/                bitmap font, HUD, menus, radio portraits
 src/audio.ts           sound: the mixer, placement in space, canyon echo, engine, wind and enemy motor loops
 src/audio/             dsp.ts builds sounds as sample buffers; sounds.ts holds the 46 recipes; worker.ts builds them off the main thread
@@ -215,13 +260,24 @@ These were decided to keep the build moving. None is fixed.
 48. **"Feel a bit faster" is partly real and partly the picture.** Cruise is up a fifth (70 to 84), sideways movement up a seventh, the view is a little wider (64 degrees, was 60), a few speed lines show at cruise, and the sleepers and lamps of the railway pass close under the ship. Free flight in the arena is unchanged.
 49. **Faster flying makes a shorter canyon run** (about 68 seconds at cruise, was about 81), so there is less time to shoot: scripted pilots now finish with 50 to 63 kills and 7400 to 8300 points.
 50. **About 30 percent more triangles are drawn** (roughly 330 thousand against 250). Not measured on an iPad.
+51. **"Build out the rest of the game" was read as the rest of the original brief**: the four other worlds with their bosses, the two missing enemies, saved campaign progress with locked missions, the held-back power-ups, difficulty levels and an ending. Music, voice and story scenes are still not built.
+52. **Mission order** after Koran is Velta, Draxis, Nexus, Lyria. The brief does not give an order.
+53. **One skeleton for every world.** Each run is the same length as Koran's with areas in the same places, so the flying, the waves and the checkpoint behave as they do on Koran. What differs is the ground, the scenery, the weather, who is flying and the boss. A run takes a little over a minute and a whole mission three to four and a half minutes with the boss.
+54. **The later worlds reuse Koran's fliers in faction paint** (Verdant on Velta, Legion on Draxis and Nexus, Frost on Lyria) beside the two new enemies. Only the Scythe and the Phase Hunter have new models.
+55. **Scythe and Phase Hunter damage is set below the brief's** so that one beam does not take a third of the armour. Numbers are in `ENEMY.scythe` and `ENEMY.phase` in `src/config.ts`.
+56. **A boss only fires at a pilot who is facing it**, in range, and never from behind: the rule for the rail enemies applied to the arenas.
+57. **Later waves wait for room**, as on Koran, so a pilot who shoots slowly does not meet the last waves of a run. The Phase Hunter was moved forward on Lyria so that it is always met.
+58. **Fixed guns are 90 units off the middle of the lane**, where the ship can line up on them. Flying past one leaves its area's objective open, and the results show it (objectives cleared, out of 6).
+59. **Difficulty changes two numbers only**: what a hit costs and how often the enemy fires. It does not change enemy counts or hit points.
+60. **Weather.** Velta has spore haze in the bio-sanctum, Draxis starts in ash and clears, Lyria ends in a whiteout, and Nexus has none.
 
 ## Not built yet
 
-- The Phase Hunter and Scythe enemies, the Hunter Drone's ECM burst.
+- The Hunter Drone's ECM burst.
 - Piercing rail shot, chain lightning and flak burst (offered, not picked).
 - The full Scrap-Hauler fight (this one is the simplified two-turret version).
-- Velta, Draxis, Nexus and Lyria (listed as "not built" in mission select), which is where the shield bubble, overdrive, rapid fire and wing drones are meant to appear.
-- Music, voice, story scenes, saved progress and difficulty levels.
+- The Magma Titan redrawn against its illustration, and a sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
+- Character art for Selaen, Vorax and the Lyria signal.
+- Music, voice and story scenes.
 - Listening by a person: the sounds have been measured (level, length, spectrum) but nobody has listened to them yet.
-- Tuning by a person: the rails, the arena and the power-ups have been checked by automated tests and a scripted pilot, not hand-played.
+- Tuning by a person: every world has been flown to the end by a scripted pilot and checked by automated tests, not hand-played. The four new worlds have had one pass each; Koran has had thirteen.

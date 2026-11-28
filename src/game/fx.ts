@@ -6,16 +6,8 @@ import type { World } from './world';
 
 interface Light { x: number; y: number; z: number; r: number; g: number; b: number; rad: number; life: number; max: number }
 
-// Colour grade for each zone: per-channel gain, per-channel lift, saturation.
-// The picture is snapped to the palette afterwards, so these shift which palette colours win.
-export const GRADES: { mul: number[]; add: number[]; sat: number }[] = [
-  { mul: [1.02, 1.0, 0.97], add: [0.005, 0, 0], sat: 1.03 },        // canyon rim: clear warm morning
-  { mul: [1.03, 0.95, 0.9], add: [0, -0.008, -0.008], sat: 1.1 },   // narrow canyon: deep reds, more contrast
-  { mul: [0.95, 0.99, 1.07], add: [0, 0.005, 0.02], sat: 0.9 },     // broken bridge: cold steel
-  { mul: [1.05, 0.98, 0.88], add: [0.012, 0, -0.012], sat: 1.04 },  // raider outpost: orange dusk
-  { mul: [1.0, 0.96, 0.86], add: [0.025, 0.015, 0], sat: 0.68 },    // dust storm: washed out
-  { mul: [1.04, 0.94, 0.9], add: [0, -0.012, -0.01], sat: 1.08 },   // arena: furnace red
-];
+// The colour grade for each area comes from the level's theme: per-channel gain, per-channel lift,
+// saturation. The picture is snapped to the palette afterwards, so these shift which palette colours win.
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), tc = new THREE.Color();
 const LINES = 30;
@@ -46,6 +38,8 @@ export class Fx {
   }
 
   get lightCount(): number { return this.nLights; }
+  // A new world: take its first grade at once instead of drifting to it.
+  snapGrade(): void { const g = this.w.def.theme.grades[0]; this.grade = { mul: [...g.mul], add: [...g.add], sat: g.sat }; }
 
   // A light that fades over `life` seconds (0 = this frame only).
   light(x: number, y: number, z: number, col: number, rad: number, life = 0, power = 1): void {
@@ -82,7 +76,7 @@ export class Fx {
     for (const l of this.lights) if (l.life > 0) l.life -= l.max > 1e-3 ? dt : 1;
     this.flashFrame = Math.max(0, this.flashFrame - dt);
     // colour grade drifts to the zone's look
-    const g = GRADES[w.zone] ?? GRADES[0], e = Math.min(1, dt * 0.9);
+    const G = w.def.theme.grades, g = G[w.zone] ?? G[0], e = Math.min(1, dt * 0.9);
     for (let i = 0; i < 3; i++) { this.grade.mul[i] += (g.mul[i] - this.grade.mul[i]) * e; this.grade.add[i] += (g.add[i] - this.grade.add[i]) * e; }
     this.grade.sat += (g.sat - this.grade.sat) * e;
     // speed lines: a few faint ones at cruise on the rails, all of them with boost
@@ -94,7 +88,7 @@ export class Fx {
     }
     // lightning in the dust storm: a jagged bolt well ahead and to one side, and the whole storm lit for a blink
     this.bolt = Math.max(0, this.bolt - dt);
-    if (w.storm > 0.55 && w.playerAlive) {
+    if (w.storm > 0.55 && w.playerAlive && w.def.theme.lightning) {
       this.boltNext -= dt;
       if (this.boltNext <= 0) { this.boltNext = rand(2.2, 5.5); this.strike(); }
     }
@@ -138,7 +132,7 @@ export class Fx {
         const sl = (l.a * 40 + w.time * 95) % 150 - 75;
         v1.copy(fl.pos).addScaledVector(fl.velDir, 20 + (l.d + 34) * 0.6).addScaledVector(fl.right, -sl).addScaledVector(fl.up, Math.sin(l.a * 3) * 34);
         if (v1.y < w.ground(v1.x, v1.z) + 1) continue;
-        R.add(v1.x, v1.y, v1.z, v2, 7 + (i % 4) * 2, 0.16, i % 2 ? C.sandHi : C.sand);
+        R.add(v1.x, v1.y, v1.z, v2, 7 + (i % 4) * 2, 0.16, w.def.theme.dust[i % 2 ? 0 : 2]);
       }
     }
     if (this.bolt > 0.08 && (this.bolt > 0.2 || this.bolt < 0.14)) {

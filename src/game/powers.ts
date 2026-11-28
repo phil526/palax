@@ -14,10 +14,8 @@ const DRONE_SCALE = 0.48; // the wing drones are small Sunlances
 // state: 0 waiting, 1 flown through, 2 missed
 export interface Ring { pos: THREE.Vector3; mesh: THREE.Mesh; chain: number; idx: number; state: number; t: number }
 // Score ring chains on the rails: first ring's distance, spacing, then [offset right, offset up] per ring.
-export const RING_CHAINS: { z: number; step: number; at: [number, number][] }[] = [
-  { z: 1760, step: 70, at: [[-25, 8], [-48, -12], [-12, -26], [30, -8], [48, 18]] },
-  { z: 3040, step: 65, at: [[35, -14], [50, 12], [10, 30], [-32, 14], [-48, -14]] },
-];
+// Every world has two chains of five (the table is in its level definition).
+const CHAINS = 2, PER = 5;
 export const CANNON_NAMES = ['', 'TWIN', 'WIDE', 'HEAVY'];
 interface Saved { cannon: number; maxHp: number; lives: number }
 
@@ -48,10 +46,10 @@ export class Powers {
     const wg = wingDroneModel().geometry(DRONE_SCALE);
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(wg, this.wingMat); m.visible = false; this.wings.push(m); w.scene.add(m); }
     const rg = scoreRing().geometry(1), rm = voxMaterial({ unlit: true, fogAmt: 0.5 });
-    RING_CHAINS.forEach((ch, c) => ch.at.forEach((_, i) => {
+    for (let c = 0; c < CHAINS; c++) for (let i = 0; i < PER; i++) {
       const mesh = new THREE.Mesh(rg, rm); mesh.visible = false; w.scene.add(mesh);
       this.rings.push({ pos: new THREE.Vector3(), mesh, chain: c, idx: i, state: 0, t: 0 });
-    }));
+    }
   }
 
   // New mission, or back to the checkpoint with what was held when it was reached.
@@ -64,9 +62,9 @@ export class Powers {
     w.flight.freeBoost = false;
     this.wingInit = false; for (const m of this.wings) m.visible = false;
     this.prevZ = w.flight.pos.z;
-    if (!keep) { this.chainHits = RING_CHAINS.map(() => 0); this.chainBroken = RING_CHAINS.map(() => false); }
+    if (!keep) { this.chainHits = w.def.rings.map(() => 0); this.chainBroken = w.def.rings.map(() => false); }
     for (const r of this.rings) {
-      const ch = RING_CHAINS[r.chain], z = ch.z + r.idx * ch.step, rp = w.railAt(z), [ox, oy] = ch.at[r.idx];
+      const ch = w.def.rings[r.chain], z = ch.z + r.idx * ch.step, rp = w.railAt(z), [ox, oy] = ch.at[r.idx];
       const x = rp.x - clamp(ox, -(rp.hw - 10), rp.hw - 10);
       r.pos.set(x, Math.max(rp.y + oy, w.ground(x, z) + RING_RADIUS + 4), z);
       if (!keep) r.state = 0;
@@ -310,7 +308,7 @@ export class Powers {
   }
 
   private takeRing(r: Ring): void {
-    const w = this.w, n = RING_CHAINS[r.chain].at.length;
+    const w = this.w, n = w.def.rings[r.chain].at.length;
     r.state = 1; r.mesh.visible = false;
     const hits = ++this.chainHits[r.chain];
     w.stats.score += POWER.ringScore;
