@@ -17,6 +17,11 @@ export interface Boss {
   readonly nodes: Target[]; // what has to be destroyed before the core opens (the HUD shows a pip for each)
   core: Target;
   readonly minor?: Target[]; // lesser things it throws out that can be shot (mines, spores)
+  // 0.19: weapons that can be shot off, and the points its big attacks are charged at (each says whether it can be hit now)
+  readonly more: Target[];
+  readonly stagger: number; readonly stunned: boolean; // how full its stagger meter is (or how much of the stun is left), and whether it is stunned
+  // Something in the arena has gone off against it: damage to whatever is open, and it is staggered.
+  struck(dmg: number, from: THREE.Vector3): void;
   origin: THREE.Vector3;
   readonly active: boolean; readonly totalHp: number; readonly totalMax: number;
   power: number; rage: boolean; readonly hum: number;

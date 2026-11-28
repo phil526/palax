@@ -135,7 +135,7 @@ export class Hud {
       if (d > 1100) continue;
       const p = this.project(e.pos, cam);
       const on = p.front && p.x > 4 && p.x < W - 4 && p.y > 4 && p.y < H - 4;
-      if (!on) { if (d < 700) edge.push(e); continue; }
+      if (!on) { if (d < 700 && e.role !== 'device') edge.push(e); continue; }
       const s = Math.max(5, Math.min(34, (e.radius / d) * focal + 3));
       if (e === w.lockTarget && w.locked) {
         // locked: the brackets pulse and four ticks circle the target
@@ -152,6 +152,17 @@ export class Hud {
         // the lock closing: a ring of dots fills in as it spins
         const lit = Math.round(12 * (1 - k));
         for (let i = 0; i < lit; i++) { const a = (i / 12) * Math.PI * 2 - Math.PI / 2 + t * 2; this.rect(p.x + Math.cos(a) * (s + 9), p.y + Math.sin(a) * (s + 9), 1, 1, COL.amber); }
+      } else if (e.role === 'charge') {
+        // a charging attack: break it before it fires
+        this.brackets(p.x, p.y, s + (blink ? 2 : 0), blink ? COL.white : COL.yellow, 4);
+        this.text('BREAK IT', p.x, p.y - s - 10, blink ? COL.white : COL.yellow, 1);
+        this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.yellow);
+      } else if (e.role === 'device') {
+        this.brackets(p.x, p.y, s, COL.green, 2);
+        if (d < 300 || e === w.lockTarget) this.text(e.name, p.x, p.y - s - 9, COL.green, 1);
+      } else if (e.role === 'weapon') {
+        this.brackets(p.x, p.y, s, COL.orange, 2);
+        if (d < 420) { this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.orange); }
       } else this.brackets(p.x, p.y, s, (e as { shielded?: boolean }).shielded ? COL.teal : COL.red, 2);
     }
     // a friendly ship: green brackets and its call sign, and its armour while it is being chased
@@ -254,6 +265,11 @@ export class Hud {
       this.sbar(bx, 36, bw, 5, w.boss.totalHp / w.boss.totalMax, COL.red, '#4a1b22');
       // a pip for each thing that guards the core, shared out either side of the bar
       w.boss.nodes.forEach((tu, i) => { const k = i >> 1, x = i % 2 === 0 ? bx - 14 - k * 8 : bx + bw + 9 + k * 8; this.rect(x, 35, 6, 7, COL.navy); this.rect(x + 1, 36, 4, 5, tu.alive ? COL.orange : COL.graphite); });
+      // stagger: fills as hits land close together, then the boss is stunned and the core lies open
+      const st = w.boss.stunned, sm = clamp(w.boss.stagger, 0, 1);
+      this.rect(bx, 44, bw, 3, COL.navy);
+      this.rect(bx + 1, 45, Math.round((bw - 2) * sm), 1, st ? (blink ? COL.white : COL.cyan) : sm > 0.7 ? COL.yellow : COL.amber);
+      if (st && w.bannerT <= 0) this.text('STUNNED  HIT THE CORE', W / 2, 50, blink ? COL.white : COL.cyan, 1);
     }
     // --- bottom left: speed and boost (moved up on touch so thumbs do not cover them)
     const by = touch ? 32 : H - 47, bxl = 12, bb = 70; // three plates, one under another

@@ -2,7 +2,7 @@ import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
 import { C, N } from '../palette';
 import { VoxModel } from '../render/voxel';
-import { Beam, BossBase, v1 } from './bosskit';
+import { BNode, Beam, BossBase, v1 } from './bosskit';
 import type { World } from './world';
 
 // The Obsidian Dreadnought: the Legion's flagship, hanging broadside over the command arena with
@@ -65,6 +65,18 @@ function coreModel(): VoxModel {
   m.box(0, 0, 0, 15, 15, 12, N.violetHi, true); m.box(0, 0, 0, 19, 8, 9, N.violet, true); m.box(0, 0, 0, 8, 19, 9, N.violet, true); m.box(0, 0, -6.6, 7, 7, 2, C.pale, true);
   return m;
 }
+// 0.19: three weapons that can be shot off (suggestions): the muzzle of the main gun under the keel,
+// the battery in the bow that sweeps the arena, and the gun on the bridge.
+function muzzle(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, 0, 12, 10, 10, C.graphite); m.box(0, 0, -5.6, 8, 7, 2, N.hull2); m.box(0, 0, -6.8, 5, 4.4, 1, C.magma, true); m.sym(7, 0, 0, 2, 12, 8, N.iron);
+  return m;
+}
+function battery(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, 0, 14, 8, 12, N.hull2); m.sym(3.4, 1, -8, 3, 3, 8, N.hull3); m.sym(3.4, 1, -12.4, 3.6, 3.6, 1.2, C.orange, true); m.box(0, 5, 1, 8, 3, 8, C.graphite);
+  return m;
+}
 function plate(): VoxModel {
   const m = new VoxModel();
   m.box(0, 31, -25.6, 36, 24, 3, C.graphite, false, false); m.box(0, 31, -27.4, 26, 3, 1.2, N.iron, false, false); m.box(0, 37, -27.4, 26, 1.6, 1.2, N.iron, false, false); m.box(0, 25, -27.4, 26, 1.6, 1.2, N.iron, false, false);
@@ -76,6 +88,7 @@ export class Dreadnought extends BossBase {
   private tGun = 2; private gunI = 0; private tBeam = 5; private tFan = 3; private tSweep = 4; private baseY = 0; private sink = 0;
   private shield!: THREE.Mesh;
   private bowSrc = (o: THREE.Vector3) => { this.wp(150, 34, -8, o); };
+  private gun!: BNode; private bow!: BNode; private bridge!: BNode; private sigI = 0;
 
   constructor(w: World) {
     super(w);
@@ -88,6 +101,9 @@ export class Dreadnought extends BossBase {
     this.node('FORWARD TURRET', gunTurret(), 78, 50, -16, 9, 100, 0, st); this.node('MIDSHIP TURRET', gunTurret(), 10, 61, -14, 9, 100, 0, st); this.node('AFT TURRET', gunTurret(), -78, 61, -14, 9, 100, 0, st);
     this.node('FORWARD SHIELD NODE', shieldNode(), 44, 69, 2, 10, 120, 1, st); this.node('AFT SHIELD NODE', shieldNode(), -66, 61, -4, 10, 120, 1, st);
     this.node('UPPER ENGINE', engine(), -122, 42, -22, 11, 130, 2, st); this.node('LOWER ENGINE', engine(), -122, 20, -22, 11, 130, 2, st);
+    this.gun = this.weapon('MAIN GUN', muzzle(), 10, 5, -36, 9, 150, st);
+    this.bow = this.weapon('BOW BATTERY', battery(), 148, 36, -14, 8, 110, st);
+    this.bridge = this.weapon('BRIDGE GUN', battery(), -36, 84, -9, 8, 110, st);
     this.setCore(coreModel(), 0, 31, -17, 11, 700, 'DREADNOUGHT CORE');
     // while the shield nodes stand, a lattice of light lies over the flank
     const sm = new VoxModel();
@@ -111,21 +127,34 @@ export class Dreadnought extends BossBase {
   }
 
   protected onReset(): void {
-    this.tGun = 2; this.gunI = 0; this.tBeam = 5; this.tFan = 3; this.tSweep = 4; this.sink = 0;
+    this.tGun = 2; this.gunI = 0; this.tBeam = 5; this.tFan = 3; this.tSweep = 4; this.sink = 0; this.sigI = 0;
     if (this.baseY) this.origin.y = this.baseY;
     this.group.rotation.set(0, 0, 0); this.group.position.copy(this.origin);
   }
 
+  // 0.19, one set piece for each phase: a broadside with a gap in it, the main gun swung flat across
+  // the arena, depth charges across the ship's path, and broadsides again once the core is open.
+  protected signature(stage: number): void {
+    const side = (out: THREE.Vector3) => { this.wp(0, 32, -30, out); };
+    const broadside = (cols: number) => this.tell('BROADSIDE', 'FLY THROUGH THE GAP', side, 1.3, C.red, () => { side(v1); this.pat.wall(v1, cols, 5, 125, 8, C.red); });
+    const src = this.gun.alive ? (out: THREE.Vector3) => { this.wp(10, 5, -38, out); } : this.bridge.alive ? (out: THREE.Vector3) => { this.wp(-36, 84, -8, out); } : null;
+    const lance = () => this.tell('LANCE SWEEP', 'CLIMB OR DIVE', src!, 1.2, N.violetHi, () => this.pat.scythe(src!, 110, 0.9, 1.6, 18, N.violetHi, 7));
+    if (stage === 1 && src) lance();
+    else if (stage === 2) this.tell('DEPTH CHARGES', 'FLY THROUGH THE GAP', (out) => { this.wp(-60, 12, -10, out); }, 1.2, C.amber, () => this.pat.mortar(5, 26, 1.5, 14, C.orange, C.amber));
+    else if (stage === -1 && this.rage && src && this.sigI++ % 2 === 1) lance();
+    else broadside(stage === -1 ? 11 : 9);
+  }
+
   protected fight(dt: number, dist: number, core: boolean): void {
     if (!this.seen) return;
-    const k = this.w.fireScale;
+    const k = this.wk; // (a weapon shot off takes its attack with it)
     // the main gun: a red line first, then the beam along it
     if (this.stage > 0 || core) {
       this.tBeam -= dt;
       if (this.tBeam <= 0 && dist > 140) {
         this.tBeam = (this.rage ? 4 : core ? 5.4 : 7) * k;
-        this.fireBeam(this.main, this.rage ? 1.25 : 1.5, 1.0, 1.0, 24, C.red, 9);
-        if (this.rage) this.fireBeam(this.second, 1.9, 0.8, 1.3, 18, N.violetHi, 6);
+        if (this.gun.alive) this.fireBeam(this.main, this.rage ? 1.25 : 1.5, 1.0, 1.0, 24, C.red, 9);
+        if (this.rage && this.bridge.alive) this.fireBeam(this.second, 1.9, 0.8, 1.3, 18, N.violetHi, 6);
       }
     }
     if (!core) {
@@ -135,14 +164,14 @@ export class Dreadnought extends BossBase {
         this.tGun = (guns.length ? 0.95 : 2.2) * k;
         if (guns.length) this.aimed(v1.copy(guns[this.gunI++ % guns.length].pos), 160, 8, C.red, 5, 2.8);
         else if (this.stage === 1) { const sn = this.nodes.filter((n) => n.alive && n.stage === 1); if (sn.length) this.fan(sn[this.gunI++ % sn.length].pos, 3, 9, 175, 8, C.cyan); }
-        else { this.wp(-36, 84, -8); this.aimed(v1, 165, 9, C.amber, 5, 3); }
+        else if (this.bridge.alive) { this.wp(-36, 84, -8); this.aimed(v1, 165, 9, C.amber, 5, 3); }
       }
-      if (this.stage === 2) { this.tSweep -= dt; if (this.tSweep <= 0) { this.tSweep = 6.5 * k; this.sweep(this.bowSrc, 2.4, 70, 170, 7, C.orange); } }
+      if (this.stage === 2 && this.bow.alive) { this.tSweep -= dt; if (this.tSweep <= 0) { this.tSweep = 6.5 * k; this.sweep(this.bowSrc, 2.4, 70, 170, 7, C.orange); } }
       return;
     }
     this.tFan -= dt; this.tSweep -= dt;
     if (this.tFan <= 0) { this.tFan = (this.rage ? 2.6 : 3.6) * k; this.fan(this.core.pos, this.rage ? 7 : 5, 8, 190, 9, N.violetHi); }
-    if (this.tSweep <= 0) { this.tSweep = (this.rage ? 4.8 : 6.8) * k; this.sweep(this.bowSrc, 2.4, this.rage ? 90 : 70, 170, 7, C.orange); }
+    if (this.tSweep <= 0 && this.bow.alive) { this.tSweep = (this.rage ? 4.8 : 6.8) * k; this.sweep(this.bowSrc, 2.4, this.rage ? 90 : 70, 170, 7, C.orange); }
   }
 
   protected animate(dt: number): void {

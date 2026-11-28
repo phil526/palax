@@ -2,7 +2,7 @@ import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
 import { C, L } from '../palette';
 import { VoxModel } from '../render/voxel';
-import { Beam, BossBase, v1 } from './bosskit';
+import { BNode, Beam, BossBase, v1 } from './bosskit';
 import type { World } from './world';
 
 // The Signal Core: what is sending the Lyria signal. The brief leaves this boss unknown, so all
@@ -80,6 +80,18 @@ function ring(n: number, rad: number, big: number): VoxModel {
   }
   return m;
 }
+// 0.19: two weapons that can be shot off (suggestions): the lens at the tip, which the streams and the
+// tip's beam come from, and the anchor on the shaft that holds the lower ring and throws the shards.
+function lens(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, 0, 10, 10, 10, L.ice3); m.box(0, 0, 0, 6, 13, 6, L.aurora, true); m.box(0, 0, -5.6, 5, 5, 1.4, L.snowHi, true); m.sym(6, 0, 0, 2, 6, 6, L.ice1);
+  return m;
+}
+function anchor(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, 0, 11, 14, 9, L.deep); m.box(0, 0, -4.8, 7, 10, 1.4, L.violetHi, true); m.box(0, 0, -5.8, 3, 5, 1, C.pale, true); m.box(0, 8.6, 0, 6, 3.2, 6, L.ice2); m.box(0, -8.6, 0, 6, 3.2, 6, L.ice2);
+  return m;
+}
 export function iceMine(): VoxModel {
   const m = new VoxModel();
   m.box(0, 0, 0, 6, 6, 6, L.aurora, true); m.box(0, 0, 0, 3.4, 13, 3.4, L.ice3); m.box(0, 0, 0, 13, 3.4, 3.4, L.ice3); m.box(0, 0, 0, 3.4, 3.4, 13, L.ice3);
@@ -93,6 +105,7 @@ export class SignalCore extends BossBase {
   private ringA!: THREE.Mesh; private ringB!: THREE.Mesh; private spin = 1; private fall = 0;
   private tShot = 2; private shotI = 0; private tBeam = 4; private beamI = 0; private tSweep = 6; private tMine = 7; private tFan = 3; private tSpike = 5; private charged = false;
   private tipSrc = (o: THREE.Vector3) => { this.wp(0, 158, -2, o); };
+  private lens!: BNode; private anchor!: BNode; private sigI = 0;
 
   constructor(w: World) {
     super(w);
@@ -104,6 +117,8 @@ export class SignalCore extends BossBase {
     const st = stub();
     this.node('LEFT RESONATOR', resonator(), 48, 30, -18, 9, 100, 0, st); this.node('RIGHT RESONATOR', resonator(), -48, 30, -18, 9, 100, 0, st); this.node('FRONT RESONATOR', resonator(), 0, 28, -31, 9, 100, 0, st);
     this.node('LEFT EMITTER', emitter(), 34, 106, -6, 9, 110, 1, st); this.node('RIGHT EMITTER', emitter(), -34, 106, -6, 9, 110, 1, st); this.node('CROWN EMITTER', emitter(), 0, 134, -10, 9, 110, 1, st);
+    this.lens = this.weapon('TIP LENS', lens(), 0, 163, 3, 8, 120, st);
+    this.anchor = this.weapon('RING ANCHOR', anchor(), -27, 58, -13, 8, 110, st);
     this.setCore(heart(), 0, CORE_Y, -5, 11, 700, 'SIGNAL CORE');
     // two rings of shards turning round it: they are light, not ice, and shots pass through
     this.ringA = ring(12, 66, 20).mesh(this.hullMat, 1); this.ringB = ring(8, 50, 15).mesh(this.hullMat, 1);
@@ -125,7 +140,8 @@ export class SignalCore extends BossBase {
 
   protected onReset(): void {
     this.tShot = 2; this.shotI = 0; this.tBeam = 4; this.beamI = 0; this.tSweep = 6; this.tMine = 7; this.tFan = 3; this.tSpike = 5; this.charged = false;
-    this.spin = 1; this.fall = 0;
+    this.spin = 1; this.fall = 0; this.sigI = 0;
+    if (this.ringA) this.ringA.visible = true;
     if (this.ringA) { this.ringA.position.set(0, 50, 0); this.ringB.position.set(0, 118, 0); this.ringA.rotation.set(0, 0, 0); this.ringB.rotation.set(0, 0, 0); }
   }
 
@@ -141,16 +157,33 @@ export class SignalCore extends BossBase {
     for (let i = -1; i <= 1; i++) this.erupt(ax + (-hz / n) * i * 58, az + (hx / n) * i * 58, 28, 1.3 + Math.abs(i) * 0.15, 1.2, 190, 14, L.ice3, L.snowHi);
   }
 
+  // 0.19, one set piece for each phase: a ring of force along the ground, a beam swung flat across
+  // the arena, and once the core is open a wall of static with a gap in it.
+  protected signature(stage: number): void {
+    const o = this.origin, heart = (out: THREE.Vector3) => { out.copy(this.core.pos); out.z -= 12 * this.S; };
+    const ringOut = () => this.tell('RESONANCE RING', 'CLIMB OVER IT', (out) => { this.wp(0, 22, -42, out); }, 1.3, L.aurora, () => this.pat.ring(o.x, o.z, 135, 780, 46, 16, L.aurora, L.snowHi));
+    const src = this.lens.alive ? this.tipSrc : heart;
+    if (stage === 0 || (stage === -1 && this.rage && this.sigI++ % 2 === 1)) ringOut();
+    else if (stage > 0) this.tell('PRISM SWEEP', 'CLIMB OR DIVE', src, 1.2, L.violetHi, () => this.pat.scythe(src, 110, 0.9, 1.6, 18, L.violetHi, 7));
+    else this.tell('STATIC WALL', 'FLY THROUGH THE GAP', heart, 1.3, C.cyan, () => { heart(v1); this.pat.wall(v1, 9, 5, 120, 8, C.cyan); });
+  }
+  // The ring anchor shot off: the lower ring breaks up, and no more shards are thrown.
+  protected onWeaponDown(n: BNode): void {
+    if (n !== this.anchor) return;
+    this.ringA.visible = false;
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; this.wp(Math.cos(a) * 66, 50, Math.sin(a) * 66); this.w.particles.explosion(v1.x, v1.y, v1.z, 5, [L.ice2, L.ice3, L.snowHi]); }
+  }
+
   protected fight(dt: number, _dist: number, core: boolean): void {
     if (!this.seen) return;
-    const k = this.w.fireScale;
+    const k = this.wk, tip = this.lens.alive, shardsOn = this.anchor.alive; // a weapon shot off takes its attack with it
     this.tSweep -= dt; this.tMine -= dt; this.tBeam -= dt;
     if (!core) {
       const live = this.nodes.filter((n) => n.alive && n.stage === this.stage);
       this.tShot -= dt;
       if (this.stage === 0) {
         if (this.tShot <= 0) { this.tShot = 1.5 * k; if (live.length) this.aimed(v1.copy(live[this.shotI++ % live.length].pos), 155, 9, L.aurora, 5, 3); }
-        if (this.tSweep <= 0) { this.tSweep = 9 * k; this.sweep(this.tipSrc, 2.2, 64, 165, 7, C.cyan); }
+        if (this.tSweep <= 0 && tip) { this.tSweep = 9 * k; this.sweep(this.tipSrc, 2.2, 64, 165, 7, C.cyan); }
         return;
       }
       // the emitters take turns: a thin line first, then the beam along it
@@ -159,8 +192,8 @@ export class SignalCore extends BossBase {
         this.from.copy(live[this.beamI++ % live.length].pos); this.from.z -= 9 * this.S;
         this.fireBeam(this.beamA, 1.5, 0.9, 1.0, 20, L.violetHi, 7);
       }
-      if (this.tShot <= 0) { this.tShot = 2.3 * k; this.tipSrc(v1); this.aimed(v1, 160, 8, L.aurora, 5, 3); }
-      if (this.tMine <= 0) { this.tMine = 10; this.shards(3); }
+      if (this.tShot <= 0 && tip) { this.tShot = 2.3 * k; this.tipSrc(v1); this.aimed(v1, 160, 8, L.aurora, 5, 3); }
+      if (this.tMine <= 0 && shardsOn) { this.tMine = 10; this.shards(3); }
       return;
     }
     this.tFan -= dt;
@@ -169,12 +202,12 @@ export class SignalCore extends BossBase {
     if (this.tBeam <= 0) {
       this.tBeam = (this.rage ? 4.2 : 5.4) * k;
       // from the tip and from the heart by turns; both, one after the other, once it is screaming
-      const tip = this.rage || this.beamI++ % 2 === 0;
-      if (tip) { this.tipSrc(this.from); this.fireBeam(this.beamA, 1.4, 0.9, 1.0, 22, L.violetHi, 7); }
-      if (this.rage || !tip) this.fireBeam(this.beamB, this.rage ? 2.1 : 1.5, 0.9, this.rage ? 1.5 : 1.0, 22, C.cyan, 8);
+      const top = tip && (this.rage || this.beamI++ % 2 === 0);
+      if (top) { this.tipSrc(this.from); this.fireBeam(this.beamA, 1.4, 0.9, 1.0, 22, L.violetHi, 7); }
+      if (this.rage || !top) this.fireBeam(this.beamB, this.rage ? 2.1 : 1.5, 0.9, this.rage ? 1.5 : 1.0, 22, C.cyan, 8);
     }
-    if (this.tSweep <= 0) { this.tSweep = (this.rage ? 5 : 7) * k; this.sweep(this.tipSrc, 2.4, this.rage ? 90 : 70, 170, 7, C.cyan); }
-    if (this.tMine <= 0) { this.tMine = this.rage ? 7 : 9; this.shards(this.rage ? 4 : 3); }
+    if (this.tSweep <= 0 && tip) { this.tSweep = (this.rage ? 5 : 7) * k; this.sweep(this.tipSrc, 2.4, this.rage ? 90 : 70, 170, 7, C.cyan); }
+    if (this.tMine <= 0 && shardsOn) { this.tMine = this.rage ? 7 : 9; this.shards(this.rage ? 4 : 3); }
     if (this.rage) { this.tSpike -= dt; if (this.tSpike <= 0) { this.tSpike = 5.5 * k; this.spikes(); } }
   }
 

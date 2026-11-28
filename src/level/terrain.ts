@@ -3,6 +3,14 @@ import { CS, NX, NZ, VOX, X0, Z0 } from '../config';
 import { shared, terrainMaterial } from '../render/materials';
 import { ARENA_K, ARENA_OLD, CUTS, LEN, ax, far, ins } from './far';
 
+// The arena at the end of the route has a lie of the land of its own in every world (0.19). A
+// shape is given the place measured from the middle of the arena, the height the plain oval
+// floor would have there, the floor's level and how far inside the floor's edge the place is
+// (below 0: in the wall), and answers with the height it wants.
+export type ArenaShape = (dx: number, dz: number, h: number, floor: number, edge: number) => number;
+let SHAPE: ArenaShape | null = null;
+const A_Z0 = far(ARENA_OLD[0]), A_Z1 = far(ARENA_OLD[1]), A_CZ = far(6430);
+
 // ---- noise ---------------------------------------------------------------
 function h2(x: number, y: number): number {
   let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
@@ -81,8 +89,8 @@ export function routeAt(z: number): { cx: number; hw: number; floor: number } { 
 // Choose the world whose ground is built next (and that routeAt answers for). The def's tables are
 // on the first layout: they are moved to where they lie now, and each new stretch is laid in as
 // an open basin the route swings through, with rock spires standing beside the lane.
-export function setTerrain(def: TerrainDef): void {
-  T = def; RIM = def.rim;
+export function setTerrain(def: TerrainDef, shape: ArenaShape | null = null): void {
+  T = def; RIM = def.rim; SHAPE = shape;
   const seed = def.rim * 0.37 + def.wob;
   ROUTE = [];
   let n = 0;
@@ -96,7 +104,8 @@ export function setTerrain(def: TerrainDef): void {
     // the arena's floor is wider by the same amount as it is longer (the closed end beyond it is not)
     ROUTE.push([far(row[0]), row[1], row[0] > ARENA_OLD[0] && row[0] <= ARENA_OLD[1] && row[2] > 0 ? row[2] * ARENA_K : row[2], row[3]]);
   }
-  PILLARS = def.pillars.map((p) => [ax(p[0], p[1]), far(p[1]), p[2], p[3]] as [number, number, number, number]);
+  // an arena with a shape of its own stands its own cover (src/game/arena.ts): the four rock pillars every arena shared are left out
+  PILLARS = def.pillars.filter((p) => !(shape && p[1] > ARENA_OLD[0] && p[1] < ARENA_OLD[1])).map((p) => [ax(p[0], p[1]), far(p[1]), p[2], p[3]] as [number, number, number, number]);
   const beside = def.beside.map((b) => [far(b[0]), b[1], b[2], b[3], b[4]]);
   for (let i = 0; i < CUTS.length; i++) for (let k = 0; k < 7; k++) {
     const u = h2(i * 31 + k * 7, Math.round(seed) + 5), v = h2(i * 13 + k * 3, Math.round(seed) + 9);
@@ -144,6 +153,7 @@ function rawHeight(x: number, z: number): number {
       h = p.floor + 14 + (rim - p.floor - 14) * prof + n2 * 6 * T.floorN;
     }
   }
+  if (SHAPE && z > A_Z0 - 40 && z < A_Z1 + 40) h = SHAPE(x, z - A_CZ, h, p.floor, -dEdge);
   for (const [px, pz, r, ph] of PILLARS) {
     const dx = x - px, dz = z - pz;
     if (Math.abs(dx) > r + 20 || Math.abs(dz) > r + 20) continue;
@@ -167,6 +177,8 @@ export class Terrain {
   group = new THREE.Group();
   outside = RIM + 12;
   private tex!: THREE.DataTexture;
+  private mat!: THREE.ShaderMaterial; private chunks: { k0: number; k1: number; mesh: THREE.Mesh }[] = [];
+  private base: Uint8Array | null = null; // the arena's ground as it was built, kept once it has been changed
 
   constructor() {
     for (let k = 0; k < NZ; k++) {
@@ -188,6 +200,24 @@ export class Terrain {
   dispose(): void {
     this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
     this.tex.dispose();
+  }
+
+  // Change the arena's ground while the mission runs (0.19: the arena changes as the boss fight
+  // moves on). `fn` is given each place in the arena, measured from its middle, with the height
+  // it was built at, and answers with the height it should have now; null puts everything back.
+  // Only the strips of ground that changed are built again.
+  reshape(fn: ((dx: number, dz: number, h: number) => number) | null): void {
+    const ka = Math.max(0, Math.floor((A_Z0 - 40 - Z0) / CS)), kb = Math.min(NZ, Math.ceil((A_Z1 + 40 - Z0) / CS));
+    if (!this.base) { if (!fn) return; this.base = this.H.slice(ka * NX, kb * NX); }
+    let lo = NZ, hi = -1;
+    for (let k = ka; k < kb; k++) for (let i = 0; i < NX; i++) {
+      const b = this.base[(k - ka) * NX + i];
+      const v = fn ? clamp(Math.round(fn(X0 + (i + 0.5) * CS, Z0 + (k + 0.5) * CS - A_CZ, b * VOX) / VOX), 1, 255) : b;
+      if (this.H[k * NX + i] !== v) { this.H[k * NX + i] = v; if (k < lo) lo = k; if (k > hi) hi = k; }
+    }
+    if (hi < 0) return;
+    this.tex.needsUpdate = true;
+    for (const c of this.chunks) if (c.k1 >= lo && c.k0 <= hi + 1) { c.mesh.geometry.dispose(); c.mesh.geometry = this.strip(c.k0, c.k1); }
   }
 
   // Top of the voxel column under a point.
@@ -222,49 +252,55 @@ export class Terrain {
     return this.H[k * NX + i];
   }
 
+  // One strip of the ground, rows k0 to k1.
+  private strip(k0: number, k1: number): THREE.BufferGeometry {
+    const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+    let v = 0;
+    const quad = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, nx: number, ny: number, nz: number) => {
+      pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+      for (let q = 0; q < 4; q++) nor.push(nx * 127, ny * 127, nz * 127);
+      // pick the winding that faces along the normal
+      const ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
+      const fx = uy * wz - uz * wy, fy = uz * wx - ux * wz, fz = ux * wy - uy * wx;
+      if (fx * nx + fy * ny + fz * nz >= 0) idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      else idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
+      v += 4;
+    };
+    for (let k = k0; k < k1; k++) {
+      for (let i = 0; i < NX; i++) {
+        const h = this.H[k * NX + i];
+        const x0 = X0 + i * CS, x1 = x0 + CS, z0 = Z0 + k * CS, z1 = z0 + CS, y = h * VOX;
+        quad(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, 0, 1, 0);
+        // sides, one quad per voxel step so neighbours share vertices
+        const side = (nh: number, sx: number, sz: number) => {
+          if (nh < 0 || nh >= h) return;
+          for (let s = nh; s < h; s++) {
+            const ya = s * VOX, yb = ya + VOX;
+            if (sx !== 0) { const x = sx > 0 ? x1 : x0; quad(x, ya, z0, x, ya, z1, x, yb, z1, x, yb, z0, sx, 0, 0); }
+            else { const z = sz > 0 ? z1 : z0; quad(x0, ya, z, x1, ya, z, x1, yb, z, x0, yb, z, 0, 0, sz); }
+          }
+        };
+        side(this.hc(i + 1, k), 1, 0); side(this.hc(i - 1, k), -1, 0);
+        side(this.hc(i, k + 1), 0, 1); side(this.hc(i, k - 1), 0, -1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(pos), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(nor), 3, true));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    g.computeBoundingSphere();
+    return g;
+  }
+
   private buildMesh(): void {
-    const mat = terrainMaterial();
+    const mat = this.mat = terrainMaterial();
     const ROWS = 22;
     for (let k0 = 0; k0 < NZ; k0 += ROWS) {
-      const pos: number[] = [], nor: number[] = [], idx: number[] = [];
-      let v = 0;
-      const quad = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, nx: number, ny: number, nz: number) => {
-        pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
-        for (let q = 0; q < 4; q++) nor.push(nx * 127, ny * 127, nz * 127);
-        // pick the winding that faces along the normal
-        const ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
-        const fx = uy * wz - uz * wy, fy = uz * wx - ux * wz, fz = ux * wy - uy * wx;
-        if (fx * nx + fy * ny + fz * nz >= 0) idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
-        else idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
-        v += 4;
-      };
       const k1 = Math.min(NZ, k0 + ROWS);
-      for (let k = k0; k < k1; k++) {
-        for (let i = 0; i < NX; i++) {
-          const h = this.H[k * NX + i];
-          const x0 = X0 + i * CS, x1 = x0 + CS, z0 = Z0 + k * CS, z1 = z0 + CS, y = h * VOX;
-          quad(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, 0, 1, 0);
-          // sides, one quad per voxel step so neighbours share vertices
-          const side = (nh: number, sx: number, sz: number) => {
-            if (nh < 0 || nh >= h) return;
-            for (let s = nh; s < h; s++) {
-              const ya = s * VOX, yb = ya + VOX;
-              if (sx !== 0) { const x = sx > 0 ? x1 : x0; quad(x, ya, z0, x, ya, z1, x, yb, z1, x, yb, z0, sx, 0, 0); }
-              else { const z = sz > 0 ? z1 : z0; quad(x0, ya, z, x1, ya, z, x1, yb, z, x0, yb, z, 0, 0, sz); }
-            }
-          };
-          side(this.hc(i + 1, k), 1, 0); side(this.hc(i - 1, k), -1, 0);
-          side(this.hc(i, k + 1), 0, 1); side(this.hc(i, k - 1), 0, -1);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(pos), 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(nor), 3, true));
-      g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
-      g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat);
+      const m = new THREE.Mesh(this.strip(k0, k1), mat);
       m.matrixAutoUpdate = false;
       this.group.add(m);
+      this.chunks.push({ k0, k1, mesh: m });
     }
     // Plateau skirt so the world does not end at the grid edge.
     const skirt = new THREE.BufferGeometry();

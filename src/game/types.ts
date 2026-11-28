@@ -9,6 +9,7 @@ export interface Target {
   alive: boolean;
   targetable: boolean;
   shielded?: boolean;
+  role?: 'device' | 'weapon' | 'charge'; // 0.19: something in the arena to use, a boss weapon that can be shot off, the point an attack is charged at
   name: string;
   hit(dmg: number, at: THREE.Vector3): void;
 }

@@ -13,6 +13,8 @@ import { AABB, CHECKPOINT, EnemyKind, LevelDef, LevelId, START, STORM, TRIG_Z, W
 import { KORAN, LEVELS, SCENES } from '../level/levels';
 import { Scenery } from '../level/scene';
 import { LANE, PILLARS, routeAt, setTerrain } from '../level/terrain';
+import { ARENAS, TURRET_SPOTS } from '../level/arenas';
+import { Arena } from './arena';
 import { BoltRenderer, PLASMA, Particles } from '../render/effects';
 import { setTheme, shared, voxMaterial } from '../render/materials';
 import { Boss, makeBoss } from './bosses';
@@ -56,6 +58,7 @@ export class World {
   boltR = new BoltRenderer(700);
   fx: Fx;
   boss!: Boss;
+  arena!: Arena; // the boss arena's cover, devices and changing ground (0.19)
   pw!: Powers;
   enemies: Enemy[] = [];
   targets: Target[] = [];
@@ -84,6 +87,7 @@ export class World {
   rolls = 0; deflects = 0; rollHintT = 0; private rollHints = 0; // barrel rolls flown, and the reminder for pilots who have not found them
   warn = ''; // persistent warning this frame
   outside = false; noBounds = false; private arenaArmed = false; private outT = 0;
+  private coverGrace = 0; // the automatic turn back carries the ship clear of any cover in its way
   // power-ups
   pickups: Pickup[] = [];
   missileLevel = 1; bombs = WEAPON.bombStart;
@@ -131,7 +135,7 @@ export class World {
   // power-ups) is shared.
   private build(def: LevelDef): void {
     this.def = def;
-    setTerrain(def.terrain);
+    setTerrain(def.terrain, ARENAS[def.id].shape);
     const t = def.theme;
     setTheme(t);
     FOG_CLEAR.setHex(t.fog); FOG_STORM.setHex(t.fogStorm);
@@ -141,6 +145,8 @@ export class World {
     this.scene.add(this.level.group);
     this.boss = makeBoss(def.id, this);
     this.scene.add(this.boss.group, this.boss.field, ...this.boss.extras);
+    this.arena = new Arena(this, def.id);
+    this.scene.add(this.arena.group);
   }
   // Change world (nothing happens if it is the one already standing).
   loadLevel(id: LevelId): void {
@@ -148,8 +154,8 @@ export class World {
     if (!def || def === this.def) return;
     for (const e of this.enemies) this.scene.remove(e.group);
     this.enemies = []; this.targets.length = 0; this.lockTarget = null; this.locked = false;
-    this.scene.remove(this.level.group, this.boss.group, this.boss.field, ...this.boss.extras);
-    this.level.dispose(); this.boss.dispose();
+    this.scene.remove(this.level.group, this.boss.group, this.boss.field, ...this.boss.extras, this.arena.group);
+    this.level.dispose(); this.boss.dispose(); this.arena.dispose();
     this.build(def);
     this.fx.snapGrade();
     this.storm = 0;
@@ -244,13 +250,14 @@ export class World {
     this.rollHintT = 0;
     this.neroMesh.visible = false; this.rig.head.visible = true; // aboard
     this.cine = null; this.launch = null; if (this.brief) this.audio.music(null); this.brief = null; this.briefEnd = null; this.lapT = 0; this.tipInit = false; this.boostFlare = 0;
+    this.arena.reset();
     this.boss.reset(keep && this.introSeen);
     this.pw.reset(keep, keep ? CHECKPOINT.z : -1e9);
     this.hp = this.pw.maxHp; this.playerAlive = true; this.failed = false; this.complete = false; this.completeT = -1;
     this.hitCd = 1; this.hurtFlash = 0; this.hurtDir.t = 0; this.deadT = 0; this.missileCd = 0;
     this.lockTarget = null; this.locked = false; this.lockProgress = 0;
     this.bannerT = 0; this.noticeT = 0; this.msgZone = -1; this.trailInit = false;
-    this.bomb.active = false; this.flashT = 0; this.got.t = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false;
+    this.bomb.active = false; this.flashT = 0; this.got.t = 0; this.arenaArmed = false; this.outT = 0; this.noBounds = false; this.coverGrace = 0;
     this.spawnPickups(keep ? CHECKPOINT.z : -1e9);
     this.radioOff(); if (!keep) this.radioDone.clear();
     this.audio.pack(this.def.id); this.audio.warm('tune' + this.def.id[0].toUpperCase() + this.def.id.slice(1)); this.audio.warm('tuneBoss'); // this world's voices and music, fetched ahead
@@ -371,11 +378,11 @@ export class World {
     const enc = this.encounters[5], W = ARENA_WAVES, live = enc.enemies.filter((e) => e.alive && e.kind === 'turret' && e.rose);
     n = Math.min(n, W.ground - live.length);
     let put = 0;
-    for (const [fx, fz] of [[-0.4, -0.42], [0.4, -0.42], [-0.4, 0.42], [0.4, 0.42], [-0.7, 0], [0.7, 0]]) {
+    for (const [fx, fz] of TURRET_SPOTS) {
       if (put >= n) break;
       const x = fx * ARENA.x, z = ARENA.cz + fz * (ARENA.z1 - ARENA.z0) * 0.5;
       if (enc.enemies.some((e) => e.rose && Math.hypot(e.pos.x - x, e.pos.z - z) < 60)) continue; // a turret (or its wreck) stands here already
-      if (PILLARS.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] + 40)) continue;
+      if (PILLARS.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] + 40) || this.arena.cover.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 40)) continue;
       const e = new Enemy('turret', 5, this);
       e.setSize(W.turretSize); e.place(x, this.ground(x, z), z); e.riseFrom(W.turretHp);
       this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group);
@@ -391,6 +398,7 @@ export class World {
     this.spawnArenaDrones(guards >= 0 ? Math.max(guards, r.guards) : r.guards, r.heavy);
     if (r.turrets) this.spawnArenaTurrets(r.turrets);
     this.arenaPart = Math.max(this.arenaPart, part);
+    this.arena.phase(part); // and the ground changes (0.19)
   }
   arenaPart = -1; // the last part of the fight that brought reinforcements (tests read this)
 
@@ -522,7 +530,9 @@ export class World {
     this.wing.update(dt);
     this.moments();
     this.boss.update(dt);
-    if (this.boss.active) { for (const t of this.boss.nodes) if (t.alive && t.targetable) this.targets.push(t); if (this.boss.core.targetable) this.targets.push(this.boss.core); if (this.boss.minor) for (const t of this.boss.minor) if (t.alive) this.targets.push(t); }
+    if (this.boss.active) { for (const t of this.boss.nodes) if (t.alive && t.targetable) this.targets.push(t); if (this.boss.core.targetable) this.targets.push(this.boss.core); if (this.boss.minor) for (const t of this.boss.minor) if (t.alive) this.targets.push(t); for (const t of this.boss.more) if (t.alive && t.targetable) this.targets.push(t); }
+    this.arena.update(dt);
+    for (const d of this.arena.devices) if (d.alive && d.targetable) this.targets.push(d);
     this.updateLock(dt, c);
     this.updateBolts(dt);
     this.updateBomb(dt);
@@ -620,7 +630,7 @@ export class World {
   }
 
   solidHit(x: number, y: number, z: number, r: number): AABB | null {
-    return this.level.solidAt(x, y, z, r) ?? this.boss.solidAt(x, y, z, r);
+    return this.level.solidAt(x, y, z, r) ?? this.boss.solidAt(x, y, z, r) ?? (this.rails || this.coverGrace > 0 ? null : this.arena.solidAt(x, y, z, r));
   }
 
   // On rails a bump costs armour and slides the ship back toward clear air; it never stops the run.
@@ -755,12 +765,12 @@ export class World {
   // The arena edge: leave it and the ship barrel-rolls round to face the rig again.
   private limits(dt: number): void {
     const fl = this.flight, p = fl.pos;
-    this.outside = false;
+    this.outside = false; this.coverGrace = Math.max(0, this.coverGrace - dt);
     if (this.rails || this.noBounds) return;
     const r = routeAt(p.z);
     const out = Math.abs(p.x - r.cx) > Math.min(ARENA.x, r.hw - 42) || p.z < ARENA.z0 || p.z > ARENA.z1 || p.y > ARENA.y;
     this.outside = out;
-    if (fl.autoT > 0) { this.warn = 'TURNING BACK'; this.outT = 0; return; }
+    if (fl.autoT > 0) { this.warn = 'TURNING BACK'; this.outT = 0; this.coverGrace = 1.6; return; }
     if (!out) { this.arenaArmed = true; this.outT = 0; return; }
     this.outT += dt;
     if ((this.arenaArmed || this.outT > 1.2) && this.completeT < 0 && !this.complete) {
@@ -772,12 +782,12 @@ export class World {
   }
 
   // ---- weapons -----------------------------------------------------------------------
-  spawnBolt(x: number, y: number, z: number, dir: THREE.Vector3, speed: number, dmg: number, owner: number, col: number, len: number, wid: number): void {
+  spawnBolt(x: number, y: number, z: number, dir: THREE.Vector3, speed: number, dmg: number, owner: number, col: number, len: number, wid: number, life = 0): void {
     if (owner === 1 && this.rails && z < this.flight.pos.z + 12) return; // nothing fires from behind on the rails
     for (const b of this.bolts) {
       if (b.active) continue;
       b.active = true; b.x = x; b.y = y; b.z = z; b.vx = dir.x * speed; b.vy = dir.y * speed; b.vz = dir.z * speed;
-      b.life = owner === 0 || owner === 2 ? WEAPON.boltLife : owner === 3 ? 1.1 : ENEMY_BOLT_LIFE; b.dmg = dmg; b.owner = owner; b.col = col; b.len = len; b.wid = wid;
+      b.life = life > 0 ? life : owner === 0 || owner === 2 ? WEAPON.boltLife : owner === 3 ? 1.1 : ENEMY_BOLT_LIFE; b.dmg = dmg; b.owner = owner; b.col = col; b.len = len; b.wid = wid;
       return;
     }
   }
@@ -863,6 +873,7 @@ export class World {
     if (!b.active) return;
     b.active = false;
     for (const t of [...this.targets]) if (t.alive && t.pos.distanceTo(b.pos) < R + t.radius) t.hit(WEAPON.bombDamage, t.pos);
+    if (!this.rails) this.arena.blast(b.pos, R * 0.7, WEAPON.bombDamage);
     for (const q of this.bolts) if (q.active && q.owner === 1 && Math.hypot(q.x - b.pos.x, q.y - b.pos.y, q.z - b.pos.z) < R * 1.15) q.active = false;
     for (const m of this.missiles) if (m.active && m.owner === 1 && m.pos.distanceTo(b.pos) < R * 1.15) m.active = false;
     const P = this.particles;
@@ -925,6 +936,8 @@ export class World {
         this.particles.spawn({ x: px, y: py + 1, z: pz, vx: rand(-4, 4), vy: rand(5, 11), vz: rand(-4, 4), life: 0.6, s0: 1.2, s1: 3.4, c0: C.sandHi, c1: C.desert2, a0: 0.6, a1: 0.04, drag: 1.5 });
         continue;
       }
+      // cover in the arena stops anyone's shots, and is worn away by them
+      if (!this.rails && b.owner !== 3 && this.arena.stop(b.x, b.y, b.z, b.dmg)) { b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.sand, 4); this.audio.impact(v4.set(px, py, pz)); continue; }
       // The rig's own fire leaves through its hull: only the player's bolts stop on it.
       if (b.owner === 0 || b.owner === 2 ? this.solidHit(b.x, b.y, b.z, 0.3) : this.level.solidAt(b.x, b.y, b.z, 0.3)) { b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.orange, 4); this.audio.impact(v4.set(px, py, pz)); continue; }
       const dx = b.x - px, dy = b.y - py, dz = b.z - pz, l2 = dx * dx + dy * dy + dz * dz || 1;
@@ -1009,6 +1022,7 @@ export class World {
       if (m.life <= 0 || m.pos.y < this.ground(m.pos.x, m.pos.z) || this.solidHit(m.pos.x, m.pos.y, m.pos.z, 0.5)) {
         m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.orange]);
         this.audio.explosion(false, m.pos);
+        if (!this.rails) this.arena.blast(m.pos, 14, m.dmg);
         continue;
       }
       m.smokeT -= dt;

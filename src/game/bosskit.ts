@@ -6,16 +6,17 @@ import { voxMaterial } from '../render/materials';
 import { VoxModel } from '../render/voxel';
 import type { BossState } from './boss';
 import type { Boss } from './bosses';
+import { Patterns, Stagger } from './patterns';
 import { D2R, Target, clamp, ease, rand } from './types';
 import type { World } from './world';
 
 // One of the things that guard a boss's core: a pod, a turret, a shield node, an engine.
-export interface BNode extends Target { stage: number; mesh: THREE.Mesh; stub: THREE.Mesh | null; mat: THREE.ShaderMaterial; lx: number; ly: number; lz: number; flash: number; cols: number[] }
+// (0.19) A weapon is the same thing with stage -1: it can be shot off at any time, takes one of the
+// boss's attacks with it, and does not have to be destroyed. `host` is the moving part it rides on.
+export interface BNode extends Target { stage: number; mesh: THREE.Mesh; stub: THREE.Mesh | null; mat: THREE.ShaderMaterial; lx: number; ly: number; lz: number; flash: number; cols: number[]; host?: THREE.Object3D }
 // A beam is always shown first as a thin line (warn), which follows the ship for `track` seconds
 // and then stays put; only then does it fire along that line.
-export interface Beam { on: number; t: number; warn: number; fire: number; track: number; from: THREE.Vector3; dir: THREE.Vector3; len: number; wid: number; dmg: number; col: number; hit: boolean; src: (out: THREE.Vector3) => void }
-// Something that comes up out of the ground: a ring marks the place before it does.
-export interface Hazard { on: boolean; t: number; warn: number; dur: number; x: number; z: number; r: number; h: number; dmg: number; cA: number; cB: number; hitT: number }
+export interface Beam { ch?: { on: boolean }; on: number; t: number; warn: number; fire: number; track: number; from: THREE.Vector3; dir: THREE.Vector3; len: number; wid: number; dmg: number; col: number; hit: boolean; src: (out: THREE.Vector3) => void }
 // A drifting mine (a spore, a shard): it soaks up shots and bursts if flown into.
 export interface Mine extends Target { mesh: THREE.Mesh; a: number; rad: number; y: number; life: number; w: number }
 // A stream of slow bolts swung across the arena.
@@ -57,7 +58,16 @@ export abstract class BossBase implements Boss {
   protected dims = { x: 60, y: 100, z: 60, faceY: 60, faceZ: -40 }; // half extents (model units) and where the cameras look
   protected solids: AABB[] = [];
   protected colours: number[] = [C.graphite, C.gunmetal, C.shadow];
-  protected beams: Beam[] = []; protected hazards: Hazard[] = []; private sweeps: Sweep[] = [];
+  protected beams: Beam[] = []; private sweeps: Sweep[] = [];
+  // 0.19: weapons that can be shot off, the set-piece attacks and their charge points, and the stagger meter
+  weapons: BNode[] = []; pat: Patterns; stag = new Stagger();
+  protected lost = 0; protected tSig = 7;
+  quiet = false; // tests: only the set pieces, none of the everyday fire
+  get more(): Target[] { return [...this.pat.charges, ...this.weapons]; }
+  get stagger(): number { return this.stag.meter; }
+  get stunned(): boolean { return this.stag.on; }
+  // how fast it fires: slower on easy, and a little faster for every weapon it has lost
+  protected get wk(): number { return this.w.fireScale * Math.pow(0.93, this.lost); }
   protected glow: THREE.Object3D[] = []; // lamps that come on when it wakes
   protected stageText: [string, string, string][] = []; // per stage of nodes: objective, banner title, banner line
   protected coreText = 'DESTROY THE CORE'; protected openText: [string, string] = ['ARMOUR FAILING', 'HIT THE CORE'];
@@ -66,7 +76,7 @@ export abstract class BossBase implements Boss {
   protected escorts = [3, 2];
   private mineGeo: THREE.BufferGeometry | null = null; private mineMat = voxMaterial({ unlit: true, fogAmt: 0.4 });
 
-  constructor(protected w: World) {}
+  constructor(protected w: World) { this.pat = new Patterns(w); this.pat.onBreak = () => { if (this.stag.cd <= 0) { this.stag.trip(); this.stun('ATTACK BROKEN'); } else if (!this.stag.on && this.w.playerAlive) this.w.banner('ATTACK BROKEN', 'IT HAS ITS FOOTING: NO STAGGER THIS TIME', 2.2); }; }
 
   // ---- building -----------------------------------------------------------------------------
   protected hull(m: VoxModel, mat: THREE.Material = this.hullMat, solid = true): THREE.Mesh {
@@ -94,6 +104,21 @@ export abstract class BossBase implements Boss {
       hit(dmg: number, at: THREE.Vector3) { self.hitNode(n, dmg, at); },
     };
     this.nodes.push(n);
+    return n;
+  }
+  // A weapon: it can be shot off whenever the boss can be fought, and whatever it fired is gone with it.
+  protected weapon(name: string, m: VoxModel, x: number, y: number, z: number, r: number, hp: number, stub?: VoxModel, host?: THREE.Object3D): BNode {
+    const mat = voxMaterial({ ink: true }), mesh = m.mesh(mat, 1);
+    mesh.position.set(x, y, z); (host ?? this.group).add(mesh);
+    let st: THREE.Mesh | null = null;
+    if (stub) { st = stub.mesh(this.hullMat, 1); st.position.set(x, y, z); st.visible = false; (host ?? this.group).add(st); }
+    const self = this;
+    const n: BNode = {
+      pos: new THREE.Vector3(), vel: new THREE.Vector3(), radius: r * this.S, hp, maxHp: hp, alive: true, targetable: false, name, role: 'weapon',
+      stage: -1, mesh, stub: st, mat, lx: x, ly: y, lz: z, flash: 0, cols: m.colours(), host,
+      hit(dmg: number, at: THREE.Vector3) { self.hitWeapon(n, dmg, at); },
+    };
+    this.weapons.push(n);
     return n;
   }
   protected setCore(m: VoxModel, x: number, y: number, z: number, r: number, hp: number, name: string): void {
@@ -137,12 +162,14 @@ export abstract class BossBase implements Boss {
   dispose(): void {
     for (const g of [this.group, this.field]) g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
     for (const m of [this.hullMat, this.glowMat, this.coreMat, this.mineMat]) m.dispose();
+    for (const n of [...this.nodes, ...this.weapons]) n.mat.dispose();
   }
 
   // ---- state -------------------------------------------------------------------------------
   protected lights(on: boolean): void { for (const g of this.glow) g.visible = on; }
   private place(): void {
     for (const n of this.nodes) this.wp(n.lx, n.ly, n.lz, n.pos);
+    for (const n of this.weapons) { if (n.host) { n.host.updateWorldMatrix(true, false); n.pos.set(n.lx, n.ly, n.lz).applyMatrix4(n.host.matrixWorld); } else this.wp(n.lx, n.ly, n.lz, n.pos); }
     const c = this.coreMesh.position; this.wp(c.x, c.y, c.z, this.core.pos);
   }
   private arm(): void { for (const n of this.nodes) n.targetable = n.alive && n.stage === this.stage && (this.state === 'turrets'); }
@@ -155,8 +182,9 @@ export abstract class BossBase implements Boss {
     this.hullMat.uniforms.uFlash.value = 0; (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(0xffffff);
     for (const n of this.nodes) { n.hp = n.maxHp; n.alive = true; n.targetable = false; n.mesh.visible = true; n.flash = 0; n.mat.uniforms.uFlash.value = 0; if (n.stub) n.stub.visible = false; }
     if (this.cover) { this.cover.visible = true; this.cover.position.y = 0; }
+    for (const n of this.weapons) { n.hp = n.maxHp; n.alive = true; n.targetable = false; n.mesh.visible = true; n.flash = 0; n.mat.uniforms.uFlash.value = 0; if (n.stub) n.stub.visible = false; }
+    this.lost = 0; this.tSig = 7; this.stag.reset(); this.pat.clear();
     for (const b of this.beams) b.on = 0;
-    for (const h of this.hazards) h.on = false;
     this.sweeps.length = 0;
     for (const m of this.minor) { m.alive = false; m.targetable = false; m.mesh.visible = false; }
     this.power = awake ? 1 : 0;
@@ -218,6 +246,7 @@ export abstract class BossBase implements Boss {
     n.hp -= dmg; n.flash = 1;
     const w = this.w;
     w.particles.sparks(at.x, at.y, at.z, C.yellow, 4, 40);
+    this.bump(dmg);
     if (n.hp > 0) { w.audio.hit(at); return; }
     n.hp = 0; n.alive = false; n.targetable = false; n.mesh.visible = false; if (n.stub) n.stub.visible = true;
     w.particles.explosion(n.pos.x, n.pos.y, n.pos.z, 14, n.cols.length ? n.cols : this.colours);
@@ -233,7 +262,7 @@ export abstract class BossBase implements Boss {
     if (more) {
       this.stage = Math.min(...this.nodes.filter((q) => q.alive).map((q) => q.stage)); this.arm();
       const s = this.stageText[this.stage]; if (s) w.banner(s[1], s[2], 3);
-      w.audio.bossWarning(); this.roar(1);
+      w.audio.bossWarning(); this.roar(1); this.tSig = Math.min(this.tSig, 5);
       this.onStage(this.stage);
       w.arenaWave(1);
     } else {
@@ -245,16 +274,76 @@ export abstract class BossBase implements Boss {
   protected onNodeDown(_n: BNode): void { /* subclass */ }
   protected onStage(_s: number): void { /* subclass */ }
 
-  private hitCore(dmg: number, at: THREE.Vector3): void {
-    if (this.state !== 'core') return;
+  // ---- 0.19: weapons shot off, stagger, things in the arena turned on it ----------------------------------
+  private hitWeapon(n: BNode, dmg: number, at: THREE.Vector3): void {
+    if (!n.alive || !n.targetable) return;
     const w = this.w;
+    n.hp -= dmg; n.flash = 1;
+    w.particles.sparks(at.x, at.y, at.z, C.amber, 4, 40);
+    this.bump(dmg);
+    if (n.hp > 0) { w.audio.hit(at); return; }
+    this.loseWeapon(n, true);
+  }
+  // A weapon goes: shot off, or gone with the part it stood on.
+  protected loseWeapon(n: BNode, shot: boolean): void {
+    if (!n.alive) return;
+    const w = this.w;
+    n.hp = 0; n.alive = false; n.targetable = false; n.mesh.visible = false; if (n.stub) n.stub.visible = true;
+    if (w.lockTarget === n) { w.lockTarget = null; w.locked = false; w.lockProgress = 0; }
+    this.lost++;
+    if (!shot) return;
+    w.particles.explosion(n.pos.x, n.pos.y, n.pos.z, 12, n.cols.length ? n.cols : this.colours);
+    w.audio.explosion(true, n.pos);
+    if (w.flight.pos.distanceTo(n.pos) < 700) w.shake(0.6);
+    w.stats.score += 200;
+    w.say(n.name + ' DESTROYED', C.amber, 2);
+    this.onWeaponDown(n);
+  }
+  protected onWeaponDown(_n: BNode): void { /* subclass */ }
+  private bump(dmg: number): void { if ((this.state === 'turrets' || this.state === 'core') && this.stag.add(dmg)) this.stun('STAGGERED'); }
+  // It reels: every attack stops, and for a few seconds its core lies open.
+  private stun(title: string): void {
+    const w = this.w, c = this.core.pos, core = this.state === 'core';
+    for (const b of this.beams) b.on = 0;
+    this.sweeps.length = 0; this.pat.clear();
+    if (w.playerAlive) w.banner(title, core ? 'ITS CORE TAKES HALF AS MUCH AGAIN' : 'ITS CORE IS OPEN: HIT IT NOW', 2.6);
+    w.audio.explosion(true, c); w.audio.servo(c); w.shake(0.8);
+    for (let i = 0; i < 16; i++) { const d = this.dims; this.wp(rand(-d.x, d.x) * 0.7, rand(d.y * 0.3, d.y * 1.6), rand(-d.z, d.z) * 0.7); w.particles.sparks(v1.x, v1.y, v1.z, C.cyan, 5, 70); }
+    this.tSig = Math.max(this.tSig, 4);
+  }
+  struck(dmg: number, _from: THREE.Vector3): void {
+    if (this.state === 'turrets') {
+      const live = this.nodes.filter((n) => n.alive && n.targetable);
+      for (const n of live) this.hitNode(n, (dmg * 1.2) / live.length, n.pos);
+    } else if (this.state === 'core') this.hitCore(dmg, this.core.pos);
+    else return;
+    if (!this.stag.on && (this.state === 'turrets' || this.state === 'core')) { this.stag.trip(); this.stun('STAGGERED'); }
+  }
+  // A set-piece attack is announced: its name and the way out on the HUD, and a point that glows while
+  // it charges. Shoot the point out before it finishes and the attack never comes.
+  protected tell(name: string, hint: string, src: (out: THREE.Vector3) => void, dur: number, col: number, fire: () => void): void {
+    if (this.w.playerAlive) this.w.say(name + '  ' + hint, C.red, dur + 1);
+    this.pat.charge(name, src, dur, 34, col, fire);
+  }
+  // The set piece for this phase of the fight: `stage` is the guard stage, or -1 once the core is open.
+  protected signature(_stage: number): void { /* subclass */ }
+
+  private hitCore(dmg: number, at: THREE.Vector3): void {
+    const early = this.state === 'turrets' && this.stag.on; // staggered while its guards still stand
+    if (this.state !== 'core' && !early) return;
+    const w = this.w;
+    if (early) dmg = Math.min(dmg, this.core.hp - this.core.maxHp * 0.5); // that way the core can be brought to half, no lower
+    else if (this.stag.on) dmg *= 1.5;
+    if (dmg <= 0) { w.particles.sparks(at.x, at.y, at.z, C.steel, 3, 30); return; }
     this.core.hp -= dmg; this.flash = 1;
+    if (!early) this.bump(dmg);
     w.particles.sparks(at.x, at.y, at.z, C.yellow, 5, 40);
     w.audio.hit(at);
     if (this.core.hp <= 0) {
       this.core.hp = 0; this.core.alive = false; this.core.targetable = false;
       this.state = 'dying'; this.t = DIE; this.boomT = 0;
-      for (const b of this.beams) b.on = 0; for (const h of this.hazards) h.on = false; this.sweeps.length = 0;
+      for (const b of this.beams) b.on = 0; this.pat.clear(); this.sweeps.length = 0; this.stag.reset();
+      for (const n of this.weapons) n.targetable = false;
       for (const m of this.minor) if (m.alive) this.popMine(m, false);
       this.roar(1.2);
       w.fx.slowT = 1.1;
@@ -306,14 +395,11 @@ export abstract class BossBase implements Boss {
     if (b.on) return;
     b.on = 1; b.t = 0; b.warn = warn; b.fire = fire; b.track = track; b.dmg = dmg; b.col = col; b.wid = wid; b.hit = false;
     b.src(b.from); b.dir.copy(this.w.flight.pos).sub(b.from).normalize();
-    this.w.audio.charge(b.from);
+    // the muzzle glows while it charges: shoot it out and the beam never comes
+    b.ch = this.pat.charge('BEAM CHARGING', b.src, warn, 34, col, () => {}, () => { b.on = 0; });
   }
   // The ground breaks open at (x, z).
-  protected erupt(x: number, z: number, r: number, warn: number, dur: number, h: number, dmg: number, cA: number, cB: number): void {
-    let hz = this.hazards.find((q) => !q.on);
-    if (!hz) { if (this.hazards.length >= 10) return; hz = { on: false, t: 0, warn, dur, x, z, r, h, dmg, cA, cB, hitT: 0 }; this.hazards.push(hz); }
-    Object.assign(hz, { on: true, t: 0, warn, dur, x, z, r, h, dmg, cA, cB, hitT: 0 });
-  }
+  protected erupt(x: number, z: number, r: number, warn: number, dur: number, h: number, dmg: number, cA: number, cB: number): void { this.pat.erupt(x, z, r, warn, dur, h, dmg, cA, cB); }
   // A mine set drifting round the boss at radius `rad`, height `y` (world units above the origin).
   protected mine(model: () => VoxModel, name: string, a: number, rad: number, y: number, hp: number, life: number, spin: number): void {
     if (!this.mineGeo) this.mineGeo = model().geometry(1);
@@ -352,27 +438,13 @@ export abstract class BossBase implements Boss {
       b.t += dt; b.src(b.from);
       if (b.on === 1) {
         if (b.t < b.track) { v2.copy(P).sub(b.from).normalize(); b.dir.lerp(v2, ease(dt, 0.2)).normalize(); }
-        if (b.t >= b.warn) { b.on = 2; b.t = 0; w.audio.enemyLaser(b.from); w.audio.breath(b.from); w.shake(0.4); }
+        if (b.t >= b.warn) { b.on = 2; b.t = 0; b.len = w.arena.ray(b.from, b.dir, 900, 150); w.audio.enemyLaser(b.from); w.audio.breath(b.from); w.shake(0.4); } // cover stops it, once or twice
       } else {
         if (alive && !b.hit && !fl.deflecting && lineDist(P, b.from, b.dir, b.len) < b.wid * 0.5 + 4) { b.hit = true; w.damagePlayer(b.dmg, b.from); w.particles.sparks(P.x, P.y, P.z, b.col, 10, 60); }
         if (b.t >= b.fire) b.on = 0;
       }
     }
-    for (const h of this.hazards) {
-      if (!h.on) continue;
-      h.t += dt; h.hitT = Math.max(0, h.hitT - dt);
-      const gy = w.ground(h.x, h.z);
-      if (h.t < h.warn) {
-        // a ring of sparks marks the spot
-        if (Math.random() < dt * 40) { const a = rand(0, 6.28); w.particles.spawn({ x: h.x + Math.cos(a) * h.r, y: gy + 2, z: h.z + Math.sin(a) * h.r, vy: rand(8, 20), life: 0.5, s0: 2, s1: 0.6, c0: h.cA, c1: h.cB }); }
-        // and sparks climb where the column will stand, so it can be seen from the air
-        if (Math.random() < dt * 34) { const a = rand(0, 6.28), d = rand(0, h.r * 0.5); w.particles.spawn({ x: h.x + Math.cos(a) * d, y: gy + rand(0, h.h * 0.9), z: h.z + Math.sin(a) * d, vy: rand(30, 60), life: 0.45, s0: 2.6, s1: 0.8, c0: h.cB, c1: h.cA }); }
-      } else if (h.t < h.warn + h.dur) {
-        if (h.t - dt < h.warn) { w.audio.explosion(true, v1.set(h.x, gy, h.z)); if (P.distanceTo(v1) < 600) w.shake(0.5); w.fx.light(h.x, gy + 30, h.z, h.cA, 160, 0.5, 1.2); }
-        for (let i = 0; i < 3; i++) if (Math.random() < dt * 60) { const a = rand(0, 6.28), d = rand(0, h.r * 0.8); w.particles.spawn({ x: h.x + Math.cos(a) * d, y: gy + rand(0, 20), z: h.z + Math.sin(a) * d, vx: rand(-8, 8), vy: rand(h.h * 1.2, h.h * 2.2), vz: rand(-8, 8), life: rand(0.5, 0.9), s0: rand(5, 9), s1: 2.5, c0: h.cA, c1: h.cB, a0: 1, a1: 0.3, grav: h.h * 1.6 }); }
-        if (alive && h.hitT <= 0 && Math.hypot(P.x - h.x, P.z - h.z) < h.r + 4 && P.y < gy + h.h) { h.hitT = 0.8; w.damagePlayer(h.dmg, v1.set(h.x, gy, h.z)); }
-      } else h.on = false;
-    }
+    this.pat.update(dt, seen, alive);
     for (let i = this.sweeps.length - 1; i >= 0; i--) {
       const s = this.sweeps[i];
       s.t += dt; s.next -= dt;
@@ -413,6 +485,7 @@ export abstract class BossBase implements Boss {
         this.w.fx.light(b.from.x + b.dir.x * q, b.from.y + b.dir.y * q, b.from.z + b.dir.z * q, b.col, 110, 0, 1.2);
       }
     }
+    this.pat.draw(R);
     this.drawMore(R);
   }
   protected drawMore(_R: BoltRenderer): void { /* subclass */ }
@@ -424,6 +497,21 @@ export abstract class BossBase implements Boss {
     this.place();
     this.flash = Math.max(0, this.flash - dt * 7);
     for (const n of this.nodes) { n.flash = Math.max(0, n.flash - dt * 7); n.mat.uniforms.uFlash.value = n.alive && n.flash > 0.25 ? 1 : 0; }
+    const fighting = this.state === 'turrets' || this.state === 'core';
+    for (const n of this.weapons) { n.targetable = n.alive && fighting; n.flash = Math.max(0, n.flash - dt * 7); n.mat.uniforms.uFlash.value = n.alive && n.flash > 0.25 ? 1 : 0; }
+    // stagger: while it lasts the lamps flicker, the hull runs blue, and with its guards still up the cover drops off the core
+    const was = this.stag.on; this.stag.update(dt);
+    const stun = this.stag.on;
+    if (stun || was) {
+      this.lights(!stun || Math.sin(this.time * 31) > -0.3);
+      if (this.state !== 'dying' && this.state !== 'dead') { this.hullMat.uniforms.uFlash.value = stun ? 0.2 + Math.sin(this.time * 20) * 0.12 : 0; (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(stun ? C.cyan : 0xffffff); }
+      if (stun && Math.random() < dt * 22) { const d = this.dims; this.wp(rand(-d.x, d.x) * 0.7, rand(d.y * 0.3, d.y * 1.6), rand(-d.z, d.z) * 0.7); w.particles.sparks(v1.x, v1.y, v1.z, C.cyan, 3, 50); }
+    }
+    if (this.state === 'turrets') {
+      const k = stun ? Math.min(1, (this.stag.dur - this.stag.t) / 0.4, this.stag.t / 0.5) : 0;
+      if (this.cover) this.cover.position.y = -this.coverDrop * k;
+      this.core.targetable = stun;
+    }
     this.coreMat.uniforms.uFlash.value = this.flash > 0.25 && this.state !== 'dying' ? 1 : this.coreMat.uniforms.uFlash.value * (this.state === 'dying' ? 1 : 0);
     if (this.state !== 'dying') this.coreMesh.scale.setScalar(1 + Math.sin(this.time * 6) * 0.06 + (this.rage ? 0.12 + Math.sin(this.time * 17) * 0.06 : 0));
     this.coreMesh.rotation.y += dt * (this.state === 'core' ? (this.rage ? 3.4 : 1.6) : 0.4);
@@ -439,14 +527,14 @@ export abstract class BossBase implements Boss {
         if (!w.rails && !w.cine && w.encounterActive(5)) this.begin();
         break;
       case 'turrets':
-        if (w.playerAlive) this.fight(dt, dist, false);
+        if (w.playerAlive && !stun) { if (!this.quiet) this.fight(dt, dist, false); this.setPiece(dt); }
         break;
       case 'opening':
         this.t -= dt;
         if (this.cover) this.cover.position.y = -this.coverDrop * (1 - Math.max(0, this.t) / 1.8);
         if (Math.random() < dt * 14) { const c = this.coreMesh.position; this.wp(c.x + rand(-14, 14), c.y + rand(-10, 14), c.z + rand(-14, 14)); w.particles.sparks(v1.x, v1.y, v1.z, C.orange, 3, 30); }
         if (this.t <= 0) {
-          this.state = 'core'; this.core.targetable = true; if (this.cover) this.cover.visible = false;
+          this.state = 'core'; this.core.targetable = true; if (this.cover) this.cover.visible = false; this.tSig = 5;
           if (this.openRadio) w.radio('core', w.def.villain, this.openRadio, 4);
           w.arenaWave(2, this.escorts[1]);
           this.onCore();
@@ -461,7 +549,7 @@ export abstract class BossBase implements Boss {
           this.onRage();
           w.arenaWave(3);
         }
-        if (w.playerAlive) this.fight(dt, dist, true);
+        if (w.playerAlive && !stun) { if (!this.quiet) this.fight(dt, dist, true); this.setPiece(dt); }
         break;
       }
       case 'dying': this.die(dt); break;
@@ -470,6 +558,14 @@ export abstract class BossBase implements Boss {
         if (Math.random() < dt * 9 && dist < 1500) { const d = this.dims; this.wp(rand(-d.x, d.x) * 0.6, rand(d.y * 0.4, d.y * 1.4), rand(-d.z, d.z) * 0.6); w.particles.spawn({ x: v1.x, y: v1.y, z: v1.z, vx: rand(2, 10), vy: rand(16, 30), vz: rand(-3, 3), life: rand(1.8, 2.8), s0: 6, s1: 15, c0: C.shadow, c1: C.smoke, a0: 0.8, a1: 0.05 }); }
         break;
     }
+  }
+  // The set piece comes round every so often, when nothing else big is under way and the pilot can see it coming.
+  private setPiece(dt: number): void {
+    if (!this.seen) return;
+    this.tSig -= dt;
+    if (this.tSig > 0 || this.pat.busy || this.beams.some((b) => b.on)) return;
+    this.tSig = (this.rage ? 9 : 12) * this.wk;
+    this.signature(this.state === 'core' ? -1 : this.stage);
   }
   // What it does while the fight is on. `core` is false while its guards still stand.
   protected abstract fight(dt: number, dist: number, core: boolean): void;
@@ -512,6 +608,7 @@ export abstract class BossBase implements Boss {
     this.hullMat.uniforms.uFlash.value = 0.62;
     (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.navy);
     for (const n of this.nodes) { n.mesh.visible = false; if (n.stub) n.stub.visible = true; }
+    for (const n of this.weapons) { n.alive = false; n.targetable = false; n.mesh.visible = false; if (n.stub) n.stub.visible = true; }
     for (const en of w.enemies) if (en.alive && en.enc === 5) en.hit(9999, en.pos);
     this.onDead();
     w.onBossDestroyed();

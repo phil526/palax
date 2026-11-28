@@ -120,6 +120,18 @@ function coupling(): VoxModel {
   m.box(0, 9, 0, 6, 4, 6, D.iron); m.box(0, -9, 0, 6, 4, 6, D.iron);
   return m;
 }
+// 0.19: three weapons that can be shot off (suggestions): the housing of the arm cannon, and the vent
+// plate on each shin that the eruptions are driven through.
+function housing(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, 0, 20, 16, 12, C.gunmetal); m.box(0, 0, -6.6, 12, 9, 1.6, C.magma, true); m.sym(11, 0, 0, 2.4, 12, 9, D.iron); m.box(0, 9, 0, 10, 3, 8, D.ash);
+  return m;
+}
+function vent(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, 0, 16, 24, 4, C.graphite); for (let k = -1; k <= 1; k++) { m.box(0, k * 7, -2.4, 10, 4, 1.4, C.magma, true); m.box(0, k * 7, -3.2, 6, 2, 0.8, C.yellow, true); }
+  return m;
+}
 function stub(): VoxModel { const m = new VoxModel(); m.box(0, 0, 0, 12, 9, 12, D.obsidian); m.box(2, 4, -3, 5, 5, 5, D.bas1); return m; }
 function reactor(): VoxModel {
   const m = new VoxModel();
@@ -136,6 +148,7 @@ export class MagmaTitan extends BossBase {
   private tShot = 2; private burst = 0; private tBurst = 0; private podI = 0;
   private tArm = 3; private armI = 0; private tBeam = 4; private tErupt = 3; private tFan = 3;
   private armMat = this.hullMat;
+  private cannon!: BNode; private vents: BNode[] = []; private sigI = 0;
 
   constructor(w: World) {
     super(w);
@@ -158,6 +171,8 @@ export class MagmaTitan extends BossBase {
       const mesh = (sx > 0 ? fistArm() : cannonArm()).mesh(this.armMat, 1); mesh.position.set(sx * (SH.x + 4), SH.y, SH.z); mesh.rotation.set(rest, 0, sx * 0.16); this.group.add(mesh);
       this.arms.push({ mesh, node, sx, phase: 0, t: 0, a: 0, rest });
     }
+    this.cannon = this.weapon('ARM CANNON', housing(), 0, MUZZLE.y + 4, MUZZLE.z + 20, 10, 140, undefined, this.arms[1].mesh);
+    for (const sx of [1, -1]) this.vents.push(this.weapon(sx > 0 ? 'LEFT SHIN VENT' : 'RIGHT SHIN VENT', vent(), sx * 31, 34, -16.5, 9, 100, stub()));
     this.setCore(reactor(), 0, CORE.y, CORE.z, 11, 680, 'TITAN CORE');
     this.beam = this.addBeam((o) => { this.wp(0, CORE.y, -30, o); });
     this.stageText = [['DESTROY THE SHOULDER BATTERIES', '', ''], ['BREAK THE ARM COUPLINGS', 'BATTERIES DOWN', 'IT IS RAISING ITS ARMS']];
@@ -169,7 +184,7 @@ export class MagmaTitan extends BossBase {
   }
 
   protected onReset(): void {
-    this.tShot = 2; this.burst = 0; this.tBurst = 0; this.podI = 0; this.tArm = 3; this.armI = 0; this.tBeam = 4; this.tErupt = 3; this.tFan = 3;
+    this.tShot = 2; this.burst = 0; this.tBurst = 0; this.podI = 0; this.tArm = 3; this.armI = 0; this.tBeam = 4; this.tErupt = 3; this.tFan = 3; this.sigI = 0;
     for (const a of this.arms ?? []) { a.mesh.visible = true; a.phase = 0; a.t = 0; a.a = 0; a.mesh.rotation.set(a.rest, 0, a.sx * 0.16); }
   }
 
@@ -178,6 +193,7 @@ export class MagmaTitan extends BossBase {
     const a = this.arms.find((q) => q.node === n);
     if (!a) return;
     a.mesh.visible = false; a.phase = 0;
+    if (a === this.arms[1]) this.loseWeapon(this.cannon, false); // the cannon goes with its arm
     const w = this.w;
     for (let k = 0; k < 5; k++) { this.wp(a.sx * (SH.x + 4), SH.y - 14 - k * 16, SH.z - 6); w.particles.explosion(v1.x, v1.y, v1.z, rand(9, 14), [D.bas2, C.graphite, D.iron]); }
     this.wp(a.sx * (SH.x + 4), 6, SH.z - 6); w.audio.slam(v1); w.shake(1);
@@ -189,9 +205,19 @@ export class MagmaTitan extends BossBase {
     for (let i = 0; i < n; i++) { const k = (i + 1) / n; this.erupt(o.x + dx * k + (i < n - 1 ? rand(-14, 14) : 0), o.z + dz * k, r, 1.15 + i * 0.16, 1.3, 190, 16, C.magma, C.amber); }
   }
 
+  // 0.19, one set piece for each phase: rockets marked across the ship's path, a slam that sends a
+  // shockwave along the platform, and once the core is open a beam swung flat across the arena.
+  protected signature(stage: number): void {
+    const o = this.origin, chest = (out: THREE.Vector3) => { this.wp(0, CORE.y, -30, out); };
+    const slam = () => this.tell('GROUND SLAM', 'CLIMB OVER IT', (out) => { this.wp(0, 24, -34, out); }, 1.3, C.magma, () => this.pat.ring(o.x, o.z, 140, 780, 48, 16, C.magma, C.amber));
+    if (stage === 0) this.tell('ROCKET RAIN', 'FLY THROUGH THE GAP', (out) => { this.wp(0, 150, -12, out); }, 1.3, C.orange, () => this.pat.mortar(5, 26, 1.5, 14, C.magma, C.amber));
+    else if (stage > 0 || (this.rage && this.sigI++ % 2 === 1)) slam();
+    else this.tell('REACTOR SCYTHE', 'CLIMB OR DIVE', chest, 1.2, C.magma, () => this.pat.scythe(chest, 110, 0.9, 1.6, 18, C.magma, 7));
+  }
+
   protected fight(dt: number, dist: number, core: boolean): void {
     if (!this.seen) return;
-    const w = this.w, k = w.fireScale;
+    const w = this.w, k = this.wk, vents = this.vents.filter((q) => q.alive).length; // a weapon shot off takes its attack with it
     // plasma in bursts of three from whatever can still fire
     this.tShot -= dt;
     if (this.tShot <= 0) { this.tShot = (core ? 3.2 : this.stage ? 2.8 : 2.3) * k; this.burst = this.rage ? 4 : 3; this.tBurst = 0; }
@@ -201,7 +227,7 @@ export class MagmaTitan extends BossBase {
         this.tBurst = 0.28; this.burst--;
         // rockets from the shoulder batteries and plasma from the arm cannon, turn about; then whatever is left
         const pods = this.nodes.filter((n) => n.alive && n.stage === 0), gun = this.arms[1];
-        const plasma = gun.mesh.visible && gun.phase === 0 && (this.podI++ % 2 === 1 || !pods.length);
+        const plasma = gun.mesh.visible && this.cannon.alive && gun.phase === 0 && (this.podI++ % 2 === 1 || !pods.length);
         if (plasma) { gun.mesh.updateWorldMatrix(true, false); gun.mesh.localToWorld(v1.set(0, MUZZLE.y, MUZZLE.z)); this.w.particles.sparks(v1.x, v1.y, v1.z, C.magma, 5, 40); }
         else if (pods.length) v1.copy(pods[this.podI % pods.length].pos); else this.wp(0, 140, -16);
         this.aimed(v1, 165, 9, plasma ? C.magma : C.orange, plasma ? 7 : 5, plasma ? 4.2 : 3.2);
@@ -216,8 +242,8 @@ export class MagmaTitan extends BossBase {
     if (core) {
       this.tBeam -= dt; this.tErupt -= dt; this.tFan -= dt;
       if (this.tBeam <= 0 && dist > 120) { this.tBeam = (this.rage ? 4.2 : 6.2) * k; this.fireBeam(this.beam, 1.5, 0.9, 1.0, 22, C.magma, 8); }
-      if (this.tErupt <= 0) {
-        this.tErupt = (this.rage ? 3.2 : 4.6) * k;
+      if (this.tErupt <= 0 && vents > 0) {
+        this.tErupt = (this.rage ? 3.2 : 4.6) * k * (vents < 2 ? 1.6 : 1);
         if (this.rage) { const P = w.flight.pos; for (let i = 0; i < 4; i++) { const a = i * 1.5708 + this.time; this.erupt(P.x + Math.cos(a) * 62, P.z + Math.sin(a) * 62, 30, 1.3, 1.2, 190, 14, C.magma, C.yellow); } }
         else this.fissure(3, 34);
       }

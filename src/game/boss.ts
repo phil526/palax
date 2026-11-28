@@ -12,6 +12,7 @@ import { voxMaterial } from '../render/materials';
 import { AABB, BOSS_POS } from '../level/level';
 import type { BoltRenderer } from '../render/effects';
 import { Enemy } from './enemies';
+import { Charge, Patterns, Stagger } from './patterns';
 import { D2R, Target, clamp, ease, rand } from './types';
 import type { World } from './world';
 
@@ -25,6 +26,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 // One grinder arm: shoulder, upper arm, forearm and a spinning drum. 0 idle, 1 raise, 2 smash, 3 grind, 4 recover.
 interface Arm {
+  tgt: Wpn; // 0.19: the arm can be shot off at the elbow
   sx: number; root: THREE.Group; boom: THREE.Group; fore: THREE.Group; drum: THREE.Mesh;
   yaw: number; a: number; b: number; a0: number; b0: number; phase: number; t: number; cd: number; struck: boolean;
   tip: THREE.Vector3; elbow: THREE.Vector3; shoulder: THREE.Vector3;
@@ -32,6 +34,9 @@ interface Arm {
 // One of the rig's exposed systems: the radar mast or a vent stack. Shot down between the turrets and the core.
 interface Sys extends Target { lx: number; ly: number; lz: number; mesh: THREE.Object3D; mat: THREE.ShaderMaterial; glow: THREE.Mesh | null; stub: THREE.Mesh | null; flash: number; fire: number; solid: AABB | null }
 const SYS_HP = { radar: 90, stack: 110 };
+// 0.19: a weapon that can be shot off at any time (a grinder arm, the missile rack). It does not have to be destroyed.
+interface Wpn extends Target { flash: number }
+const WPN_HP = { arm: 150, rack: 120 };
 interface Rock { mesh: THREE.Mesh; lz: number; front: boolean; s: number; grow: number; alive: boolean }
 
 // Distance from p to the segment a-b.
@@ -83,13 +88,22 @@ export class ScrapHauler {
   ringR = 196; ringY = 118; lapR = 215; lapY = 150; introDur = 7.4;
   dyingText = 'COMMAND CORE CRITICAL'; doneText = 'RIG DESTROYED';
   private all: Target[] = [];
+  // 0.19: weapons that can be shot off, set-piece attacks and their charge points, and the stagger meter
+  quiet = false; // tests: only the set pieces, none of the everyday fire
+  weapons: Wpn[] = []; rack!: Wpn; private rackMesh!: THREE.Mesh; private rackMat!: THREE.ShaderMaterial;
+  pat: Patterns; stag = new Stagger();
+  private lost = 0; private tSig = 7; private sigI = 0; private gape: Charge | null = null;
+  get more(): Target[] { return [...this.pat.charges, ...this.weapons]; }
+  get stagger(): number { return this.stag.meter; }
+  get stunned(): boolean { return this.stag.on; }
+  private get wk(): number { return this.w.fireScale * Math.pow(0.93, this.lost); }
   get nodes(): Target[] { return this.all; }
   get extras(): THREE.Object3D[] { return this.turrets.map((t) => t.group); }
   get objective(): string { return this.state === 'core' || this.state === 'opening' ? 'DESTROY THE COMMAND CORE' : this.state === 'systems' ? 'DESTROY THE RADAR AND VENT STACKS' : 'DESTROY BOTH RIG TURRETS'; }
   get hum(): number { return 0.7 + Math.min(1, Math.abs(this.driveV) / 8) * 0.5 + (this.rage ? 0.3 : 0); }
   // where an escort drone lifts off: the rig's deck
   escort(i: number, n: number, out: THREE.Vector3): void { out.set(this.origin.x + (i - (n - 1) / 2) * 34, this.origin.y + 62 * RS, this.origin.z + 30 * RS); }
-  draw(_r: BoltRenderer): void { /* nothing of the rig's is drawn with lines */ }
+  draw(r: BoltRenderer): void { this.pat.draw(r); }
   dispose(): void {
     for (const g of [this.group, this.field, ...this.extras]) g.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
   }
@@ -115,6 +129,8 @@ export class ScrapHauler {
   }
 
   constructor(private w: World) {
+    this.pat = new Patterns(w);
+    this.pat.onBreak = () => { if (this.stag.cd <= 0) { this.stag.trip(); this.stun('ATTACK BROKEN'); } else if (!this.stag.on && this.w.playerAlive) this.w.banner('ATTACK BROKEN', 'IT HAS ITS FOOTING: NO STAGGER THIS TIME', 2.2); };
     const o = this.origin;
     o.y = this.base.y = w.ground(o.x, o.z);
     const hull = rigHull();
@@ -164,7 +180,8 @@ export class ScrapHauler {
       boom.add(new THREE.Mesh(boomG, this.hullMat)); fore.add(new THREE.Mesh(foreG, this.hullMat));
       fore.position.z = -RIG.arm.boom; drum.position.z = -RIG.arm.fore;
       fore.add(drum); boom.add(fore); root.add(boom); this.group.add(root);
-      this.arms.push({ sx, root, boom, fore, drum, yaw: 1.1, a: 0.55, b: -1.05, a0: 0.55, b0: -1.05, phase: 0, t: 0, cd: sx > 0 ? 3.5 : 6.5, struck: false, tip: new THREE.Vector3(), elbow: new THREE.Vector3(), shoulder: new THREE.Vector3() });
+      const tgt = this.wpn(sx > 0 ? 'LEFT GRINDER ARM' : 'RIGHT GRINDER ARM', 13, WPN_HP.arm);
+      this.arms.push({ tgt, sx, root, boom, fore, drum, yaw: 1.1, a: 0.55, b: -1.05, a0: 0.55, b0: -1.05, phase: 0, t: 0, cd: sx > 0 ? 3.5 : 6.5, struck: false, tip: new THREE.Vector3(), elbow: new THREE.Vector3(), shoulder: new THREE.Vector3() });
     }
     this.coreMat = voxMaterial({ unlit: true, fogAmt: 0.4, ink: true });
     const cm = new VoxModel().box(0, 0, 0, 17, 17, 17, C.magma, true).box(0, 0, 0, 11, 19, 11, C.amber, true).box(0, 0, 0, 19, 11, 11, C.amber, true).box(0, 0, 0, 11, 11, 19, C.amber, true);
@@ -197,6 +214,13 @@ export class ScrapHauler {
       this.turrets.push(t);
     }
     this.all = [...this.turrets, ...this.systems];
+    // every hit on a turret counts toward the stagger meter too
+    for (const t of this.turrets) { const h0 = t.hit.bind(t); t.hit = (dmg: number, at: THREE.Vector3) => { const hp = t.hp; h0(dmg, at); if (t.hp < hp) this.bump(hp - Math.max(0, t.hp)); }; }
+    // the missile rack at the stern: a launcher box that can be shot off
+    this.rackMat = voxMaterial({ ink: true });
+    this.rackMesh = new VoxModel().box(0, 0, 0, 26, 9, 12, C.gunmetal).box(0, 5.4, 0, 22, 2, 10, C.graphite).sym(7, 1, -6.4, 6, 5, 1.2, C.red, true).box(0, -5.4, 0, 12, 3, 8, C.rustDeep).mesh(this.rackMat, 1);
+    this.rackMesh.position.set(0, RIG.rack.y + 2, RIG.rack.z); this.group.add(this.rackMesh);
+    this.rack = this.wpn('MISSILE RACK', 10, WPN_HP.rack);
     // boulders in the path of the treads
     const rg = boulder().geometry(1), rm = voxMaterial();
     for (const sx of [1, -1]) for (const front of [true, false]) for (let i = 0; i < 4; i++) {
@@ -209,6 +233,12 @@ export class ScrapHauler {
     this.wake(false);
   }
 
+  private wpn(name: string, radius: number, hp: number): Wpn {
+    const self = this;
+    const q: Wpn = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), radius: radius * RS, hp, maxHp: hp, alive: true, targetable: false, name, role: 'weapon', flash: 0, hit(dmg: number, at: THREE.Vector3) { self.hitWpn(q, dmg, at); } };
+    this.weapons.push(q);
+    return q;
+  }
   // A point on the rig, from model units to the world.
   private wp(x: number, y: number, z: number, out: THREE.Vector3 = v1): THREE.Vector3 {
     return out.set(this.origin.x + x * RS, this.origin.y + y * RS, this.origin.z + z * RS);
@@ -256,14 +286,15 @@ export class ScrapHauler {
     this.cleats.position.z = ((off % CLEAT_PITCH) + CLEAT_PITCH) % CLEAT_PITCH;
     for (const a of this.arms) { a.root.rotation.y = -a.sx * a.yaw; a.boom.rotation.x = a.a; a.fore.rotation.x = a.b; }
     this.group.updateMatrixWorld(true);
-    for (const a of this.arms) { a.root.getWorldPosition(a.shoulder); a.fore.getWorldPosition(a.elbow); a.drum.getWorldPosition(a.tip); }
+    for (const a of this.arms) { a.root.getWorldPosition(a.shoulder); a.fore.getWorldPosition(a.elbow); a.drum.getWorldPosition(a.tip); a.tgt.pos.copy(a.elbow).lerp(a.tip, 0.35); }
+    this.wp(0, RIG.rack.y + 2, RIG.rack.z, this.rack.pos);
   }
 
   // The fight starts: called when the intro ends (or straight away when it has been seen).
   begin(): void {
     if (this.state !== 'dormant') return;
     this.wake(true);
-    this.state = 'turrets';
+    this.state = 'turrets'; this.tSig = 7;
     this.roar(0.9);
     this.w.arenaWave(0);
   }
@@ -307,7 +338,10 @@ export class ScrapHauler {
     this.eyeDead = [false, false]; this.fireOn.fill(false);
     this.plateOn = [true, true, true, true]; for (const p of this.plates) p.visible = true;
     this.jawFall.on = false; this.jawFall.vy = 0; this.jawFall.landed = false; this.jaw.rotation.set(0, 0, 0);
-    this.arms.forEach((a, i) => { a.phase = 0; a.t = 0; a.cd = i === 0 ? 3.5 : 6.5; a.a = 0.55; a.b = -1.05; a.yaw = 1.1; a.struck = false; });
+    this.arms.forEach((a, i) => { a.phase = 0; a.t = 0; a.cd = i === 0 ? 3.5 : 6.5; a.a = 0.55; a.b = -1.05; a.yaw = 1.1; a.struck = false; a.root.visible = true; });
+    for (const q of this.weapons) { q.hp = q.maxHp; q.alive = true; q.targetable = false; q.flash = 0; }
+    this.rackMesh.visible = true; this.rackMat.uniforms.uFlash.value = 0;
+    this.lost = 0; this.tSig = 7; this.sigI = 0; this.gape = null; this.stag.reset(); this.pat.clear();
     for (const r of this.rocks) { r.alive = true; r.grow = 1; r.mesh.visible = true; r.mesh.scale.setScalar(r.s); }
     for (const t of this.turrets) { t.hp = t.maxHp; t.alive = true; t.targetable = true; t.head!.visible = true; t.group.visible = true; t.fireT = 1.5; }
     for (const q of this.systems) { q.hp = q.maxHp; q.alive = true; q.targetable = false; q.mesh.visible = true; q.flash = 0; q.mat.uniforms.uFlash.value = 0; if (q.stub) q.stub.visible = false; if (q.solid) q.solid.y1 = 102 * RS; }
@@ -320,6 +354,7 @@ export class ScrapHauler {
     const w = this.w;
     q.hp -= dmg; q.flash = 1;
     w.particles.sparks(at.x, at.y, at.z, C.yellow, 5, 40); w.audio.hit(at);
+    this.bump(dmg);
     if (q.hp > 0) return;
     q.hp = 0; q.alive = false; q.targetable = false; q.mesh.visible = false; this.fireOn[q.fire] = true;
     if (q.stub) q.stub.visible = true;
@@ -332,14 +367,85 @@ export class ScrapHauler {
     if (this.systems.some((s) => s.alive)) w.say(q.name + ' DOWN', C.amber, 1.8);
   }
 
+  // ---- 0.19: weapons shot off, stagger, things in the arena turned on it ----------------------------------
+  private get fighting(): boolean { return this.state === 'turrets' || this.state === 'systems' || this.state === 'core'; }
+  // The rig is ahead of the ship and in range: its set pieces are only for a pilot who can see them coming.
+  get seen(): boolean {
+    const fl = this.w.flight; v3.copy(this.core.pos).sub(fl.pos);
+    const d = v3.length();
+    return d < 1000 && d > 60 && v3.dot(fl.heading) > d * 0.2;
+  }
+  private hitWpn(q: Wpn, dmg: number, at: THREE.Vector3): void {
+    if (!q.alive || !q.targetable) return;
+    const w = this.w;
+    q.hp -= dmg; q.flash = 1;
+    w.particles.sparks(at.x, at.y, at.z, C.amber, 5, 40); w.audio.hit(at);
+    this.bump(dmg);
+    if (q.hp > 0) return;
+    q.hp = 0; q.alive = false; q.targetable = false; this.lost++;
+    if (w.lockTarget === q) { w.lockTarget = null; w.locked = false; w.lockProgress = 0; }
+    w.particles.explosion(q.pos.x, q.pos.y, q.pos.z, 15, [C.rustDeep, C.graphite, C.gunmetal]);
+    w.audio.explosion(true, q.pos); w.audio.crush(q.pos);
+    if (w.flight.pos.distanceTo(q.pos) < 800) w.shake(0.7);
+    w.stats.score += 200;
+    w.say(q.name + ' DESTROYED', C.amber, 2);
+    if (q === this.rack) { this.rackMesh.visible = false; return; }
+    // a grinder arm drops off at the shoulder
+    const a = this.arms.find((x) => x.tgt === q)!;
+    a.root.visible = false; a.phase = 0;
+    for (let k = 0; k < 6; k++) { v1.copy(a.shoulder).lerp(a.tip, k / 5); w.particles.explosion(v1.x, v1.y, v1.z, rand(8, 12), [C.rust2, C.graphite, C.gunmetal]); }
+    w.audio.slam(a.tip);
+  }
+  private bump(dmg: number): void { if (this.fighting && this.stag.add(dmg)) this.stun('STAGGERED'); }
+  // It reels: every attack stops, the shutters drop, and for a few seconds the core lies open.
+  private stun(title: string): void {
+    const w = this.w, c = this.core.pos;
+    this.breathing = 0; this.charging = false; this.gape = null; this.pat.clear();
+    for (const a of this.arms) if (a.phase === 1) a.phase = 4;
+    if (w.playerAlive) w.banner(title, this.state === 'core' ? 'ITS CORE TAKES HALF AS MUCH AGAIN' : 'ITS CORE IS OPEN: HIT IT NOW', 2.6);
+    w.audio.explosion(true, c); w.audio.servo(c); w.shake(0.8);
+    for (let i = 0; i < 16; i++) { this.wp(rand(-60, 60), rand(20, 100), rand(-100, 90)); w.particles.sparks(v1.x, v1.y, v1.z, C.cyan, 5, 70); }
+    this.tSig = Math.max(this.tSig, 4);
+  }
+  struck(dmg: number, _from: THREE.Vector3): void {
+    if (!this.fighting) return;
+    if (this.state === 'turrets') { for (const t of this.turrets) if (t.alive) t.hit(dmg * 0.6, t.pos); }
+    else if (this.state === 'systems') { const live = this.systems.filter((q) => q.alive); for (const q of live) this.hitSys(q, (dmg * 1.2) / live.length, q.pos); }
+    else this.hitCore(dmg, this.core.pos);
+    if (!this.stag.on && this.fighting) { this.stag.trip(); this.stun('STAGGERED'); }
+  }
+  private tell(name: string, hint: string, src: (out: THREE.Vector3) => void, dur: number, col: number, fire: () => void): void {
+    if (this.w.playerAlive) this.w.say(name + '  ' + hint, C.red, dur + 1);
+    this.pat.charge(name, src, dur, 34, col, fire);
+  }
+  // One set piece for each phase: the treads send a shockwave along the ground, the vent stacks rain
+  // mortar shells across the ship's path, and once the core is open the furnace throws a wall of fire.
+  private setPiece(dt: number): void {
+    const w = this.w, o = this.origin;
+    if (!this.seen || !w.playerAlive) return;
+    this.tSig -= dt;
+    if (this.tSig > 0 || this.pat.busy || this.breathing > 0) return;
+    this.tSig = (this.rage ? 9 : 12) * this.wk;
+    const quake = () => this.tell('TREAD QUAKE', 'CLIMB OVER IT', (out) => { this.wp(0, 14, -128, out); }, 1.3, C.amber, () => this.pat.ring(o.x, o.z, 135, 780, 46, 16, C.amber, C.sandHi));
+    if (this.state === 'turrets' || (this.state === 'core' && this.rage && this.sigI++ % 2 === 1)) quake();
+    else if (this.state === 'systems') this.tell('MORTAR RAIN', 'FLY THROUGH THE GAP', (out) => { this.wp(0, 108, 86, out); }, 1.3, C.orange, () => this.pat.mortar(5, 26, 1.5, 14, C.orange, C.amber));
+    else this.tell('FURNACE WALL', 'FLY THROUGH THE GAP', (out) => { this.wp(0, RIG.mouth.y, RIG.mouth.z - 8, out); }, 1.3, C.magma, () => { this.wp(0, RIG.mouth.y + 34, RIG.mouth.z - 10); this.pat.wall(v1, 9, 5, 120, 8, C.magma); });
+  }
+
   private hitCore(dmg: number, at: THREE.Vector3): void {
-    if (this.state !== 'core') return;
+    const early = (this.state === 'turrets' || this.state === 'systems') && this.stag.on; // staggered while its guards still stand
+    if (this.state !== 'core' && !early) return;
+    if (early) dmg = Math.min(dmg, this.core.hp - this.core.maxHp * 0.5); // that way the core can be brought to half, no lower
+    else if (this.stag.on) dmg *= 1.5;
+    if (dmg <= 0) { this.w.particles.sparks(at.x, at.y, at.z, C.steel, 3, 30); return; }
     this.core.hp -= dmg; this.flash = 1;
+    if (!early) this.bump(dmg);
     this.w.particles.sparks(at.x, at.y, at.z, C.yellow, 5, 40);
     this.w.audio.hit(at);
     if (this.core.hp <= 0) {
       this.core.hp = 0; this.core.alive = false; this.core.targetable = false;
       this.state = 'dying'; this.t = DIE; this.boomT = 0; this.breathing = 0; this.charging = false;
+      this.pat.clear(); this.stag.reset(); this.gape = null; for (const q of this.weapons) q.targetable = false;
       this.roar(1.2);
       this.w.fx.slowT = 1.1; // the killing shot lands in slow motion
       this.w.onBossDying();
@@ -420,7 +526,7 @@ export class ScrapHauler {
     // The rig never drives at the ship: it backs away along its own length from whichever end the ship is at.
     const dzP = w.flight.pos.z - this.origin.z;
     if (dzP < -60) this.driveDir = 1; else if (dzP > 60) this.driveDir = -1;
-    let want = fighting ? this.driveDir * (this.rage ? 16 : 8.5) : 0;
+    let want = fighting && !this.stag.on ? this.driveDir * (this.rage ? 16 : 8.5) : 0;
     if ((want > 0 && this.drive >= DRIVE) || (want < 0 && this.drive <= -DRIVE)) want = 0;
     this.driveV += (want - this.driveV) * ease(dt, want * this.driveV < 0 ? 0.3 : 0.9); // brakes hard, pulls away slowly
     this.drive += this.driveV * dt;
@@ -455,9 +561,10 @@ export class ScrapHauler {
   // Grinder arms: follow the ship, rear up and smash the ground.
   private swing(dt: number): void {
     const w = this.w, P = w.flight.pos, fighting = this.state === 'turrets' || this.state === 'systems' || this.state === 'opening' || this.state === 'core';
-    const limp = this.state === 'dying' || this.state === 'dead';
+    const limp = this.state === 'dying' || this.state === 'dead' || this.stag.on;
     this.armHitT = Math.max(0, this.armHitT - dt);
     for (const a of this.arms) {
+      if (!a.tgt.alive) continue; // shot off
       a.drum.rotation.x += dt * (limp ? 0 : a.phase === 3 ? 26 : a.phase === 2 ? 20 : 7);
       if (limp) { a.phase = 0; a.a += (-0.42 - a.a) * ease(dt, 0.5); a.b += (-0.8 - a.b) * ease(dt, 0.5); continue; }
       // which way to reach: toward the ship if it is on this side, else a slow sweep
@@ -528,7 +635,23 @@ export class ScrapHauler {
     this.watch(dt);
     this.pose();
     const o = this.origin;
-    for (const t of this.turrets) { if (this.state === 'dormant' || this.state === 'dying' || this.state === 'dead') { t.flash = Math.max(0, t.flash - dt * 6); t.mat.uniforms.uFlash.value = 0; } else t.update(dt); }
+    // 0.19: stagger, the weapons that can be shot off, and the set pieces
+    const was = this.stag.on; this.stag.update(dt);
+    const stun = this.stag.on, alive = w.playerAlive && !w.cine;
+    for (const q of this.weapons) { q.targetable = q.alive && this.fighting; q.flash = Math.max(0, q.flash - dt * 7); }
+    this.rackMat.uniforms.uFlash.value = this.rack.alive && this.rack.flash > 0.25 ? 1 : 0;
+    this.pat.update(dt, this.seen, alive);
+    if (stun || was) {
+      // the eyes flicker, the hull runs blue, and with its guards still up the shutters drop off the core
+      this.showEyes(!stun || Math.sin(w.time * 31) > -0.3);
+      if (this.state !== 'dying' && this.state !== 'dead') { this.hullMat.uniforms.uFlash.value = stun ? 0.2 + Math.sin(w.time * 20) * 0.12 : 0; (this.hullMat.uniforms.uFlashCol.value as THREE.Color).setHex(stun ? C.cyan : 0xffffff); }
+      if (stun && Math.random() < dt * 22) { this.wp(rand(-60, 60), rand(20, 100), rand(-100, 90)); w.particles.sparks(v1.x, v1.y, v1.z, C.cyan, 3, 50); }
+    }
+    if (this.state === 'turrets' || this.state === 'systems') {
+      const k = stun ? Math.min(1, (this.stag.dur - this.stag.t) / 0.4, this.stag.t / 0.5) : 0;
+      this.shield.position.y = -RIG.shield.drop * k; this.shieldUp = !stun; this.core.targetable = stun;
+    }
+    for (const t of this.turrets) { if (stun || this.quiet || this.state === 'dormant' || this.state === 'dying' || this.state === 'dead') { t.flash = Math.max(0, t.flash - dt * 6); t.mat.uniforms.uFlash.value = 0; } else t.update(dt); }
     const dist = P.distanceTo(this.core.pos);
     this.breathe(dt, dist);
     this.fires(dt, this.state === 'dead' ? 0.6 : 1);
@@ -547,7 +670,7 @@ export class ScrapHauler {
     this.roarT = Math.max(0, this.roarT - dt);
     if (this.active) {
       this.beacons.visible = Math.sin(w.time * (this.rage ? 18 : 9)) > -0.2;
-      if (this.state !== 'dying') this.jawWant = this.roarT > 0 || this.breathing > 0 ? 1 : this.shellT < 0.55 ? 0.8 : 0.15 + (this.rage ? 0.12 : 0);
+      if (this.state !== 'dying') this.jawWant = stun ? 0.6 : this.roarT > 0 || this.breathing > 0 || this.gape?.on ? 1 : this.shellT < 0.55 ? 0.8 : 0.15 + (this.rage ? 0.12 : 0);
       else this.jawWant = this.roarT > 0 ? 1 : 0.5 + Math.sin(w.time * 9) * 0.3;
       if (this.roarT > 0 && this.state !== 'dying') this.flames(2);
     }
@@ -565,7 +688,7 @@ export class ScrapHauler {
         if (!w.rails && !w.cine && w.encounterActive(5)) this.begin(); // normally the world calls begin() when the intro ends
         break;
       case 'turrets':
-        this.shells(dt, dist, 2.8);
+        if (!stun) { if (!this.quiet) this.shells(dt, dist, 2.8 * this.wk); this.setPiece(dt); }
         this.turrets.forEach((t, i) => { if (!t.alive && this.plateOn[i]) { this.blowPlate(i); this.fireOn[i] = true; } });
         if (this.turrets.every((t) => !t.alive)) {
           // the guns are gone: what is left to shoot is what keeps the core shut in
@@ -578,9 +701,9 @@ export class ScrapHauler {
         }
         break;
       case 'systems':
-        this.shells(dt, dist, 3.0);
+        if (!stun) { if (!this.quiet) this.shells(dt, dist, 3.0 * this.wk); this.setPiece(dt); }
         // while the radar turns, the rack keeps putting guided missiles up
-        if (this.systems[0].alive && dist < 1000 && w.playerAlive) {
+        if (!stun && !this.quiet && this.rack.alive && this.systems[0].alive && dist < 1000 && w.playerAlive) {
           this.missileT -= dt;
           if (this.missileT <= 0) { this.missileT = 4.6; this.wp(rand(-8, 8), RIG.rack.y, RIG.rack.z); w.spawnEnemyMissile(v1, UP); }
         }
@@ -600,7 +723,10 @@ export class ScrapHauler {
       case 'core': {
         const f = this.core.hp / this.core.maxHp, low = f < 0.5;
         this.damage(f);
-        this.shells(dt, dist, this.rage ? 2.2 : low ? 3.0 : 3.8);
+        if (stun) break;
+        this.setPiece(dt);
+        if (this.quiet) break;
+        this.shells(dt, dist, (this.rage ? 2.2 : low ? 3.0 : 3.8) * this.wk);
         if (dist < 1000 && w.playerAlive) {
           this.volleyT -= dt;
           if (this.volleyT < 0.8 && !this.charging) { this.charging = true; w.audio.charge(this.core.pos); }
@@ -608,7 +734,7 @@ export class ScrapHauler {
             this.charging = false; this.volleyT = this.rage ? 1.9 : low ? 2.5 : 3.4;
             this.volley(this.rage ? 9 : low ? 7 : 5);
           }
-          if (f < 0.65) {
+          if (f < 0.65 && this.rack.alive) {
             this.missileT -= dt;
             if (this.missileT <= 0) {
               this.missileT = this.rage ? 3.6 : low ? 5 : 7;
@@ -649,7 +775,8 @@ export class ScrapHauler {
     if (this.eyeDead[0] && Math.random() < 0.02) { this.wp(RIG.eye.x + rand(-5, 5), RIG.eye.y, RIG.eye.z - 2); w.particles.sparks(v1.x, v1.y, v1.z, C.cyan, 3, 40); }
   }
 
-  // Fire breath: the jaw gapes and roars for a moment, then a stream of fire follows the ship.
+  // Fire breath: the jaw gapes and the furnace mouth glows for a moment, then a stream of fire
+  // follows the ship. (0.19) The glowing mouth can be shot while it gapes: break it and no fire comes.
   private breath(dt: number, dist: number): void {
     const w = this.w, P = w.flight.pos;
     this.wp(0, RIG.mouth.y, RIG.mouth.z - 8, v2);
@@ -672,11 +799,14 @@ export class ScrapHauler {
       }
       return;
     }
+    if (this.gape?.on) return;
     this.breathT -= dt;
     // only at a ship in front of the face
-    if (this.breathT <= 0 && P.z < v2.z - 60 && dist < 640 && Math.abs(P.x - v2.x) < (v2.z - P.z) * 1.2 && w.level.terrain.lineClear(v2, P)) {
-      this.breathT = this.rage ? 6 : 10; this.breathing = 1.95; this.breathShot = 0;
+    if (this.breathT <= 0 && !this.pat.busy && P.z < v2.z - 60 && dist < 640 && Math.abs(P.x - v2.x) < (v2.z - P.z) * 1.2 && w.level.terrain.lineClear(v2, P)) {
+      this.breathT = (this.rage ? 6 : 10) * this.wk; this.breathShot = 0;
       this.roar(1.9);
+      if (w.playerAlive) w.say('FIRE BREATH  SHOOT THE FURNACE', C.red, 2);
+      this.gape = this.pat.charge('FURNACE', (out) => { this.wp(0, RIG.mouth.y, RIG.mouth.z - 8, out); }, 1.2, 34, C.magma, () => { this.breathing = 1.05; });
     }
   }
 

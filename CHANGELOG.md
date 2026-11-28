@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.19, 28 November 2026
+
+Boss arenas and boss fights: the first eight of the twenty ideas offered (A1, A2, A3, A5, B1, B2, B3, B5). Everything here is a suggestion until it is confirmed. No new sound was bought: every new event uses a sound the game already had.
+
+**Arenas**
+
+- **A1. Five different places.** The arenas no longer share one oval floor. Koran: THE SCRAP PIT, a rock spur behind the rig and two dunes. Velta: THE ROOT RING, a hollow that steps up twice, crossed by five great roots. Draxis: THE FOUNDRY PLATFORM, a deck ringed by a lava moat with four causeways. Nexus: THE GUN DECK, a flat deck with a trench down each side. Lyria: THE CRATER, two terraces and a frozen lake in front of the Signal Core.
+- **A2. Cover that breaks.** Four to six pieces in each arena: rock pillars, thorn trunks, slag stacks, deck towers, ice spires. They stop shots from both sides and shorten beams. They crack at half strength and come down when it is gone; the stump is low enough to fly over. Bombs and missiles damage them too.
+- **A3. The arena changes three times in a fight**: when a guard stage falls, when the core opens and when the boss runs hot. A notice names the change a moment before the ground moves. Koran: a rock fall, a split across the floor, the spur comes down. Velta: root walls rise in front of the Spine, the great roots draw back, the walls move. Draxis: the front causeways fall, the moat widens, the lava rises. Nexus: the forward deck blows open, a tower comes down, the aft deck opens. Lyria: the lake breaks up, then a crevasse opens on each side. The ground never moves under the boss or under the turrets that rise during the fight. Lava and water hurt a ship that flies into them.
+- **A5. Three things in each arena to turn on the boss**: fuel tanks, seed pods, coolant tanks, power pylons, resonance crystals (green brackets). Shooting one damages whatever part of the boss is exposed, staggers it, and scores 300.
+
+**Bosses**
+
+- **B1. Weapons can be shot off** (orange brackets). Scrap-Hauler: both grinder arms and the missile rack. Thorn Spine: venom gland (bolt sweeps) and spore sac (spore mines). Magma Titan: arm cannon and two shin vents (eruptions). Obsidian Dreadnought: main gun (beam), bow battery (sweeps) and bridge gun. Signal Core: tip lens (sweeps) and ring anchor (ice shards). A weapon that is gone takes its attack with it for the rest of the fight. Weapons are not part of the armour bar; each scores 200. With each one lost the boss fires what it has left a little faster.
+- **B2. Stagger.** A thin meter under the armour bar fills with hits landed close together and drains when the firing stops. Fill it and the boss is stunned for 4.5 seconds: it stops firing and its core lies open. While the guards still stand the open core can be brought down to half and no lower; once the core is open for good, a stunned boss takes half as much again. It cannot be staggered again for 7 seconds.
+- **B3. Break the big attack.** Every beam, the Scrap-Hauler's fire breath and every set piece charges at a glowing point (yellow brackets, BREAK IT). Shoot the point out before it finishes and the attack never comes, for 150 points, and the boss is staggered as well unless it has just been.
+- **B5. A set piece for each phase**, named on the HUD with the way out: a shockwave along the ground (CLIMB OVER IT), a flat beam swung across the arena (CLIMB OR DIVE), a wall of slow shots with a hole in it and a row of marked ground with one place left out (FLY THROUGH THE GAP). Scrap-Hauler: TREAD QUAKE, MORTAR RAIN, FURNACE WALL. Thorn Spine: THORN LASH, ROOT QUAKE, SPORE WALL. Magma Titan: ROCKET RAIN, GROUND SLAM, REACTOR SCYTHE. Dreadnought: BROADSIDE, LANCE SWEEP, DEPTH CHARGES. Signal Core: RESONANCE RING, PRISM SWEEP, STATIC WALL. They come every 12 seconds, every 9 once the boss runs hot, only from in front, and are called off if the pilot turns away.
+
+**Kept**
+
+- Nothing closes in on the ship: bosses stay where they stand and fire only at a pilot who is facing them. The set pieces follow the same rule.
+
+Checks: 128 on Koran, 108 on the campaign, 35 on the painted screens, 16 on the sound, and a new suite of 57 on the arenas and boss fights (`scripts/e2e-arena.mjs`).
+
 ## 0.18, 28 November 2026
 
 Recorded sound in the style of a 1980s sci-fi anime (music, effects and a voice for every line), and boss arenas a quarter larger with reinforcements. See `docs/AUDIO.md`.

@@ -74,8 +74,17 @@ await p.evaluate((skill) => {
     else if (mode === 'back') aim = new V(Math.sin(wob * 0.5) * 120, 150, FAR(5800));
     else aim = new V(Math.sin(wob * 0.5) * 150, 130, pos.z + 240);
     const d = aim.clone().sub(pos).normalize();
-    for (const look of [0.4, 0.8, 1.3]) { const q = pos.clone().addScaledVector(f.fwd, f.speed * look); if (w.ground(q.x, q.z) > q.y - 16 || w.solidHit(q.x, q.y, q.z, 12)) { d.y += 1.4 / look * 0.5; } }
+    // rock ahead: climb. Something built ahead (the boss, a piece of cover): climb if its top is near, otherwise go round it
+    for (const look of [0.4, 0.8, 1.3]) { const q = pos.clone().addScaledVector(f.fwd, f.speed * look);
+      if (w.ground(q.x, q.z) > q.y - 16) { d.y += 1.4 / look * 0.5; continue; }
+      const a = w.solidHit(q.x, q.y, q.z, 14); if (!a) continue;
+      if (a.y1 - q.y < 34) d.y += 1.4 / look * 0.5; else { const side = pos.x >= (a.x0 + a.x1) / 2 ? 1 : -1; d.x += side * 1.5 / look * 0.5; d.y += 0.3 / look * 0.5; } }
     if (tgt && best < 170) d.y += 0.9;
+    // never fly at the boss itself: inside its keep-out ring and closing on it, break off round the nearer side
+    { const o = w.boss.origin, bx = o.x - pos.x, bz = o.z - pos.z, bd = Math.hypot(bx, bz) || 1, closing = (bx * f.fwd.x + bz * f.fwd.z) / bd;
+      const dm = w.boss.dims, keep = Math.max(250, dm ? Math.max(dm.x, dm.z) * (w.boss.S || 1) + 110 : 0);
+      if (w.boss.active && bd < keep && closing > 0.1) { const side = bx * f.fwd.z - bz * f.fwd.x > 0 ? 1 : -1, k = Math.min(1, (keep - bd) / 90 + 0.35);
+        d.x = d.x * (1 - k) + (-bz / bd) * side * k; d.z = d.z * (1 - k) + (bx / bd) * side * k; d.y = d.y * (1 - k) + 0.12 * k; } }
     if (pos.y > 235) d.y -= (pos.y - 235) * 0.04;
     d.normalize();
     const l = d.applyQuaternion(f.q.clone().invert());

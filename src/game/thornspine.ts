@@ -2,7 +2,7 @@ import { BOSS_RADIO } from '../story';
 import * as THREE from 'three';
 import { C, V } from '../palette';
 import { VoxModel } from '../render/voxel';
-import { BossBase, v1 } from './bosskit';
+import { BNode, BossBase, v1 } from './bosskit';
 import type { World } from './world';
 
 // Thorn Spine, keeper of Velta's Seed Core. A living energy craft rooted over the core: a spine
@@ -80,6 +80,18 @@ function petals(): VoxModel {
   m.box(0, 44, -28, 38, 4, 12, V.leaf, false, false); m.box(0, 30, -35, 4, 20, 1.6, V.emerald, false, false);
   return m;
 }
+// 0.19: two weapons that can be shot off. The gland under the jaw feeds the streams the head sweeps
+// across the arena; the sac on the front of the spine puts out the spores. (Suggestions.)
+function gland(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, 0, 12, 9, 12, V.violet); m.box(0, -1, 0, 9, 12, 9, V.violetHi, true); m.sym(5, -6, -4, 2, 7, 2, C.pale); m.box(0, 0, -6.6, 5, 4, 1.2, C.pale, true);
+  return m;
+}
+function sac(): VoxModel {
+  const m = new VoxModel();
+  m.box(0, 0, 0, 14, 12, 9, V.emerald); m.sym(5, 2, -4, 7, 7, 6, V.violetHi, true); m.box(0, -4, -4.6, 6, 6, 5, V.violet, true); m.box(0, 7, 0, 4, 4, 4, V.leaf);
+  return m;
+}
 export function sporeMine(): VoxModel {
   const m = new VoxModel();
   m.box(0, 0, 0, 7, 7, 7, V.violetHi, true); m.box(0, 0, 0, 10, 4, 4, V.violet); m.box(0, 0, 0, 4, 10, 4, V.violet); m.box(0, 0, 0, 4, 4, 10, V.violet);
@@ -90,6 +102,7 @@ export function sporeMine(): VoxModel {
 export class ThornSpine extends BossBase {
   private tPod = 2; private tSweep = 5; private tMine = 6; private tFan = 3; private podI = 0; private charged = false;
   private headSrc = (o: THREE.Vector3) => { this.wp(0, HEAD.y - 2, HEAD.z - 18, o); };
+  private gland!: BNode; private sac!: BNode; private sigI = 0;
 
   constructor(w: World) {
     super(w);
@@ -101,6 +114,8 @@ export class ThornSpine extends BossBase {
     const p = pod, st = podStub();
     this.node('LEFT THORN POD', p(), 47, sy(2) - 16, sz(2) - 28, 9, 110, 0, st); this.node('RIGHT THORN POD', p(), -47, sy(2) - 16, sz(2) - 28, 9, 110, 0, st);
     this.node('LEFT CROWN POD', p(), 47, sy(7) - 16, sz(7) - 28, 9, 110, 1, st); this.node('RIGHT CROWN POD', p(), -47, sy(7) - 16, sz(7) - 28, 9, 110, 1, st);
+    this.gland = this.weapon('VENOM GLAND', gland(), 0, HEAD.y - 16, HEAD.z - 8, 8, 130, podStub());
+    this.sac = this.weapon('SPORE SAC', sac(), 0, sy(3) + 6, sz(3) - 14, 9, 120, podStub());
     this.setCore(seed(), 0, 32, -22, 12, 620, 'SEED CORE');
     this.stageText = [['DESTROY THE LOWER THORN PODS', '', ''], ['DESTROY THE CROWN PODS', 'LOWER PODS DOWN', 'THE CROWN PODS ARE OPEN']];
     this.coreText = 'DISABLE THE SEED CORE'; this.openText = ['THE PETALS ARE OPENING', 'HIT THE SEED CORE'];
@@ -111,7 +126,17 @@ export class ThornSpine extends BossBase {
     this.ready(0);
   }
 
-  protected onReset(): void { this.tPod = 2; this.tSweep = 5; this.tMine = 6; this.tFan = 3; this.podI = 0; this.charged = false; }
+  protected onReset(): void { this.tPod = 2; this.tSweep = 5; this.tMine = 6; this.tFan = 3; this.podI = 0; this.charged = false; this.sigI = 0; }
+
+  // 0.19, one set piece for each phase: the head lashes a flat beam across the arena, the roots
+  // send a shockwave along the ground, and once the core is open it throws a wall of spores.
+  protected signature(stage: number): void {
+    const o = this.origin;
+    const quake = () => this.tell('ROOT QUAKE', 'CLIMB OVER IT', (out) => { this.wp(0, 16, -44, out); }, 1.3, V.leafHi, () => this.pat.ring(o.x, o.z, 135, 780, 46, 16, V.leafHi, V.violetHi));
+    if (stage === 0 && this.gland.alive) this.tell('THORN LASH', 'CLIMB OR DIVE', this.headSrc, 1.2, V.violetHi, () => this.pat.scythe(this.headSrc, 110, 0.9, 1.6, 16, V.violetHi));
+    else if (stage >= 0 || (this.rage && this.sigI++ % 2 === 1)) quake();
+    else this.tell('SPORE WALL', 'FLY THROUGH THE GAP', (out) => { out.copy(this.core.pos); }, 1.3, V.violetHi, () => { this.wp(0, 62, -40); this.pat.wall(v1, 9, 5, 120, 8, V.violetHi); });
+  }
 
   // Spores put out between the Spine and the ship. They drift round it and never leave it.
   private spores(n: number): void {
@@ -121,7 +146,7 @@ export class ThornSpine extends BossBase {
 
   protected fight(dt: number, _dist: number, core: boolean): void {
     if (!this.seen) return;
-    const k = this.w.fireScale;
+    const k = this.wk, head = this.gland.alive, sac = this.sac.alive; // a weapon shot off takes its attack with it
     this.tSweep -= dt; this.tMine -= dt;
     if (!core) {
       this.tPod -= dt;
@@ -130,15 +155,15 @@ export class ThornSpine extends BossBase {
         const live = this.nodes.filter((n) => n.alive && n.stage === this.stage);
         if (live.length) this.aimed(v1.copy(live[this.podI++ % live.length].pos), 155, 9, V.violetHi, 5, 3);
       }
-      if (this.tSweep <= 0) { this.tSweep = (this.stage ? 7 : 9) * k; this.sweep(this.headSrc, 2.2, 64, 165, 7, V.violetHi); }
-      if (this.stage > 0 && this.tMine <= 0) { this.tMine = 10; this.spores(3); }
+      if (this.tSweep <= 0 && head) { this.tSweep = (this.stage ? 7 : 9) * k; this.sweep(this.headSrc, 2.2, 64, 165, 7, V.violetHi); }
+      if (this.stage > 0 && this.tMine <= 0 && sac) { this.tMine = 10; this.spores(3); }
       return;
     }
     this.tFan -= dt;
     if (!this.charged && this.tFan <= 0.7) { this.charged = true; this.w.audio.charge(this.core.pos); }
     if (this.tFan <= 0) { this.tFan = (this.rage ? 2.4 : 3.4) * k; this.charged = false; this.fan(this.core.pos, this.rage ? 7 : 5, 8, 190, 9, V.violetHi); }
-    if (this.tSweep <= 0) { this.tSweep = (this.rage ? 4.6 : 6.5) * k; this.sweep(this.headSrc, this.rage ? 2.8 : 2.2, this.rage ? 90 : 70, 170, 7, V.leafHi); }
-    if (this.tMine <= 0) { this.tMine = this.rage ? 7 : 9; this.spores(this.rage ? 4 : 3); }
+    if (this.tSweep <= 0 && head) { this.tSweep = (this.rage ? 4.6 : 6.5) * k; this.sweep(this.headSrc, this.rage ? 2.8 : 2.2, this.rage ? 90 : 70, 170, 7, V.leafHi); }
+    if (this.tMine <= 0 && sac) { this.tMine = this.rage ? 7 : 9; this.spores(this.rage ? 4 : 3); }
   }
 
   protected animate(_dt: number): void {

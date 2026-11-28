@@ -216,7 +216,9 @@ for (const [id, W] of Object.entries(WORLDS)) {
   await fresh();
   const reach = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, B = w.boss, V = f.pos.constructor, out = {}; w.god = true; w.skipIntro = true; w.warp(5); P.sim(1.5, {});
     for (let s = 0; s < 6; s++) { const live = B.nodes.filter((q) => q.alive && q.targetable); if (!live.length) break; for (const q of live) q.hit(9999, q.pos); P.sim(5, {}); }
-    for (const [dx, dy] of [[0, 0], [0, 60], [0, 120], [80, 60], [-80, 0]]) { const c = B.core.pos; B.core.hp = B.core.maxHp; const hp0 = B.core.hp;
+    // (0.19) only the hull is being measured: its weapons are shot off first, and it is kept from staggering or charging anything in the line of fire
+    for (const m of B.more) if (m.role === 'weapon') m.hit(9999, m.pos); B.quiet = true; B.stag.cd = 1e9; B.pat.clear();
+    for (const [dx, dy] of [[0, 0], [0, 60], [0, 120], [80, 60], [-80, 0]]) { const c = B.core.pos; B.tSig = 99; B.core.hp = B.core.maxHp; const hp0 = B.core.hp;
       for (let i = 0; i < 120; i++) { for (const e of w.enemies) if (e.alive) e.escape(); f.pos.set(c.x + dx, c.y + dy, c.z - 300); f.q.setFromUnitVectors(new V(0, 0, 1), new V().copy(c).sub(f.pos).normalize()); f.vel.set(0, 0, 0); w.step(1 / 60, { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: true, lock: false, missile: false, bomb: false, dodge: 0 }); }
       out[dx + ',' + dy] = Math.round(hp0 - B.core.hp); }
     return { state: B.state, out }; });
