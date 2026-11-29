@@ -37,6 +37,7 @@ const ICON: Record<string, string[]> = {
   ricochet: ['#......', '.#.....', '..#...#', '...#.#.', '....#..', '#######', '.......'],
   explosive: ['#..#..#', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '#..#..#'],
   alt: ['#######', '.......', '..###..', '.#####.', '..###..', '.......', '#######'],
+  charge: ['..###..', '.#...#.', '#..#..#', '#.###.#', '#..#..#', '.#...#.', '..###..'],
 };
 ICON.repairL = ICON.repair;
 
@@ -261,6 +262,10 @@ export class Hud {
     }
     // charged blast: a bar under the crosshair while it charges, then a marker on what it will chase
     const pw = w.pw;
+    // 0.30: with the charge shot aboard its empty gauge is always there, so the player can see at a glance that the ship has it
+    if (w.playerAlive && pw.blastOn && pw.charge <= 0.2) { this.rect(cx - 8, cy + 10, 17, 3, COL.navy); this.rect(cx - 8, cy + 11, 1, 1, COL.cyan); this.rect(cx + 8, cy + 11, 1, 1, COL.cyan); }
+    // and when it is lost the gauge flashes red and is gone
+    if (w.playerAlive && pw.lostT > 0 && blink) { this.rect(cx - 8, cy + 10, 17, 3, COL.red); }
     if (w.playerAlive && pw.charge > 0.2) {
       const full = pw.charge >= 1;
       this.rect(cx - 8, cy + 10, 17, 3, COL.navy);

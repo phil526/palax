@@ -35,7 +35,7 @@ const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const AUTO_GFX = !TEST || params.has('autogfx'); // the tests' software renderer is slow by nature, so they ask for this
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.29';
+export const VERSION = '0.30';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -101,6 +101,7 @@ class Game {
     this.world.onPalette = (p) => this.px.setPalette(p);
     this.world.onShake = (a) => this.chase.addShake(a);
     this.world.onCloseUp = (x, y, z) => { if (!this.settings.camMoves) return; this.chase.closeUp(x, y, z); this.world.fx.slowT = Math.max(this.world.fx.slowT, 0.3); };
+    this.world.chargeFree = TEST && !params.has('nocharge'); // 0.30: tests fly with the charge shot built in unless they ask to find it
     this.world.skipLaunch = TEST && !params.has('launch'); // tests go straight onto the rail unless they ask for the launch
     this.world.skipBrief = TEST && !params.has('brief');   // and past the mission intro unless they ask for that
     this.logo = this.makeLogo();
@@ -550,7 +551,7 @@ class Game {
         ['FLYING', COL.cyan],
         ['THE CANYON IS ON RAILS: MOVE TO DODGE AND AIM, BRAKE TO LINE UP.', COL.pale],
         ['AT THE RIG YOU FLY FREE. LEAVE THE ARENA AND THE SHIP ROLLS BACK.', COL.pale],
-        ['HOLD FIRE: CANNONS KEEP FIRING, A BLAST CHARGES. LET GO TO LAUNCH.', COL.pale],
+        ['CHARGE PICK-UP: HOLD FIRE, A BLAST CHARGES, LET GO. LOST WHEN ARMOUR IS RED.', COL.pale],
         ['HOLD LOCK AND SWEEP UP TO FOUR TARGETS. LET GO: ONE MISSILE AT EACH.', COL.pale],
         ['KEEP FIRE HELD PAST FULL FOR A BIGGER BLAST. KEEP ONE LOCK 2 SECONDS: TORPEDO.', COL.pale],
         ['HOLD THE BOMB BUTTON TO THROW IT FURTHER. SET OFF LOW, IT LEAVES FIRE.', COL.pale],
@@ -1011,7 +1012,6 @@ class Game {
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
         if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch && !w.brief) {
-          h.text('HOLD FIRE TO CHARGE A BLAST, LET GO TO FIRE IT', h.w / 2, h.h - 72, COL.cyan, 1);   // clear of the fourth weapon plate
           const d = this.input.device;
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']
             : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT RED BRACKETS   TAP ROLL TO BARREL ROLL']

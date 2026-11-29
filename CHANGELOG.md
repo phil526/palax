@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.30, 29 November 2026
+
+The charge shot is a power-up. Philip wrote: "I feel like the charge shot should be a power up that you can find in the stage disappears if the player takes critical. Damage to the ship". The detail is a suggestion until he confirms it. Nothing was bought.
+
+- **The ship starts without the charged blast.** It is the new CHARGE pick-up: collect it and holding fire charges the blast as before.
+- **Two on every stage**, one early and one late, and one more waiting in the boss arena for a ship that arrives without it.
+- **Lost when the armour goes critical:** a hit that leaves less than 30 armour (where the bar turns red) takes it away, and the game says CHARGE SHOT LOST. Using an extra life loses it too. It has to be found again; a repair does not bring it back.
+- **On screen:** an empty gauge under the crosshair while the ship has it, a red flash when it goes.
+- The checkpoint remembers it. A second one while it is held is a small bonus.
+
+**Checks**
+
+- Twelve new checks in `scripts/e2e-weapons.mjs` (80 there now). 1,014 in all. The other checks fly with the charge shot built in, as before.
+
 ## 0.29, 29 November 2026
 
 For the Edge browser on an Xbox. Philip asked: "optimise all my games to work on the edge browser on my xbox as well". All of it is a suggestion until he confirms it, and **none of it has been tried on a console**: it follows what is written about that browser and was checked in a desktop browser calling itself an Xbox. Nothing was bought.

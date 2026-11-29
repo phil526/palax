@@ -446,6 +446,81 @@ const helpers = () => {
   await p.close();
 }
 
+// ---------------------------------------------------------------------------------------------
+// 0.30 (a suggestion): the charge shot is a power-up. It is found in the stage, and a hit that leaves the armour
+// critical (under 30, where the bar turns red) takes it away. Tests elsewhere fly with it built in; this page asks to find it.
+{
+  const p0 = await open('?test&autostart&unlock&level=koran');
+  const builtIn = await p0.evaluate(() => window.__palax.world.chargeFree);
+  await p0.close();
+  const p = await open('?test&nocharge&autostart&unlock&level=koran');
+  await p.evaluate(helpers);
+  const cs = await p.evaluate(() => {
+    const P = window.__palax, G = P.game, w = P.world, pw = w.pw, o = { free: w.chargeFree };
+    const give = () => { const q = w.pickups.find((x) => x.active && x.kind === 'charge') ?? (w.gift('charge'), w.pickups.filter((x) => x.active && x.kind === 'charge').pop()); q.pos.copy(w.flight.pos).addScaledVector(w.flight.fwd, 14); q.mesh.position.copy(q.pos); P.sim(0.4, {}); };
+    T.start(0); for (const q of w.pickups) if (q.kind === 'charge') { q.active = false; q.mesh.visible = false; } // the stage's own are taken out of the way for this
+    // none at the start: holding fire fires the cannons and builds nothing
+    o.start = pw.blastOn; const shots0 = w.stats.shots; P.sim(2.6, { fire: true }); o.heldCharge = pw.charge + pw.charge2; o.fired = w.stats.shots - shots0; P.sim(0.1, {}); o.noBlast = !pw.blast.active;
+    // two on the rails of every world, inside the lane and off the ground
+    o.worlds = {};
+    for (const id of ['koran', 'velta', 'draxis', 'nexus', 'lyria']) {
+      G.level = id; G.startMission(false, true); G.frozen = true; const ww = P.world;
+      const cs = ww.pickups.filter((x) => x.active && x.kind === 'charge');
+      const rest = ww.pickups.filter((x) => x.active && x.kind !== 'charge' && x.kind !== 'life');
+      o.worlds[id] = [cs.length, cs.every((x) => { const r = ww.railAt(x.pos.z); return Math.abs(x.pos.x - r.x) < r.hw - 8 && Math.abs(x.pos.y - r.y) < r.hh - 4 && x.pos.y > ww.ground(x.pos.x, x.pos.z) + 8 && !ww.solidHit(x.pos.x, x.pos.y, x.pos.z, 7) && rest.every((q) => Math.abs(q.pos.z - x.pos.z) >= 250); }), cs.map((x) => Math.round(x.pos.z)).join('/')];
+    }
+    G.level = 'koran'; G.startMission(false, true); G.frozen = true;
+    return o;
+  });
+  check('CS: with the default test page the charge shot is built in, and this page asks to find it', builtIn === true && cs.free === false, J([builtIn, cs.free]));
+  check('CS: a mission starts without the charge shot: holding fire fires the cannons and nothing charges', cs.start === false && cs.heldCharge === 0 && cs.fired > 8 && cs.noBlast, J([cs.start, cs.heldCharge, cs.fired, cs.noBlast]));
+  check('CS: two charge shots wait on the rails of every world, one early and one late, in clear air inside the flight window and well away from any other pick-up', Object.values(cs.worlds).every((v) => v[0] === 2 && v[1] && Number(v[2].split('/')[0]) < 1300 && Number(v[2].split('/')[1]) > 6500), J(cs.worlds));
+  await p.evaluate(helpers);
+  const use = await p.evaluate(() => {
+    const P = window.__palax, w = P.world, pw = w.pw, o = {};
+    const give = () => { w.gift('charge'); const q = w.pickups.filter((x) => x.active && x.kind === 'charge').pop(); q.pos.copy(w.flight.pos).addScaledVector(w.flight.fwd, 14); q.mesh.position.copy(q.pos); P.sim(0.4, {}); };
+    T.start(0); w.difficulty = 1; for (const q of w.pickups) if (q.kind === 'charge') { q.active = false; q.mesh.visible = false; }
+    give(); o.on = pw.blastOn; o.note = w.notice; o.got = w.got.kind;
+    P.sim(1.4, { fire: true }); o.charged = pw.charge >= 1; P.sim(0.05, {}); o.launched = pw.blast.active;
+    P.sim(1.5, {});
+    // a second one while the first is held: a bonus, as with any power-up the ship has no room for
+    const sc = w.stats.score; give(); o.second = [pw.blastOn, w.stats.score > sc, /BONUS/.test(w.notice)];
+    // hits: armour left at 30 or more keeps it, under 30 takes it
+    w.god = false; pw.invuln = 0; pw.shield = 0;
+    w.hp = 100; w.damagePlayer(20); o.keep = [Math.round(w.hp), pw.blastOn];
+    w.hp = 50; w.damagePlayer(20); o.at30 = [Math.round(w.hp), pw.blastOn];
+    pw.charge = 0.6; w.hp = 45; w.damagePlayer(20); o.lost = [Math.round(w.hp), pw.blastOn, w.notice, pw.charge, pw.lostT > 0];
+    P.sim(1.6, { fire: true }); o.after = pw.charge;
+    // found again while the armour is still critical: kept until the next hit
+    w.hp = 20; give(); o.again = pw.blastOn; pw.invuln = 0; w.damagePlayer(1); o.againHit = pw.blastOn;
+    // the checkpoint remembers it, as it does the cannons; a new mission does not
+    w.hp = 100; give(); pw.save(); pw.invuln = 0; w.hp = 31; w.damagePlayer(5); o.gone = pw.blastOn; pw.reset(true, 0); o.back = pw.blastOn; pw.reset(false, 0); o.fresh = pw.blastOn;
+    // an extra life saves the ship, not the charge shot
+    w.hp = 100; give(); pw.lives = 1; pw.invuln = 0; w.damagePlayer(500); o.life = [w.playerAlive, pw.lives, pw.blastOn, Math.round(w.hp)];
+    w.god = true;
+    return o;
+  });
+  check('CS: flying into the pick-up gives the charge shot and says how to use it', use.on && /CHARGE SHOT/.test(use.note) && /HOLD FIRE/.test(use.note) && use.got === 'charge', J([use.on, use.note, use.got]));
+  check('CS: with it, holding fire charges the blast and letting go launches it', use.charged && use.launched, J([use.charged, use.launched]));
+  check('CS: a second one while it is held is a bonus and changes nothing', use.second[0] && use.second[1] && use.second[2], J(use.second));
+  check('CS: a hit that leaves 30 armour or more does not take it', use.keep[0] === 80 && use.keep[1] && use.at30[0] === 30 && use.at30[1], J([use.keep, use.at30]));
+  check('CS: a hit that leaves the armour critical takes it away, with what had been charged, and says so', use.lost[0] === 25 && use.lost[1] === false && use.lost[2] === 'CHARGE SHOT LOST' && use.lost[3] === 0 && use.lost[4] && use.after === 0, J([use.lost, use.after]));
+  check('CS: found again while the armour is critical, it is kept until the next hit', use.again === true && use.againHit === false, J([use.again, use.againHit]));
+  check('CS: a checkpoint remembers it, and a new mission starts without it', use.gone === false && use.back === true && use.fresh === false, J([use.gone, use.back, use.fresh]));
+  check('CS: an extra life saves the ship but not the charge shot', use.life[0] && use.life[1] === 0 && use.life[2] === false && use.life[3] >= 100, J(use.life));
+  // the arena: one waits a little way in for a ship that arrives without it, and none for a ship that has it
+  const arena = await p.evaluate(() => {
+    const P = window.__palax, G = P.game, o = {};
+    const go = (have) => { G.level = 'koran'; G.startMission(false, true); G.frozen = true; const w = P.world; w.skipIntro = true; w.god = true; w.pw.blastOn = have; w.warp(5); for (let i = 0; i < 900 && w.rails; i++) P.sim(1 / 30, {});
+      const f = w.flight.pos, cs = w.pickups.filter((x) => x.active && x.kind === 'charge' && x.pos.z > f.z - 50); return [w.rails, cs.length, cs[0] ? Math.round(Math.hypot(cs[0].pos.x - f.x, cs[0].pos.z - f.z)) : -1, cs[0] ? cs[0].pos.y > w.ground(cs[0].pos.x, cs[0].pos.z) + 20 : false]; };
+    o.without = go(false); o.with = go(true);
+    // and flying on collects it
+    return o;
+  });
+  check('CS: a ship that reaches the arena without it finds one waiting a little way in; a ship that has it finds none', arena.without[0] === false && arena.without[1] === 1 && arena.without[2] > 150 && arena.without[2] < 400 && arena.without[3] && arena.with[1] === 0, J(arena));
+  await p.close();
+}
+
 check('no page errors and no drawing errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 console.log(`\n${pass} passed, ${fail} failed`);
 await b.close();

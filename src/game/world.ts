@@ -767,7 +767,7 @@ export class World {
     }
     if (this.rolls === 0 && this.rollHints < 4 && this.rollHintT <= 0 && this.hp > 0) { this.rollHints++; this.rollHintT = 4; }
     this.shake(0.5 + dmg * 0.02); this.audio.hurt();
-    if (this.hp > 0) this.pw.bigHit(dmg);
+    if (this.hp > 0) { this.pw.bigHit(dmg); this.pw.critical(); }
     else if (this.pw.revive()) return;
     if (this.hp <= 0) {
       this.hp = 0; this.playerAlive = false; this.deadT = 0;
@@ -918,6 +918,11 @@ export class World {
     this.arenaArmed = false; this.outT = 0;
     this.clearCanyon();
     this.boss.begin();
+    // 0.30: a ship that reaches the arena without the charge shot finds one waiting a little way in
+    if (!this.pw.blastOn && !this.chargeFree) {
+      const fl = this.flight, h = fl.heading, l = Math.hypot(h.x, h.z) || 1, x = fl.pos.x + (h.x / l) * 300, z = fl.pos.z + (h.z / l) * 300;
+      this.addPickup('charge', x, Math.max(fl.pos.y, this.ground(x, z) + 30), z);
+    }
     if (this.playerAlive) this.say('FREE FLIGHT', C.cyan, 2.6);
   }
 
@@ -1751,6 +1756,7 @@ export class World {
 
   // ---- launch: spool up on the pad, lift, and away down the canyon ------------------------------
   skipLaunch = false; // tests
+  chargeFree = false; // tests: the charge shot is built in, as it was before 0.30
   startLaunch(): void {
     if (this.skipLaunch) return;
     this.launch = { t: 0, dur: 4.0 };

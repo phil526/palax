@@ -48,9 +48,9 @@ export const DRAXIS: LevelDef = {
   ],
   farWaves: [[0, 780, [SK, SK, RZ, RZ]], [0, 1220, [DT, DT, DT, DT]], [1, 220, [SE, SE, SE, SE]], [1, 700, [SC, RZ, RZ, RZ]], [1, 1160, [SE, SE, SE, SE, SE], 0],
     [2, 220, [RZ, RZ, RZ, RZ]], [2, 700, [SC, DT, DT, DT]], [2, 1160, [SK, SK, SE, SE, SE]]],
-  farPickups: [['repair', 0, 1000, 30, 6], ['wing', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
+  farPickups: [['charge', 2, 210, 32, 6], ['repair', 0, 1000, 30, 6], ['wing', 1, 520, -34, 8], ['repair', 2, 900, 32, 4]],
   // rapid fire for the gauntlet, overdrive before the carriers, the shield bubble inside the foundry
-  railPickups: [['cannon', 640, -30, 0], ['rapid', 1250, 34, 6], ['repair', 2300, -36, 6], ['missile', 3000, 30, 8], ['overdrive', 3520, -32, 6], ['repairL', 4500, 34, 4], ['shield', 5200, -30, 6], ['bomb', 5540, 30, 4],
+  railPickups: [['charge', 950, 32, 4], ['cannon', 640, -30, 0], ['rapid', 1250, 34, 6], ['repair', 2300, -36, 6], ['missile', 3000, 30, 8], ['overdrive', 3520, -32, 6], ['repairL', 4500, 34, 4], ['shield', 5200, -30, 6], ['bomb', 5540, 30, 4],
     ['explosive', 1750, -30, 6], ['pierce', 4050, 30, 6]], // 0.25 (W8): and two weapon mods (a suggestion; Koran has none)
   arenaPickups: [['bomb', -110, 100, 6160], ['missile', 115, 100, 6770], ['repairL', -115, 105, 6780]],
   // off the main line: low on the right of the trench, in front of the third cooling tower

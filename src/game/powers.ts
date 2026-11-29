@@ -23,7 +23,7 @@ const MARK = ['', 'I', 'II', 'III'];
 // 0.25 (W6): what the gun plate reads for the cannon fitted in the hangar at this level
 export const gunName = (gun: number, lvl: number): string => (gun === 1 ? 'SCATTER ' + MARK[lvl] : gun === 2 ? 'LANCE ' + MARK[lvl] : CANNON_NAMES[lvl]);
 export const MOD_NAMES = ['', 'PIERCING', 'RICOCHET', 'EXPLOSIVE'];
-interface Saved { cannon: number; maxHp: number; lives: number }
+interface Saved { cannon: number; maxHp: number; lives: number; blast: boolean }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), side = new THREE.Vector3(), upv = new THREE.Vector3();
 const WING_OFF = [new THREE.Vector3(12.5, 2.2, -3), new THREE.Vector3(-12.5, 2.2, -3)];
@@ -37,6 +37,9 @@ export class Powers {
   gun = 0; charge2 = 0; mod = 0; modT = 0; guard = false; modShots = 0;
   fireT = 0; gunSide = 1;
   charge = 0; chargeCd = 0; blastTarget: Target | null = null;
+  // 0.30 (a suggestion): the charge shot is a power-up. It is found in the stage and lost when the armour goes critical.
+  blastOn = false;
+  get canCharge(): boolean { return this.blastOn || this.w.chargeFree; }
   blast = { active: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, life: 0, target: null as Target | null, big: false };
   bigBlasts = 0;
   shield = 0; shieldFlash = 0;
@@ -50,7 +53,7 @@ export class Powers {
   wingPos = [new THREE.Vector3(), new THREE.Vector3()];
   private wingInit = false;
   private prevZ = 0;
-  private saved: Saved = { cannon: 1, maxHp: PLAYER.hp, lives: 0 };
+  private saved: Saved = { cannon: 1, maxHp: PLAYER.hp, lives: 0, blast: false };
 
   constructor(private w: World) {
     const wg = wingDroneModel().geometry(DRONE_SCALE);
@@ -65,8 +68,8 @@ export class Powers {
   // New mission, or back to the checkpoint with what was held when it was reached.
   reset(keep: boolean, afterZ: number): void {
     const w = this.w;
-    if (keep) { this.cannon = this.saved.cannon; this.maxHp = this.saved.maxHp; this.lives = this.saved.lives; }
-    else { const hp = PLAYER.hp + 10 * level(this.w.up, 'armour'); this.cannon = 1; this.maxHp = hp; this.lives = 0; this.chainsDone = 0; this.saved = { cannon: 1, maxHp: hp, lives: 0 }; }
+    if (keep) { this.cannon = this.saved.cannon; this.maxHp = this.saved.maxHp; this.lives = this.saved.lives; this.blastOn = this.saved.blast; }
+    else { const hp = PLAYER.hp + 10 * level(this.w.up, 'armour'); this.cannon = 1; this.maxHp = hp; this.lives = 0; this.chainsDone = 0; this.blastOn = false; this.saved = { cannon: 1, maxHp: hp, lives: 0, blast: false }; }
     this.fireT = 0; this.charge = 0; this.chargeCd = 0; this.blastTarget = null; this.blast.active = false;
     this.gun = w.fit.gun; this.charge2 = 0; this.mod = 0; this.modT = 0; this.guard = false; if (!keep) { this.bigBlasts = 0; this.modShots = 0; }
     this.shield = 0; this.shieldFlash = 0; this.overT = 0; this.rapidT = 0; this.wingT = 0; this.invuln = 0;
@@ -83,7 +86,7 @@ export class Powers {
       r.mesh.position.copy(r.pos); r.mesh.visible = r.state === 0; r.t = r.idx * 0.7;
     }
   }
-  save(): void { this.saved = { cannon: this.cannon, maxHp: this.maxHp, lives: this.lives }; }
+  save(): void { this.saved = { cannon: this.cannon, maxHp: this.maxHp, lives: this.lives, blast: this.blastOn }; }
   // The wing drones wear the ship's paint.
   repaint(p: Paint): void {
     const g = paintModel(wingDroneModel(), p).geometry(DRONE_SCALE);
@@ -95,8 +98,9 @@ export class Powers {
   guns(dt: number, c: Controls): void {
     const w = this.w, fl = w.flight;
     this.fireT -= dt; this.chargeCd = Math.max(0, this.chargeCd - dt);
-    // holding fire keeps the cannons firing and charges the blast; letting go launches it
-    if (c.fire) {
+    // holding fire keeps the cannons firing and, with the charge shot aboard, charges the blast; letting go launches it
+    if (!this.canCharge) { this.charge = 0; this.charge2 = 0; }
+    else if (c.fire) {
       const k = 1 - 0.12 * level(w.up, 'coils');
       if (this.chargeCd <= 0 && this.charge < 1) { this.charge = Math.min(1, this.charge + dt / (POWER.chargeTime * k)); if (this.charge >= 1) w.audio.charged(); }
       // 0.25 (W3): held on past full, a second stage builds
@@ -268,11 +272,19 @@ export class Powers {
     this.cannon--;
     this.w.say('CANNON POWER LOST: ' + CANNON_NAMES[this.cannon], C.red, 2);
   }
+  // 0.30: a hit that leaves the armour critical takes the charge shot away. Another has to be found.
+  critical(): void {
+    if (!this.blastOn || this.w.hp >= POWER.chargeLostAt) return;
+    this.loseCharge();
+    this.w.say('CHARGE SHOT LOST', C.red, 2.4);
+  }
+  private loseCharge(): void { this.blastOn = false; this.lostT = 1; if (!this.canCharge) { this.charge = 0; this.charge2 = 0; this.blastTarget = null; } }
+  lostT = 0; // counts down from 1 after the charge shot is lost (the HUD's gauge breaks up)
   // Armour gone with an extra life in hand: the ship carries on with full armour.
   revive(): boolean {
     if (this.lives <= 0) return false;
     const w = this.w, p = w.flight.pos;
-    this.lives--; this.invuln = POWER.reviveTime;
+    this.lives--; this.invuln = POWER.reviveTime; if (this.blastOn) this.loseCharge(); // the ship was as good as lost: the charge shot goes with it
     w.hp = this.maxHp;
     for (const q of w.bolts) if (q.active && q.owner === 1 && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 220) q.active = false;
     for (const m of w.missiles) if (m.active && m.owner === 1) m.active = false;
@@ -287,7 +299,7 @@ export class Powers {
     const w = this.w, fl = w.flight, R = w.boltR;
     this.overT = Math.max(0, this.overT - dt); this.rapidT = Math.max(0, this.rapidT - dt); this.wingT = Math.max(0, this.wingT - dt); this.modT = Math.max(0, this.modT - dt);
     if (this.wingT <= 0) this.guard = false;
-    this.invuln = Math.max(0, this.invuln - dt); this.shieldFlash = Math.max(0, this.shieldFlash - dt * 4);
+    this.invuln = Math.max(0, this.invuln - dt); this.lostT = Math.max(0, this.lostT - dt); this.shieldFlash = Math.max(0, this.shieldFlash - dt * 4);
     fl.freeBoost = this.overT > 0;
     if (this.overT > 0) { fl.boost = fl.boost + (100 - fl.boost) * Math.min(1, dt * 6); fl.boostLock = false; }
     const alive = w.playerAlive && !w.freezePlayer;
@@ -388,6 +400,7 @@ export class Powers {
         const before = w.hp; w.hp = Math.min(this.maxHp, w.hp + (kind === 'repair' ? POWER.repairS : POWER.repairL));
         return w.hp > before ? 'ARMOUR +' + Math.round(w.hp - before) : '';
       }
+      case 'charge': if (this.blastOn) return ''; this.blastOn = true; this.lostT = 0; return 'CHARGE SHOT  HOLD FIRE, THEN LET GO';
       case 'shield': if (this.shield >= POWER.shieldHits) return ''; this.shield = POWER.shieldHits; return 'SHIELD BUBBLE';
       case 'overdrive': this.overT = POWER.overdriveTime; w.flight.boost = 100; w.flight.boostLock = false; return 'BOOST OVERDRIVE';
       case 'rapid': this.rapidT = POWER.rapidTime; return 'RAPID FIRE';

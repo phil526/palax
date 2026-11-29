@@ -4,7 +4,7 @@ import { VoxModel } from '../render/voxel';
 import { pickupBomb, pickupFrame, pickupMissile } from './models';
 
 // Every power-up the ship can collect. Missile and bomb are the two from the first prototypes.
-export type PickupKind = 'missile' | 'bomb' | 'cannon' | 'repair' | 'repairL' | 'shield' | 'overdrive' | 'rapid' | 'wing' | 'life' | 'pierce' | 'ricochet' | 'explosive';
+export type PickupKind = 'missile' | 'bomb' | 'cannon' | 'repair' | 'repairL' | 'shield' | 'overdrive' | 'rapid' | 'wing' | 'life' | 'pierce' | 'ricochet' | 'explosive' | 'charge';
 
 // HUD label and colour for each kind.
 export const PICKUP_INFO: Record<PickupKind, { label: string; col: number }> = {
@@ -22,6 +22,8 @@ export const PICKUP_INFO: Record<PickupKind, { label: string; col: number }> = {
   pierce: { label: 'PIERCE', col: C.white },
   ricochet: { label: 'RICO', col: C.green },
   explosive: { label: 'BOOM', col: C.orange },
+  // 0.30: the charge shot
+  charge: { label: 'CHARGE', col: C.ice },
 };
 
 // Cannon upgrade: two barrels side by side.
@@ -110,8 +112,19 @@ function pickupMod(kind: 'pierce' | 'ricochet' | 'explosive'): VoxModel {
   return m;
 }
 
+// 0.30, the charge shot: a white ball of gathered energy held between two coils.
+function pickupCharge(): VoxModel {
+  const m = new VoxModel();
+  pickupFrame(m, 5, C.ice);
+  m.box(0, 0, 0, 3.6, 3.6, 3.6, C.white, true, false);
+  m.box(0, 0, 0, 5, 1.6, 1.6, C.cyan, true, false); m.box(0, 0, 0, 1.6, 5, 1.6, C.cyan, true, false); m.box(0, 0, 0, 1.6, 1.6, 5, C.cyan, true, false);
+  for (const s of [-1, 1]) { m.box(0, 0, s * 3.6, 6.4, 1, 1, C.ice, true, false); m.box(0, 0, s * 3.6, 1, 6.4, 1, C.ice, true, false); }
+  return m;
+}
+
 export function pickupModel(kind: PickupKind): VoxModel {
   switch (kind) {
+    case 'charge': return pickupCharge();
     case 'pierce': case 'ricochet': case 'explosive': return pickupMod(kind);
     case 'missile': return pickupMissile();
     case 'bomb': return pickupBomb();

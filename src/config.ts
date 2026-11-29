@@ -94,6 +94,7 @@ export const POWER = {
   heavyDamage: 12,
   heavyRate: 6, // volleys per second, both guns together
   bigHit: 10, // a hit this hard knocks the cannons down one level
+  chargeLostAt: 30, // 0.30: the charge shot is a pick-up, and a hit that leaves less armour than this takes it away (where the armour bar turns red)
   repairS: 25,
   repairL: 60,
   shieldHits: 3,

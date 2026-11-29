@@ -41,7 +41,7 @@ node scripts/e2e-models.mjs http://localhost:5173/ [world ...]  # 89 checks on t
 node scripts/e2e-combat.mjs http://localhost:5173/ [world ...]  # 92 checks on the 0.22 combat: the kill chain, flight leaders, multi-lock missiles, scenery you can use, and that a broken flight never closes in
 node scripts/e2e-graphics.mjs http://localhost:5173/ [world ...]  # 140 checks on the 0.23 graphics: glow, cast shadows, heat haze and shock rings, reflections, the far battle, living worlds, scars, impact frames, weather, camera work, and the Settings switches
 node scripts/e2e-ship.mjs http://localhost:5173/ [world ...]  # 72 checks on the 0.24 ship: battle damage, weapons and upgrades you can see, afterburner and dust, lights, moving parts, the finer model, power on the hull, paint and markings, Nero in the cockpit, the pad and the paint screen
-node scripts/e2e-weapons.mjs http://localhost:5173/  # 68 checks on the 0.25 weapons: hit marker, flinch and freeze, a gun for each cannon level, two-stage blast, torpedo, the aimed bomb and its patch, scatter gun and lance, the second weapon, weapon mods, drone orders, weapon ranks
+node scripts/e2e-weapons.mjs http://localhost:5173/  # 80 checks on the 0.25 weapons and the 0.30 charge shot pick-up: hit marker, flinch and freeze, a gun for each cannon level, two-stage blast, torpedo, the aimed bomb and its patch, scatter gun and lance, the second weapon, weapon mods, drone orders, weapon ranks
 node scripts/e2e-stage.mjs http://localhost:5173/    # 104 checks on the 0.26 stages: the wider lane and taller window, the larger arenas, every way a wave can come in, that nothing closes in or fires on the way in, fighters changing places, and the floor guns with their radio calls
 node scripts/e2e-xbox.mjs http://localhost:5173/     # 25 checks on 0.29, with the page told it is an Xbox: the help until the controller reaches the game, the browser's pointer in the menus, no pointer capture, both sticks to pause, one step back that does not lose the game, SCREEN EDGE, and graphics that lower themselves
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran; GUN=0..2 and ALT=0..2 fit a cannon and a second weapon)
@@ -51,6 +51,8 @@ node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 The scripts use Playwright with Chromium. Set `CHROMIUM_PATH` if Chromium is not at `/opt/pw-browsers/chromium`.
 
 A model sheet for checking ships against the concept art: open the game with `?test` and run `__palax.sheet(['sunlance','razorwing','sandsting','drone','gunship','shielder','skiff'], 30)` in the console.
+
+On a `?test` page the charge shot is built in, as it was before 0.30, unless `&nocharge` is added.
 
 Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the current area, `1` to `6` jump to an area. Adding `?autostart` to the address skips the menu. On a `?test` page the mission intro is skipped unless `&brief` is added.
 
@@ -62,7 +64,7 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 | Bank and slide (roll in free flight) | A / D | Right stick | R< and R> |
 | Brake, to line up a shot | S | LB | BRK |
 | Faster / boost | W / Shift | RB boosts | BST |
-| Fire; hold to charge a blast, keep holding for the bigger second stage, let go to launch it | Left click or J | RT | FIRE |
+| Fire; with the charge shot pick-up aboard (0.30), hold to charge a blast, keep holding for the bigger second stage, let go to launch it | Left click or J | RT | FIRE |
 | Hold lock; sweep over up to four enemies to mark them, let go to fire one missile at each | Right click or L | LT | LCK |
 | Homing missiles (need a lock, or fires the marks); after two seconds on one lock, a torpedo | Space or K | A | MSL |
 | Plasma bomb (hold to throw it further; press again to set it off early) | B or F | Y | BMB |
@@ -341,6 +343,20 @@ On 29 November 2026 Philip asked: "optimise all my games to work on the edge bro
 
 **Not known.** Whether an Xbox One is fast enough, how much memory the browser allows a page (the game's page is 1.3 MB; its 27 MB of recorded sound and paintings are 74 separate files fetched as they are wanted, and no more than three tunes are held ready at once, so it should not ask for much), and whether the browser's name really says "Xbox" on every console. If the box does not appear on the Xbox, adding `?xbox` to the address forces it.
 
+### The charge shot as a power-up (0.30)
+
+On 29 November 2026 Philip wrote: "I feel like the charge shot should be a power up that you can find in the stage disappears if the player takes critical. Damage to the ship". Everything below is a suggestion until he confirms it. Nothing was bought.
+
+- **The ship no longer starts with the charged blast.** Holding fire fires the cannons and nothing else, until the CHARGE pick-up is collected.
+- **The pick-up.** A white ball of energy between two coils, in a pale blue frame, marked CHARGE. Collecting it says "CHARGE SHOT  HOLD FIRE, THEN LET GO", and from then on the blast works as it did, second stage and all.
+- **Where it is found.** Two on the rails of every world: one early, before the fighting gets thick, and one late, before the arena. And a ship that reaches the boss arena without it finds one waiting 300 units in front of it.
+- **How it is lost.** "Critical damage" was read as the armour going critical: a hit that leaves less than 30 armour, which is where the armour bar turns red and the alarm starts. The game says CHARGE SHOT LOST, and whatever had been charged goes with it. Using an extra life loses it too. A repair does not bring it back: another has to be found.
+- **Picked up while the armour is already critical**, it is kept until the next hit.
+- **A second one while the first is held** is a little armour and a bonus, like any power-up the ship has no room for.
+- **The checkpoint remembers it**, as it remembers the cannons.
+- **On screen.** With the charge shot aboard, its empty gauge sits under the crosshair all the time, so a glance says whether the ship has it. When it is lost the gauge flashes red and goes. The line about charging a blast at the start of a mission is gone, since there is nothing to charge yet.
+- **Not changed:** how the blast charges, what it hits and how hard; the CHARGE COILS upgrade; every other power-up. The scripted pilot never used the blast, so its results say nothing about how much harder this makes the game.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -351,6 +367,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
 - The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
+- Everything in the 0.30 section above: the charge shot as a pick-up is Philip's idea; where the pick-ups are, how many, what counts as critical damage and how it shows on screen are this build's.
 - Everything in the 0.29 section above: the Xbox help and its wording, both sticks to pause, the trapped step back, SCREEN EDGE and AUTO GRAPHICS with their numbers. None of it has been tried on a console.
 - Everything in the 0.28 section above: the whole look of the redrawn Scrap-Hauler, and the two attack names changed to fit it. It no longer follows its painting, at Philip's request.
 - Everything in the 0.27 section above: the wingmen's voices and takes, and how much oftener the enemy fires.
@@ -655,9 +672,15 @@ These were decided to keep the build moving. None is fixed.
 161. **Only one step back is caught.** A page that could never be left would be worse than one that can be lost; the second B leaves.
 162. **AUTO GRAPHICS is on for every device, not only the Xbox**, since a slow phone needs it as much (it was on the Not built yet list). It only ever lowers, so a brief stutter cannot make the picture flicker between two states, and it needs five whole seconds of slowness while flying, not a hitch while a stage loads.
 163. **The size of the game was not cut for the Xbox.** The page is 1.3 MB, and the 27 MB of recorded sound and paintings already come as separate files, fetched as they are wanted, with at most three tunes held ready at once. Nothing found in writing says how much the Xbox's browser allows; if a real console shows a blank page, the first thing to learn is what its error says.
+164. **"Critical damage" was read as the armour going critical**: a hit that leaves less than 30, the point at which the armour bar already turns red and the alarm sounds. The other reading, one heavy hit, is the rule that already knocks the cannons down a level; two things lost to the same hit seemed harsh, and a rule tied to the red bar is one the player can see coming.
+165. **Two on every stage and one at the arena door**, so that losing it is a setback and not the end of it for the mission. The late one and the arena one mean a boss is never fought without the chance of it.
+166. **It is lost for good until found again.** A repair that lifts the armour back over 30 does not return it; otherwise "disappears" would mean little.
+167. **Koran has it too.** Philip's rule that the first level has only plain power-ups was read as leaving this in: the blast was already part of Koran, and finding it is now the first thing the stage teaches.
+168. **The checks fly with the charge shot built in** (`chargeFree`), as the game was when they were written, and twelve new ones fly without it.
 
 ## Not built yet
 
+- Philip's word on the charge shot pick-up: whether "critical damage" should mean armour in the red (as built) or one heavy hit, and whether two on a stage and one at the arena is the right number.
 - A try on a real Xbox. 0.29 was built from what is written about its browser and checked in a desktop browser calling itself an Xbox; nobody has played it on a console.
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
 - A look at the redrawn Scrap-Hauler by Philip, and his word on whether its name, its archive entry and Rixa's lines should change with it.
