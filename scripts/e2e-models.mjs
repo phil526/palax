@@ -28,7 +28,7 @@ const COL = { white: 0xdde5e8, pale: 0xf3f0de, orange: 0xff8a24, red: 0xe54739 }
 // tris: what the boss was drawn with in 0.20. face: the part that turns or slides to follow the ship.
 // end: how this boss, and no other, is left when it dies.
 const WORLDS = {
-  koran: { boss: 'Scrap-Hauler', tris: 8604, marks: [['orange', 300], ['white', 60]], face: null,
+  koran: { boss: 'Scrap-Hauler', tris: 8604, marks: [['white', 3000], ['red', 300]], face: null, // 0.28: white slab armour and red unit stripes
     end: (q) => !q.pennant && q.jaw && q.lean === 0, endText: 'its pennant is gone and its jaw lies on the ground, and it has not toppled' },
   velta: { boss: 'Thorn Spine', tris: 4020, marks: [], face: 'head',
     end: (q) => !q.seed && q.tint > 0.3 && q.spine > 1.5 && !q.smoke, endText: 'it withers: the spine sags bone by bone and browns, the seed is gone, and no smoke rises from it' },

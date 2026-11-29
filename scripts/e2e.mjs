@@ -310,7 +310,7 @@ const rig2 = await ev(() => { const P = window.__palax, w = P.world, f = w.fligh
   const fire = made.filter((m) => m.dmg === 7); r.breath = { n: fire.length, warn: fire.length ? +(fire[0].t - t0).toFixed(2) : 0, jaw: fire.length ? +fire[0].jaw.toFixed(2) : 0, fwd: fire.every((m) => m.vz < 0), roared, miss: +miss.toFixed(1), hurt: 100 - w.hp };
   w.god = true; w.hp = 100;
   // normal pace against rage pace
-  // (the set piece is held off: a FURNACE WALL is 35 shots in whichever of the two counts it happens to fall in, and this is a check of the everyday fire)
+  // (the set piece is held off: a BARRAGE WALL is 35 shots in whichever of the two counts it happens to fall in, and this is a check of the everyday fire)
   const pace = () => { B.pat.clear(); /* a set piece announced before this count began would land in it */ made.length = 0; B.drive = -40; B.shellT = 1; B.volleyT = 1; B.missileT = 99; B.breathT = 99; B.tSig = 99; let v = 0; front(8, () => { v = Math.max(v, Math.abs(B.driveV)); B.breathT = 99; B.missileT = 99; B.tSig = 99; }); return { bolts: made.length, v: +v.toFixed(1) }; };
   r.calm = pace();
   const C0 = B.core, to = (k) => { C0.hit(C0.hp - C0.maxHp * k, C0.pos); front(0.2); };

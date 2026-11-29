@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.28, 29 November 2026
+
+The first boss is redrawn. Philip asked for the Scrap-Hauler to stay a tank with all its weak points, but to be "less of like an animal and more like a tank, something cold, like from Star Wars". The new look is a suggestion until he confirms it, and is this game's own design. Nothing was bought.
+
+- **A cold armoured war machine.** White and steel slab armour on the four track pods, red unit stripes, the white triangle on dark panels, cold blue lamps.
+- **A gun bay for a mouth.** Under an armoured hood: a hull cannon with a muzzle brake, two lighter guns beside it and one in each wall. The lower jaw is a blast door that drops when the bay fires.
+- **A visor for a face.** Two white slabs with one sensor slit. Two thin lights travel along it to follow the ship, blue in the fight and red in its rage; shutters slide down over it where the eyelids were.
+- **Gone:** the skull, teeth, fangs, horns and brow; the trophies, torn banners, kill tallies, chained fighter and spikes; the rust and sand paint.
+- **Squared up:** a white bridge, a scanner where the flag flew, sentry drones where the birds circled, radiator vanes where the crest rose, a cargo pod on the crane, and its two turrets in its own colours.
+- **Effects to match:** white vapour and coolant where there was flame and molten scrap, a cold light on the ground, a red flush in its rage.
+- **The fight is the same.** Every part is where it was and the size it was: the same things to shoot, the same hit points, attacks and timings, and the same solid shapes but for the skull's brow, which is gone. FIRE BREATH is now called MAIN GUN and FURNACE WALL is BARRAGE WALL.
+
+**Not changed**
+
+- Its name, Rixa's lines, its archive entry, the painting in the gallery, and its sounds (the old roar and fire breath).
+
+**Checks**
+
+- `scripts/e2e-models.mjs` now looks for the white armour and red stripes on the Koran boss, and `scripts/e2e-arena.mjs` for the new attack names. 977 checks in all, as before.
+- The scripted pilot (skill 0.8) won the boss fight three times out of three on the built copy, in 139 to 156 seconds, losing 11 to 30 armour, and flew the whole Koran mission once and won it with 26 armour lost. Nobody has played it by hand.
+
 ## 0.27, 28 November 2026
 
 The wingman's floor gun warnings are spoken, and the enemy fires more. Both were asked for by Philip after 0.26; the detail is a suggestion until confirmed. 4.14 Higgsfield credits were spent on the recordings, which he approved.

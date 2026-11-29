@@ -297,6 +297,25 @@ So fire was turned up by one setting, and not by so much that it would stand in 
 
 This is a measure of a scripted pilot, and a rough one. Whether it feels as hard as 0.25 did is for a person to say; `FIRE.pace` is the one number to move (lower is more fire).
 
+### The Scrap-Hauler redrawn as a cold war machine (0.28)
+
+On 29 November 2026 Philip asked for the first boss to be redesigned: "I want him to still remain tank with all the vulnerable points, but I want it to be a more less of like an animal and more like a tank, something cold, like from Star Wars." The whole design below is a suggestion until he confirms it. It is this build's own design, not a copy of any vehicle from a film. Nothing was bought.
+
+**What it is now.** A white and steel armoured machine on its four track pods, squared off and the same on both sides where it can be:
+
+- **A gun bay where the mouth was.** An armoured hood with a red leading edge, and under it a hull cannon with a slotted muzzle brake between two lighter guns, and one more gun in each bay wall. What was the lower jaw is a blast door, hinged like a ramp: it stands a little open, and drops when the bay fires. Two red charge bars glow on the back wall.
+- **A casemate where the skull was.** Two white slabs with one sensor slit between them under a straight visor. The two eyes are two thin lights that travel along the slit to follow the ship (cold blue; red when it rages); the eyelids are shutters that slide down over the slit.
+- **No horns, teeth, fangs, brow or nose.** No trophies, torn banners, kill tallies, chained fighter or spikes. No rust or sand paint.
+- **Paint.** White slab armour, steel and gunmetal structure, red unit stripes, the white triangle from the painting on dark panels (flanks, tower, brow plate, roof), cold blue lamps and windows. Heat colours are left to the things that are hot: the core, the vent stacks, the grinder drums and the cracks and fires of its damage.
+- **The rest, squared up.** The bridge is white over a steel base. The crane carries a sealed cargo pod, not a gutted fighter. The flag is a scanner that sweeps from side to side; the birds are four small sentry drones. The crest that rose from the skull in its rage is five radiator vanes. Its two turrets are in its own white, with the shapes they had.
+- **Effects.** The bay vents white vapour where the furnace threw flame and embers, coolant drips where molten scrap dripped, the light it throws on the ground is cold, and in its rage the hull flushes red. Smoke and fire from the stacks, and the fires of its damage, are as they were.
+
+**What did not change.** Every part stands where it stood and is the size it was, so everything that can be shot, and everything the ship can fly into, is the same: the two RIG TURRETs, the RADAR MAST, the two VENT STACKs, the two GRINDER ARMs, the MISSILE RACK and the COMMAND CORE behind its shutters, with the hit points, attacks, timings and damage of 0.27. Two small differences: the skull's heavy brow and the bridge of its nose were solid and are gone (four small blocks on the face, so there is slightly less to fly into there, and nothing new); and the cannon's muzzle reaches 9 units past the blast door, to the eye only: it cannot be struck.
+
+**Renamed, to fit.** The attack that was FIRE BREATH is the MAIN GUN ("MAIN GUN  SHOOT THE MUZZLE"), and FURNACE WALL is BARRAGE WALL. They behave as before.
+
+**Not changed, and worth a look.** The name Scrap-Hauler, Rixa's lines, the archive entry and the picture in the concept art gallery (the art pack's painting, which is the old idea). The roar and the whoosh of the old fire breath are still its sounds: new recordings would cost credits. In the code the parts keep their old names (`rigJaw`, `rigEye`, `rigFurnace`).
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -307,6 +326,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
 - The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
+- Everything in the 0.28 section above: the whole look of the redrawn Scrap-Hauler, and the two attack names changed to fit it. It no longer follows its painting, at Philip's request.
 - Everything in the 0.27 section above: the wingmen's voices and takes, and how much oftener the enemy fires.
 - Everything in the 0.26 section above: how much larger the stages are and what that was taken to mean, every way in and how often each is drawn, how often fighters change places, and the floor guns with their numbers, places and radio lines.
 - Everything in the 0.21 section above: every moving part, the plates and wounds, the three shapes of each boss, the eyes, the heartbeat, the camps, drones, birds and shuttles, the tridents, tallies, hull number, dead probe and frozen fighter, and each death. The Scrap-Hauler and the Dreadnought follow their paintings only as far as described there; the Thorn Spine and the Signal Core have no painting.
@@ -595,10 +615,19 @@ These were decided to keep the build moving. None is fixed.
 148. **Overhead scenery was lifted, not removed.** Two Koran rock arches and its outpost's masts and huts were left where they are, in the edge of the new space, as obstacles.
 149. **The floor gun calls were recorded once Philip approved the credits** (4.14, for eight lines and a retake). They went into the common pack, not the worlds' own, because EMBER flies three worlds and a line can only be in one pack.
 150. **"Increase the fire a bit" was built as one setting that shortens every gap between volleys by a quarter**, with a few more shots on the rails aimed straight. It was not pushed until the pilot's damage matched 0.25, because most of that difference was the pilot hitting scenery in the cramped stages, and fire should not be made to stand in for that. Shot speed was left alone: slow shots are a standing rule.
+151. **"More like a tank, something cold" was built as a new skin on the same machine.** Every part of the Scrap-Hauler was redrawn in place: same positions, same sizes, and the same solid shapes but for the skull's brow, which is gone. That keeps "still remain tank with all the vulnerable points" exactly, and the fight of 0.27 with it.
+152. **"Like from Star Wars" was taken as a feel, not a model to copy:** white slab armour, hard edges, few colours, a machine built to an order. The design is this game's own.
+153. **The face became a visor and the mouth a gun bay**, since the rig's attacks already come from those two places: the eyes that followed the ship are sensor lights in a slit, and the jaw that dropped before each shell is a blast door.
+154. **Heat colours were kept where something is hot** (core, stacks, grinder drums, damage) so that the weak points and the wounds still stand out on a pale hull. Enemy shot colours are unchanged.
+155. **Two attack names changed** (MAIN GUN, BARRAGE WALL) because "furnace" and "fire breath" no longer describe what is on screen. No new sound was added.
+156. **The rig's turrets were redrawn in its colours** through a small `reskin` on the turret, so the Dust Jackals' own turrets on the way to the arena are untouched.
+157. **The name Scrap-Hauler, Rixa and the Dust Jackals' ownership were left alone.** Whether a cold white war machine still suits that name and that faction is Philip's call.
 
 ## Not built yet
 
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
+- A look at the redrawn Scrap-Hauler by Philip, and his word on whether its name, its archive entry and Rixa's lines should change with it.
+- New sounds for the Scrap-Hauler's main gun and its roar (it keeps the old fire breath and roar; recordings would cost credits).
 - A listen to the recorded floor gun calls by a person (they were measured and transcribed, not heard).
 - A look at the larger stages, the new ways in and the floor guns by a person: tested by number and seen in test pictures, not played by hand.
 - Longer missions, if "bigger" was meant that way too.

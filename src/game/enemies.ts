@@ -107,6 +107,13 @@ export class Enemy implements Target {
   cloakS = 0; cloakT = 0; cloaked = false; private shots = 0;
   private shotCol: number | null = null; // a faction's own colour of fire
 
+  // A turret that belongs to something bigger wears that thing's colours: the same shapes, drawn by other builders.
+  reskin(key: string, base: Build, head: Build): void {
+    if (this.kind !== 'turret' || !this.head) return;
+    const b = geo(key + 'b', base, TURRET_SCALE), h = geo(key + 'h', head, TURRET_SCALE);
+    (this.group.children[0] as THREE.Mesh).geometry = b.geo; this.head.geometry = h.geo;
+    this.colours = h.colours; this.gk = key + 'h'; this.gb = head;
+  }
   constructor(public kind: EnemyKind, public enc: number, private w: World) {
     const sk = w.def.skins[kind];
     this.stats = sk ? { ...ENEMY[kind], name: sk.name } : ENEMY[kind];

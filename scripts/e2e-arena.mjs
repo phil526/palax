@@ -23,7 +23,7 @@ const open = async (query) => {
 // what each world should have: its arena, its cover and devices, the weapons that can be shot off,
 // what stops when they are gone, and the set pieces of its fight
 const WORLDS = {
-  koran: { arena: 'THE SCRAP PIT', cover: 6, weapons: ['LEFT GRINDER ARM', 'RIGHT GRINDER ARM', 'MISSILE RACK'], sigs: ['TREAD QUAKE', 'MORTAR RAIN', 'FURNACE WALL'] },
+  koran: { arena: 'THE SCRAP PIT', cover: 6, weapons: ['LEFT GRINDER ARM', 'RIGHT GRINDER ARM', 'MISSILE RACK'], sigs: ['TREAD QUAKE', 'MORTAR RAIN', 'BARRAGE WALL'] },
   velta: { arena: 'THE ROOT RING', cover: 4, weapons: ['VENOM GLAND', 'SPORE SAC'], stops: ['sweep', 'spores'], sigs: ['THORN LASH', 'ROOT QUAKE', 'SPORE WALL'] },
   draxis: { arena: 'THE FOUNDRY PLATFORM', cover: 5, weapons: ['ARM CANNON', 'LEFT SHIN VENT', 'RIGHT SHIN VENT'], stops: ['fissure'], sigs: ['ROCKET RAIN', 'GROUND SLAM', 'REACTOR SCYTHE'] },
   nexus: { arena: 'THE GUN DECK', cover: 4, weapons: ['MAIN GUN', 'BOW BATTERY', 'BRIDGE GUN'], stops: ['fireBeam', 'sweep'], sigs: ['BROADSIDE', 'LANCE SWEEP', 'DEPTH CHARGES'] },
@@ -50,7 +50,7 @@ for (const [id, W] of Object.entries(WORLDS)) {
       openCore(stopAt = 'core') { const bs = P.world.boss; for (let s = 0; s < 8 && bs.state !== stopAt; s++) { for (const q of bs.nodes.filter((n) => n.alive && n.targetable)) q.hit(9999, q.pos); T.step(2.6, () => T.hold()); } bs.stag.reset(); bs.pat.clear(); },
       weapons() { return P.world.boss.more.filter((m) => m.role === 'weapon'); },
       // set off this phase's set piece and wait for it to start charging; the charge point, or null
-      charge() { const bs = P.world.boss; bs.stag.reset(); bs.tSig = 0; let c = null; for (let i = 0; i < 120 && !c; i++) { T.hold(); T.clear(); P.sim(1 / 30, {}); c = bs.pat.charges.find((q) => q.on && !/BEAM|FURNACE$/.test(q.name)) ?? null; } return c; },
+      charge() { const bs = P.world.boss; bs.stag.reset(); bs.tSig = 0; let c = null; for (let i = 0; i < 120 && !c; i++) { T.hold(); T.clear(); P.sim(1 / 30, {}); c = bs.pat.charges.find((q) => q.on && !/BEAM|MAIN GUN$/.test(q.name)) ?? null; } return c; },
     };
   });
   const fresh = () => ev((id) => { const P = window.__palax; P.game.level = id; P.game.startMission(false); P.game.frozen = true; P.world.god = false; P.world.boss.quiet = false; }, id);
@@ -214,7 +214,7 @@ for (const [id, W] of Object.entries(WORLDS)) {
     out.broken = { name: c ? c.name : null, dented, off: !c.on && !c.targetable, stunned: bs.stunned, banner: w.bannerTitle, score: w.stats.score - sc0 };
     T.step(6, () => T.hold()); out.broken.came = total() - n0; out.broken.hurt = hurt.length; out.broken.count = bs.pat.launched.broken ?? 0;
     // a second one broken straight after still stops the attack, but the boss keeps its footing
-    bs.tSig = 0; let c3 = null; for (let i = 0; i < 120 && !c3; i++) { T.hold(); T.clear(); P.sim(1 / 30, {}); c3 = bs.pat.charges.find((q) => q.on && !/BEAM|FURNACE$/.test(q.name)) ?? null; }
+    bs.tSig = 0; let c3 = null; for (let i = 0; i < 120 && !c3; i++) { T.hold(); T.clear(); P.sim(1 / 30, {}); c3 = bs.pat.charges.find((q) => q.on && !/BEAM|MAIN GUN$/.test(q.name)) ?? null; }
     const n2 = total(); if (c3) c3.hit(99, c3.pos); out.again = { had: !!c3, stunned: bs.stunned, banner: w.bannerTitle }; T.step(3, () => T.hold()); out.again.came = total() - n2;
     // turn away while one is charging and it is called off
     const c2 = T.charge(), n1 = total(); const o = bs.origin;
@@ -231,13 +231,13 @@ for (const [id, W] of Object.entries(WORLDS)) {
   await fresh();
   const big = await ev(() => { const P = window.__palax, T = window.T, w = P.world, bs = w.boss; T.start(); T.openCore();
     const hurt = []; const dp = w.damagePlayer.bind(w); w.damagePlayer = (d, from) => { hurt.push(d); return dp(d, from); };
-    const find = () => bs.pat.charges.find((q) => q.on && /BEAM|FURNACE$/.test(q.name)) ?? null;
+    const find = () => bs.pat.charges.find((q) => q.on && /BEAM|MAIN GUN$/.test(q.name)) ?? null;
     let c = null; const wait = () => { c = null; let t = 0; while (t < 40 && !c) { T.hold(); T.clear(); bs.stag.reset(); bs.tSig = 99; if (bs.breathT !== undefined && bs.breathT > 0.5 && bs.breathing <= 0) bs.breathT = 0.5; P.sim(1 / 30, {}); t += 1 / 30; c = find(); } return c; };
     const o = { has: !!wait() }; if (!o.has) return o;
     o.name = c.name; o.note = w.notice; hurt.length = 0; c.hit(99, c.pos); o.stunned = bs.stunned; o.banner = w.bannerTitle;
     let lit = 0; T.step(3, () => { T.hold(); if (bs.breathing > 0 || (bs.beams && bs.beams.some((q) => q.on))) lit++; }); o.lit = lit;
     return o; });
-  if (big.has) check(`${id}: B3 its ${big.name === 'FURNACE' ? 'fire breath' : 'beam'} shows a point to shoot while it charges, and breaking it stops the attack`, big.stunned && big.banner === 'ATTACK BROKEN' && big.lit === 0, JSON.stringify(big));
+  if (big.has) check(`${id}: B3 its ${big.name === 'MAIN GUN' ? 'main gun' : 'beam'} shows a point to shoot while it charges, and breaking it stops the attack`, big.stunned && big.banner === 'ATTACK BROKEN' && big.lit === 0, JSON.stringify(big));
   else check(`${id}: B3 (this boss has no beam or breath of its own in the core phase)`, id === 'velta', JSON.stringify(big));
   await p.close();
 }
