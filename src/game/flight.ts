@@ -43,10 +43,14 @@ export class Flight {
   mode: 'rail' | 'free' = 'free';
   rail: (z: number) => RailPoint = () => ({ x: 0, y: 200, hw: 80, hh: 50 });
   railZ = 0; offX = 0; offY = 0; offVX = 0; offVY = 0; // offX is to the pilot's right
+  private leadX = 0; private leadY = 0; // 0.31: how far the moving ship sits ahead of the camera's centre
   aimYaw = 0; aimPitch = 0; // radians
   heading = new THREE.Vector3(0, 0, 1); // direction of travel: the rail on rails, the nose in free flight
   // what the camera follows
   viewPos = new THREE.Vector3();
+  // 0.31: where that is from the ship. The world can move the ship after this step (a knock off the scenery), and the camera
+  // goes with it: it follows the ship by this much, not a place the ship has just been thrown from.
+  viewRel = new THREE.Vector3();
   viewQ = new THREE.Quaternion();
   private viewOff = new THREE.Vector3();
   // automatic barrel-roll turn back at the arena edge
@@ -62,13 +66,13 @@ export class Flight {
     this.heading.copy(this.fwd);
     this.velDir.copy(this.fwd);
     this.vel.copy(this.fwd).multiplyScalar(this.speed);
-    this.viewOff.set(0, 0, 0); this.viewPos.copy(this.pos); this.viewQ.copy(this.q);
+    this.viewOff.set(0, 0, 0); this.viewRel.set(0, 0, 0); this.viewPos.copy(this.pos); this.viewQ.copy(this.q);
   }
 
   // Start on the rail at a distance along the route.
   resetRail(z: number): void {
     this.mode = 'rail';
-    this.railZ = z; this.offX = this.offY = this.offVX = this.offVY = 0; this.aimYaw = this.aimPitch = 0;
+    this.railZ = z; this.offX = this.offY = this.offVX = this.offVY = 0; this.leadX = this.leadY = 0; this.aimYaw = this.aimPitch = 0;
     this.speed = TUNE.railCruise;
     this.common();
     this.viewOff.set(0, 0, 0);
@@ -136,6 +140,7 @@ export class Flight {
       this.viewPos.copy(this.pos).add(this.viewOff);
       this.viewQ.copy(this.q);
     }
+    this.viewRel.copy(this.viewPos).sub(this.pos);
   }
 
   // ---- on rails ---------------------------------------------------------------------
@@ -195,7 +200,10 @@ export class Flight {
     this.vel.x -= this.offVX; this.vel.y += this.offVY;
     this.velDir.copy(this.vel).normalize();
 
-    this.viewPos.set(p.x - this.offX * T.railCamFollow, p.y + this.offY * T.railCamFollow, this.railZ);
+    // 0.31: the camera is centred on the ship, wherever it is in the lane and whichever way it rolls
+    this.leadX += (clamp(this.offVX * T.railCamLead, -T.railCamLeadX, T.railCamLeadX) - this.leadX) * ease(dt, 0.15);
+    this.leadY += (clamp(this.offVY * T.railCamLead, -T.railCamLeadY, T.railCamLeadY) - this.leadY) * ease(dt, 0.15);
+    this.viewPos.set(p.x - (this.offX - this.leadX), p.y + (this.offY - this.leadY), this.railZ);
     faceAlong(this.viewQ, this.heading);
     this.viewQ.multiply(tq.setFromAxisAngle(AY, -this.aimYaw * 0.3));
     this.viewQ.multiply(tq.setFromAxisAngle(AX, -this.aimPitch * 0.3));
@@ -322,7 +330,7 @@ export class Flight {
     this.basis();
     this.speed = speed; this.heading.copy(this.fwd); this.velDir.copy(this.fwd); this.vel.copy(this.fwd).multiplyScalar(speed);
     this.pitchRate = this.yawRate = this.rollRate = 0; this.bank = 0; this.barrel = 0; this.autoT = 0;
-    this.viewOff.set(0, 0, 0); this.viewPos.copy(this.pos); this.viewQ.copy(this.q);
+    this.viewOff.set(0, 0, 0); this.viewRel.set(0, 0, 0); this.viewPos.copy(this.pos); this.viewQ.copy(this.q);
   }
 
   // World position of a point given in ship space.

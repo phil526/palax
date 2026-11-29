@@ -598,6 +598,37 @@ const touch = await ev(async () => {
 check('touch: stick moves and aims, FIRE fires, pause button pauses', touch.fx < -0.2 && touch.shots > 2 && touch.dev === 'touch' && touch.paused, JSON.stringify(touch));
 check('touch: BRK brakes, BMB launches a plasma bomb and one tap on ROLL barrel rolls', touch.braking && touch.sp < 60 && touch.bombs === 0 && touch.rolls === 1 && /ROLL/.test(touch.rollBtn), JSON.stringify({ braking: touch.braking, sp: touch.sp, bombs: touch.bombs, rolls: touch.rolls }));
 
+// ---- 0.31: the camera stays centred on the ship (asked for by Philip after playing on the Xbox and the iPad) ----
+await fresh();
+const camc = await ev(() => {
+  const P = window.__palax, G = P.game, w = P.world, fl = w.flight, ch = G.chase, cam = G.cam, o = {};
+  w.god = true; w.skipIntro = true; const cu = ch.update.bind(ch); ch.update = () => {};
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const where = () => { cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); const v = fl.pos.clone().project(cam); return [v.x, v.y]; };
+  const span = (sec, c) => { let ax = 0, lo = 9, hi = -9; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { P.sim(1 / 60, i === 0 ? c : { ...c, dodge: 0 }); cu(1 / 60, fl, (x, z) => w.ground(x, z)); const v = where(); ax = Math.max(ax, Math.abs(v[0])); lo = Math.min(lo, v[1]); hi = Math.max(hi, v[1]); } const e = where(); return [r3(ax), r3(e[0]), r3(lo), r3(hi), r3(e[1])]; };
+  const calm = () => { for (const e of w.encounters) e.wave = 99; for (const e of [...w.enemies]) if (e.alive) e.escape(); };
+  w.warp(1); calm(); span(1, {}); calm(); ch.snap(fl);
+  o.rest = span(0.5, {}); o.hw = Math.round(w.railAt(fl.pos.z).hw);
+  o.left = span(3, { yaw: 1 }); o.offL = Math.round(fl.offX); o.leftGo = span(0.8, {});
+  o.right = span(5, { yaw: -1 }); o.offR = Math.round(fl.offX); o.rightGo = span(0.8, {});
+  o.rollL = span(0.6, { dodge: -1 }); o.rollLGo = span(0.8, {}); o.rollR = span(0.6, { dodge: 1 }); o.rollRGo = span(0.8, {});
+  o.slide = span(1.5, { roll: 1 }); o.slideGo = span(0.8, {});
+  o.up = span(2.5, { pitch: 1 }); o.upGo = span(0.8, {}); o.down = span(4, { pitch: -1 }); o.downGo = span(0.8, {});
+  // the close-up on the last enemy of a wave no longer turns the camera off the ship
+  ch.moves = true; ch.closeUp(fl.pos.x + 200, fl.pos.y + 40, fl.pos.z + 300); o.close = span(0.8, {});
+  // free flight, high up: turns, a held roll and both barrel rolls
+  w.debugFree(fl.pos.x, w.ground(fl.pos.x, fl.pos.z) + 170, fl.pos.z); span(1.5, {}); ch.snap(fl);
+  o.fYaw = span(1, { yaw: 1 }); o.fRoll = span(1, { roll: 1 }); o.fRollGo = span(1.2, {}); o.fBarL = span(0.6, { dodge: -1 }); span(0.8, {}); o.fBarR = span(0.6, { dodge: 1 }); o.fEnd = span(0.8, {});
+  ch.update = cu;
+  return o;
+});
+const mid = (v, lim) => v[0] <= lim, home = (v) => Math.abs(v[1]) < 0.01;
+check('camera: on the rails the ship stays in the middle of the picture right out to either edge of the lane, and is dead centre once the stick is let go', Math.abs(camc.offL) >= camc.hw - 1 && Math.abs(camc.offR) >= camc.hw - 1 && Math.sign(camc.offL) === -Math.sign(camc.offR) && mid(camc.left, 0.12) && mid(camc.right, 0.12) && home(camc.rest) && home(camc.leftGo) && home(camc.rightGo), JSON.stringify(camc));
+check('camera: a barrel roll either way, and a slide, leave the ship in the middle', mid(camc.rollL, 0.05) && mid(camc.rollR, 0.05) && home(camc.rollLGo) && home(camc.rollRGo) && mid(camc.slide, 0.12) && home(camc.slideGo), JSON.stringify([camc.rollL, camc.rollLGo, camc.rollR, camc.rollRGo, camc.slide, camc.slideGo]));
+check('camera: climbing and diving, the ship keeps its height in the picture and comes back to it', [camc.up, camc.down].every((v) => v[0] <= 0.05 && Math.abs(v[2] - camc.rest[4]) < 0.14 && Math.abs(v[3] - camc.rest[4]) < 0.14) && Math.abs(camc.upGo[4] - camc.rest[4]) < 0.02, JSON.stringify([camc.rest, camc.up, camc.upGo, camc.down, camc.downGo]));
+check('camera: the close-up on the last enemy of a wave does not turn the picture off the ship', mid(camc.close, 0.02), JSON.stringify(camc.close));
+check('camera: in free flight a turn, a held roll and a barrel roll either way leave the ship in the middle', [camc.fYaw, camc.fRoll, camc.fRollGo, camc.fBarL, camc.fBarR, camc.fEnd].every((v) => mid(v, 0.02)), JSON.stringify([camc.fYaw, camc.fRoll, camc.fRollGo, camc.fBarL, camc.fBarR, camc.fEnd]));
+
 check('no runtime errors during the run', errors.length === 0, errors.join(' | '));
 console.log(`\n${pass} passed, ${fail} failed`);
 await b.close();

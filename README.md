@@ -31,7 +31,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 128 acceptance checks on Koran
+node scripts/e2e.mjs http://localhost:5173/   # 133 acceptance checks on Koran (five of them, since 0.31, on the camera staying centred on the ship)
 node scripts/e2e-campaign.mjs http://localhost:5173/   # 108 checks on the campaign, the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
 node scripts/e2e-art.mjs http://localhost:5173/        # 35 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, and that every picture loads
 node scripts/e2e-sound.mjs http://localhost:5173/      # 17 checks on the recorded sound: every effect, tune and line has its recording, the files decode and line up, the loops join, and the game plays them
@@ -357,6 +357,17 @@ On 29 November 2026 Philip wrote: "I feel like the charge shot should be a power
 - **On screen.** With the charge shot aboard, its empty gauge sits under the crosshair all the time, so a glance says whether the ship has it. When it is lost the gauge flashes red and goes. The line about charging a blast at the start of a mission is gone, since there is nothing to charge yet.
 - **Not changed:** how the blast charges, what it hits and how hard; the CHARGE COILS upgrade; every other power-up. The scripted pilot never used the blast, so its results say nothing about how much harder this makes the game.
 
+### The camera stays on the ship (0.31)
+
+On 29 November 2026, after playing on the Xbox and the iPad, Philip wrote: "Ensure the camera stays in the right view. I felt sometimes ... the camera drifted either to the left or to the right. It kind of needs to stay centered on the ship no matter which way he rolls." What was found and changed is below; that it is the drift he saw is this build's reading until he confirms it.
+
+- **What was wrong.** On the rails the camera followed only nine tenths of the ship's way across the lane. That was barely noticeable when the lanes were narrow, but they have been widened since (0.26), and measured on Koran the ship sat three quarters of the way to the side of the picture at the edge of the lane, and stayed there until it was flown back.
+- **On the rails the camera now stays on the ship**, right out to both edges of the lane, top and bottom too. While the ship is moving it sits a touch ahead of centre (under a tenth of the way to the side) and is back in the middle as soon as the stick is let go. A barrel roll either way and a slide leave it in the middle.
+- **The close-up on the last enemy of a wave no longer turns the camera** towards the blast. It still closes in for a moment, with the slow motion.
+- **A knock off the scenery** used to throw the ship out of the middle of the picture for an instant. The camera now goes with the ship.
+- **Low over the ground, rolled over,** the camera being kept out of the ground used to slide the ship to one side. It now turns to keep the ship where it was.
+- **Not changed:** the few degrees the camera leans into a slide, how it drops back under boost, the three views, free flight in the arena (which was already centred), and the ship's height in the picture.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -677,9 +688,13 @@ These were decided to keep the build moving. None is fixed.
 166. **It is lost for good until found again.** A repair that lifts the armour back over 30 does not return it; otherwise "disappears" would mean little.
 167. **Koran has it too.** Philip's rule that the first level has only plain power-ups was read as leaving this in: the blast was already part of Koran, and finding it is now the first thing the stage teaches.
 168. **The checks fly with the charge shot built in** (`chargeFree`), as the game was when they were written, and twelve new ones fly without it.
+169. **"The camera drifted to the left or to the right" was traced by measuring where the ship sits in the picture** through slides, rolls, climbs and turns, on the rails and in free flight. The large drift was on the rails near the edge of the lane, so that is what was fixed first; three smaller ways the ship could leave the middle were closed with it.
+170. **A small lead while moving was kept** (the ship sits a little towards the way it is going, never more than about a tenth of the way to the side) so that a move still reads as a move. It is gone the moment the stick is let go. If Philip wants the ship pinned dead centre at all times, it is one number (`railCamLead` in `src/config.ts`).
+171. **The close-up lost its turn, not its zoom.** The turn was a camera move away from the ship, which is what he asked not to have; the brief zoom keeps the ship in the middle.
 
 ## Not built yet
 
+- Philip's word that the camera now stays where he wants it, on the Xbox and the iPad (0.31 was measured, not played).
 - Philip's word on the charge shot pick-up: whether "critical damage" should mean armour in the red (as built) or one heavy hit, and whether two on a stage and one at the arena is the right number.
 - A try on a real Xbox. 0.29 was built from what is written about its browser and checked in a desktop browser calling itself an Xbox; nobody has played it on a console.
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).

@@ -51,7 +51,10 @@ export const TUNE = {
   railStrafe: 42, // extra sideways speed from the roll keys
   railAimYaw: 20, // degrees the nose swings toward the stick
   railAimPitch: 14,
-  railCamFollow: 0.9, // how much of the ship's offset the camera follows
+  // 0.31: the camera stays on the ship wherever it is in the lane (it followed nine tenths of the way, which left the ship
+  // far off to one side near the edge of the wide lanes). While the ship is moving it sits a touch ahead of centre, by this
+  // much of its sideways speed and never more than these units; it is back in the middle as soon as the stick is let go.
+  railCamLead: 0.02, railCamLeadX: 2, railCamLeadY: 1.2,
   freeBrakeMin: 58, // the brake never slows free flight into a stall
 };
 

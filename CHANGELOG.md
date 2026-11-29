@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.31, 29 November 2026
+
+The camera stays on the ship. Philip, after playing on the Xbox and the iPad: "the camera drifted either to the left or to the right. It kind of needs to stay centered on the ship no matter which way he rolls."
+
+- **Found by measuring:** on the rails the camera followed only nine tenths of the ship's way across the lane, and the lanes are wide now. At the edge of the lane the ship sat three quarters of the way to the side of the picture.
+- **Fixed:** on the rails the camera stays on the ship out to both edges of the lane, and top and bottom. Moving, the ship sits a touch ahead of centre; it is back in the middle when the stick is let go. Barrel rolls and slides leave it in the middle.
+- The close-up on the last enemy of a wave no longer turns the camera away (it still closes in).
+- A knock off the scenery, or the camera being kept out of the ground under a rolled ship, no longer throws the ship to one side of the picture.
+
+**Checks**
+
+- Five new checks in `scripts/e2e.mjs` (133 there now). 1,019 in all.
+
 ## 0.30, 29 November 2026
 
 The charge shot is a power-up. Philip wrote: "I feel like the charge shot should be a power up that you can find in the stage disappears if the player takes critical. Damage to the ship". The detail is a suggestion until he confirms it. Nothing was bought.

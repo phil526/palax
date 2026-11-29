@@ -7,9 +7,11 @@ const FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0),
 const LEVEL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const f = new THREE.Vector3(), u = new THREE.Vector3(), r = new THREE.Vector3();
 const m4 = new THREE.Matrix4(), q2 = new THREE.Quaternion(), qr = new THREE.Quaternion(), AXZ = new THREE.Vector3(0, 0, 1);
+const d0 = new THREE.Vector3(), d1 = new THREE.Vector3();
 // 0.23 (G10): how far the camera leans into a slide on the rail, how much further it drops back
 // under boost, and the short look at the last enemy of a wave as it goes down.
-export const CAM_MOVES = { bank: 4.5, bankAt: 80, boostBack: 5, closeLife: 0.8, closeFov: 12, closeTurn: 0.5 };
+// 0.31: the close-up no longer turns the camera towards the blast (closeTurn was 0.5): that swung the ship off to one side.
+export const CAM_MOVES = { bank: 4.5, bankAt: 80, boostBack: 5, closeLife: 0.8, closeFov: 12, closeTurn: 0 };
 
 // The three views the pilot can switch between while flying.
 export const VIEWS = ['CHASE', 'FAR', 'COCKPIT'];
@@ -61,19 +63,23 @@ export class ChaseCamera {
     const dist = (TUNE.camDist + (TUNE.camDistBoost - TUNE.camDist + (this.moves ? CAM_MOVES.boostBack : 0)) * this.boostK + speedK * 1.5) * (far ? VIEW.far.dist : 1);
     const p = this.cam.position;
     if (cockpit) p.copy(fl.pos).addScaledVector(f, VIEW.cockpit.fwd).addScaledVector(u, VIEW.cockpit.up); // with the ship itself, not trailing it
-    else p.copy(fl.viewPos).addScaledVector(f, -dist).addScaledVector(u, TUNE.camHeight * (far ? VIEW.far.height : 1));
+    else p.copy(fl.pos).add(fl.viewRel).addScaledVector(f, -dist).addScaledVector(u, TUNE.camHeight * (far ? VIEW.far.height : 1));
     if (this.shakeOn && this.shake > 0) {
       const s = this.shake * 0.9;
       p.addScaledVector(r, (Math.random() - 0.5) * s).addScaledVector(u, (Math.random() - 0.5) * s);
     }
-    if (ground) { const g = ground(p.x, p.z) + 2.5; if (p.y < g) p.y = g; }
+    // The camera is kept out of the ground. 0.31: when that lifts it, it turns to keep the ship where it was in the picture
+    // (a rolled ship low over the ground used to slide off to one side).
+    let lifted = false;
+    if (ground) { const g = ground(p.x, p.z) + 2.5; if (p.y < g) { d0.copy(fl.pos).sub(p).normalize(); p.y = g; d1.copy(fl.pos).sub(p).normalize(); lifted = !cockpit; } }
     this.cam.quaternion.copy(this.q).multiply(cockpit ? LEVEL : FLIP);
+    if (lifted) this.cam.quaternion.premultiply(qr.setFromUnitVectors(d0, d1));
     let ck = 0;
     if (this.close.t > 0 && this.moves) {
       // in and out again on a smooth curve; the picture closes in and the camera turns part of the way towards the blast
       ck = Math.sin(Math.PI * (1 - this.close.t / CAM_MOVES.closeLife)); ck *= ck;
       m4.lookAt(p, this.close.p, u); q2.setFromRotationMatrix(m4);
-      if (this.cam.quaternion.dot(q2) > 0.5 || this.cam.quaternion.dot(q2) < -0.5) this.cam.quaternion.slerp(q2, ck * CAM_MOVES.closeTurn);
+      if (CAM_MOVES.closeTurn > 0 && (this.cam.quaternion.dot(q2) > 0.5 || this.cam.quaternion.dot(q2) < -0.5)) this.cam.quaternion.slerp(q2, ck * CAM_MOVES.closeTurn);
     }
     if (Math.abs(this.bank) > 0.01) this.cam.quaternion.multiply(qr.setFromAxisAngle(AXZ, (this.bank * Math.PI) / 180));
     const fov = TUNE.fov + (cockpit ? VIEW.cockpit.fov : 0) + (TUNE.fovBoost - TUNE.fov) * this.boostK - CAM_MOVES.closeFov * ck;
