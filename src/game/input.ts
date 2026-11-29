@@ -1,4 +1,5 @@
 import { Settings, keyName } from '../settings';
+import { XBOX } from '../xbox';
 
 export interface Controls {
   pitch: number; yaw: number; roll: number; throttle: number;
@@ -20,7 +21,9 @@ export class Input {
   mouseMoved = false;
   wantLock = false; // ask for pointer lock on the next click
   locked = false;
-  device: 'kbm' | 'pad' | 'touch' = 'kbm';
+  device: 'kbm' | 'pad' | 'touch' = XBOX ? 'pad' : 'kbm'; // on a console the pointer is the controller too, so the prompts stay the controller's
+  padActive = false;  // the controller was heard this frame
+  mouseSeen = false;  // a mouse pointer moved or pressed since takeMouse() was last called
   padConnected = false;
   // edges from the gamepad
   private padPrev: boolean[] = [];
@@ -37,6 +40,7 @@ export class Input {
   private dodgeQueued = 0;
   capture: ((code: string) => void) | null = null;
   onFirstGesture: (() => void) | null = null;
+  onGesture: (() => void) | null = null; // every press, so that sound a browser held back can be started again
   anyKey = false;
 
   constructor(private hud: HTMLCanvasElement, private s: Settings, private dims: () => { w: number; h: number }) {
@@ -78,7 +82,8 @@ export class Input {
     el.addEventListener('pointercancel', (e) => { if (e.pointerType !== 'touch') this.pUp(e); tap = null; });
   }
 
-  private gesture(): void { if (this.onFirstGesture) { const f = this.onFirstGesture; this.onFirstGesture = null; f(); } }
+  private gesture(): void { if (this.onFirstGesture) { const f = this.onFirstGesture; this.onFirstGesture = null; f(); } this.onGesture?.(); }
+  takeMouse(): boolean { const m = this.mouseSeen; this.mouseSeen = false; return m; }
 
   layoutTouch(): void {
     const { w, h } = this.dims();
@@ -127,7 +132,8 @@ export class Input {
       }
       return;
     }
-    this.device = 'kbm';
+    if (!XBOX) this.device = 'kbm';
+    this.mouseSeen = true;
     if (e.button === 0) { this.mouseL = true; this.click = true; }
     if (this.wantLock) this.requestLock();
     if (e.button === 2) this.mouseR = true;
@@ -145,7 +151,7 @@ export class Input {
       return;
     }
     this.pointer = g;
-    this.mouseMoved = true;
+    this.mouseMoved = true; this.mouseSeen = true;
     const { w, h } = this.dims();
     if (this.locked) {
       const r = this.hud.getBoundingClientRect();
@@ -157,7 +163,7 @@ export class Input {
     }
     const l = Math.hypot(this.cursor.x, this.cursor.y);
     if (l > 1) { this.cursor.x /= l; this.cursor.y /= l; }
-    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 0) { this.mouseActive = true; this.mouseIdle = 0; this.device = 'kbm'; }
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 0) { this.mouseActive = true; this.mouseIdle = 0; if (!XBOX) this.device = 'kbm'; }
   }
 
   private pUp(e: PointerEvent): void {
@@ -172,7 +178,7 @@ export class Input {
   }
 
   requestLock(): void {
-    if (this.locked || this.touchUsed) return;
+    if (this.locked || this.touchUsed || XBOX) return; // on a console the pointer must stay free to reach the browser
     try { const p = (this.hud as any).requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); } catch { /* not allowed here */ }
   }
   releaseLock(): void { try { if (document.pointerLockElement) document.exitPointerLock(); } catch { /* ignore */ } }
@@ -201,7 +207,7 @@ export class Input {
   poll(dt: number): void {
     this.padPrev = this.padNow;
     this.padNow = [];
-    this.padAxes = [0, 0, 0, 0];
+    this.padAxes = [0, 0, 0, 0]; this.padActive = false;
     let pads: (Gamepad | null)[] = [];
     try { pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : []; } catch { pads = []; }
     for (const p of pads) {
@@ -209,7 +215,7 @@ export class Input {
       this.padConnected = true;
       for (let i = 0; i < p.buttons.length; i++) this.padNow[i] = p.buttons[i].pressed || p.buttons[i].value > 0.4;
       for (let i = 0; i < 4; i++) this.padAxes[i] = p.axes[i] || 0;
-      if (this.padNow.some(Boolean) || Math.hypot(this.padAxes[0], this.padAxes[1]) > 0.5) { this.device = 'pad'; this.gesture(); }
+      if (this.padNow.some(Boolean) || Math.hypot(this.padAxes[0], this.padAxes[1]) > 0.5) { this.device = 'pad'; this.padActive = true; this.gesture(); }
       break;
     }
     // recentre mode: the virtual stick eases home when the mouse rests
@@ -269,15 +275,17 @@ export class Input {
       missile: this.hit('missile') || this.padHit(0) || this.pressed.has('touch:missile'),
       bomb: this.hit('bomb') || this.padHit(3) || this.pressed.has('touch:bomb'),
       bombHeld: this.held('bomb') || !!this.padNow[3] || this.tb('bomb'),
-      alt: this.hit('alt') || this.padHit(11) || this.mouseMidHit() || this.pressed.has('touch:alt'),
-      order: this.hit('order') || this.padHit(10) || this.pressed.has('touch:order'),
+      alt: this.hit('alt') || (this.padHit(11) && !this.padNow[10]) || this.mouseMidHit() || this.pressed.has('touch:alt'),
+      order: this.hit('order') || (this.padHit(10) && !this.padNow[11]) || this.pressed.has('touch:order'),
       dodge,
     };
   }
 
   private mouseMidHit(): boolean { return this.pressed.has('mouse:mid'); }
   startHit(): boolean { return this.padHit(9); } // the controller's Start button
-  pauseHit(): boolean { return this.hit('pause') || this.padHit(9) || this.pressed.has('touch:pause'); }
+  // 0.29: both sticks clicked together pause as well, for where the browser keeps the Menu button to itself (an Xbox)
+  private bothSticks(): boolean { return !!this.padNow[10] && !!this.padNow[11] && (this.padHit(10) || this.padHit(11)); }
+  pauseHit(): boolean { return this.hit('pause') || this.padHit(9) || this.bothSticks() || this.pressed.has('touch:pause'); }
   // the next camera view: V or C, the controller's Back / View button, CAM on touch
   viewHit(): boolean { return this.hit('view') || this.padHit(8) || this.pressed.has('touch:view'); }
   restartHeld(): boolean { return this.held('restart'); }

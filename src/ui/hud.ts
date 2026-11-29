@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { XBOX } from '../xbox';
 import { ALT, BOMBAIM, CHAIN, FEEL, MOD, MULTI, POWER, TORPEDO, TUNE, WEAPON } from '../config';
 import { PICKUP_INFO } from '../entities/pickups';
 import { gunName } from '../game/powers';
@@ -276,7 +277,7 @@ export class Hud {
       }
     }
     // mouse steering cursor
-    if (inp.mouseActive && inp.device === 'kbm') {
+    if (inp.mouseActive && (inp.device === 'kbm' || (XBOX && !inp.padActive))) {
       const mx = Math.round(W / 2 + inp.cursor.x * H * 0.36), my = Math.round(H / 2 - inp.cursor.y * H * 0.36);
       this.frame(mx - 2, my - 2, 5, 5, COL.navy); this.frame(mx - 1, my - 1, 3, 3, COL.white);
     }
@@ -406,7 +407,7 @@ export class Hud {
     if (w.hurtFlash > 0.4 || (lowHp && blink && w.playerAlive)) { this.frame(0, 0, W, H, COL.red); this.frame(1, 1, W - 2, H - 2, COL.red); if (w.hurtFlash > 0.7) this.frame(2, 2, W - 4, H - 4, COL.darkred); }
 
     if (touch) this.touch(inp);
-    else this.text('ESC MENU', W / 2, H - 10, COL.steel, 1);
+    else this.text(inp.device === 'pad' ? (XBOX ? 'MENU OR BOTH STICKS: PAUSE' : 'START: PAUSE') : 'ESC MENU', W / 2, H - 10, COL.steel, 1);
     void g;
   }
 

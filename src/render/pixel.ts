@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { room } from './fit';
 import { hexToRgb } from '../palette';
 import { postMaterial, shared, skyMaterial } from './materials';
 
@@ -99,7 +100,7 @@ export class PixelRenderer {
   // Whole-number scale when that nearly fills the window (or always, if asked);
   // otherwise the largest fit. The picture keeps its shape and is letterboxed.
   layout(): void {
-    const vw = window.innerWidth, vh = window.innerHeight;
+    const { w: vw, h: vh } = room();
     const fit = Math.min(vw / this.w, vh / this.h);
     let s = fit;
     const int = Math.floor(fit);

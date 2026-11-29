@@ -43,6 +43,7 @@ node scripts/e2e-graphics.mjs http://localhost:5173/ [world ...]  # 140 checks o
 node scripts/e2e-ship.mjs http://localhost:5173/ [world ...]  # 72 checks on the 0.24 ship: battle damage, weapons and upgrades you can see, afterburner and dust, lights, moving parts, the finer model, power on the hull, paint and markings, Nero in the cockpit, the pad and the paint screen
 node scripts/e2e-weapons.mjs http://localhost:5173/  # 68 checks on the 0.25 weapons: hit marker, flinch and freeze, a gun for each cannon level, two-stage blast, torpedo, the aimed bomb and its patch, scatter gun and lance, the second weapon, weapon mods, drone orders, weapon ranks
 node scripts/e2e-stage.mjs http://localhost:5173/    # 104 checks on the 0.26 stages: the wider lane and taller window, the larger arenas, every way a wave can come in, that nothing closes in or fires on the way in, fighters changing places, and the floor guns with their radio calls
+node scripts/e2e-xbox.mjs http://localhost:5173/     # 25 checks on 0.29, with the page told it is an Xbox: the help until the controller reaches the game, the browser's pointer in the menus, no pointer capture, both sticks to pause, one step back that does not lose the game, SCREEN EDGE, and graphics that lower themselves
 LEVEL=velta node scripts/bot.mjs http://localhost:5173/ 0.6   # scripted pilot flies a mission (skill 0 to 1; LEVEL defaults to koran; GUN=0..2 and ALT=0..2 fit a cannon and a second weapon)
 node scripts/shot.mjs <url> <out.png> [js] [w] [h]   # screenshot helper
 ```
@@ -68,10 +69,10 @@ Developer keys in the game: `F3` debug overlay, `F4` no damage, `F6` restart the
 | Second weapon: rail shot, chain lightning or flak burst | H or N, or middle click | Click the right stick | ALT |
 | Wing drones: attack or guard | G | Click the left stick | DRN |
 | Barrel roll (deflects fire) | Q / E, or double-tap A / D or the left / right arrows | X (left) / B (right) | One tap on <ROLL or ROLL> |
-| Pause | Esc or P | Start | Pause button |
+| Pause | Esc or P | Start (the Menu button), or click both sticks together | Pause button |
 | Restart | Hold R | Pause menu | Pause menu |
 
-Keyboard keys can be remapped in Controls. Settings start with four steering switches: stick, D-pad and arrow keys (up climbs by default, or down climbs for flight-stick feel), mouse up/down, left/right reversed and roll reversed. They also cover resolution (456x248, 608x330, 304x166), whole-number scaling, mouse sensitivity, mouse mode, auto-level, stick deadzone, screen shake and volume. Since 0.23 there are five graphics switches, all on at first: glow and haze, cast shadows, reflections, impact frames and camera moves; the first three each cost some frame rate.
+Keyboard keys can be remapped in Controls. Settings start with four steering switches: stick, D-pad and arrow keys (up climbs by default, or down climbs for flight-stick feel), mouse up/down, left/right reversed and roll reversed. They also cover resolution (456x248, 608x330, 304x166), whole-number scaling, mouse sensitivity, mouse mode, auto-level, stick deadzone, screen shake and volume. Since 0.23 there are five graphics switches, all on at first: glow and haze, cast shadows, reflections, impact frames and camera moves; the first three each cost some frame rate. Since 0.29 there are also SCREEN EDGE (pulls the picture and the menus in from the edge of a television, by 2 to 8 in 100) and AUTO GRAPHICS (on at first: after five seconds of a slow picture while flying it switches off reflections and shadows, then glow, then drops to a smaller picture, and says so).
 
 ## The campaign
 
@@ -316,6 +317,30 @@ On 29 November 2026 Philip asked for the first boss to be redesigned: "I want hi
 
 **Not changed, and worth a look.** The name Scrap-Hauler, Rixa's lines, the archive entry and the picture in the concept art gallery (the art pack's painting, which is the old idea). The roar and the whoosh of the old fire breath are still its sounds: new recordings would cost credits. In the code the parts keep their old names (`rigJaw`, `rigEye`, `rigFurnace`).
 
+### On the Edge browser of an Xbox (0.29)
+
+On 29 November 2026 Philip asked: "optimise all my games to work on the edge browser on my xbox as well". Everything below is a suggestion until he confirms it. **None of it has been tried on a console.** It follows what is written about that browser (Microsoft's own help page and the notes of a web emulator that runs there), and it was checked in a desktop browser told to call itself an Xbox. Nothing was bought.
+
+**How that browser differs.** It starts in "browsing controls": the left stick moves a pointer, A clicks, and B goes back a page. A page hears nothing from the controller until the player holds the Menu button and chooses "Use game controls". The View button stays the browser's (held, it is full screen), and so does a held Menu button. A page cannot make that switch itself.
+
+**What the game does about it.** It knows it is on an Xbox from the browser's name (or `?xbox` in the address, for trying it elsewhere), and then:
+
+- **It says what to do until the controller reaches it.** A box at the top reads "HOLD THE MENU BUTTON, THEN CHOOSE USE GAME CONTROLS" and "HOLD THE VIEW BUTTON FOR FULL SCREEN". The moment the game hears the controller it changes to "CONTROLLER READY" with how to pause, and goes after seven seconds. If the pointer starts moving again after the controller has been quiet for three seconds, the box comes back.
+- **The prompts are the controller's from the first screen** (the title says PRESS A), and the browser's pointer never turns them into keyboard prompts.
+- **The browser's pointer works the menus.** Moving it over a line picks the line and A clicks it, so the game can be started before the switch is made.
+- **The pointer is never captured or hidden**, so the browser's own menu can always be reached.
+- **A second way to pause:** click both sticks together. The Menu button still pauses where the browser passes it on. Pressed together, the sticks do not fire the second weapon or order the drones.
+- **One press of B does not throw the game away.** After the first press of anything, one step back in the browser lands on the game again, paused, with a line saying why. A second step back does leave.
+- **Sound is asked for again on every press**, in case the first press did not start it.
+
+**For televisions.** SCREEN EDGE in Settings pulls the picture, the HUD and the menus in from the edge by 2, 4, 6 or 8 in 100, for a set that cuts the edges off. It is at FULL SCREEN to begin with.
+
+**For a slow machine.** AUTO GRAPHICS in Settings (on to begin with, on every device): when the picture has run under 42 frames a second for five seconds of flying, the game switches off reflections and cast shadows; if it is still slow, glow and haze; then one step down in resolution; and each time it says GRAPHICS LOWERED TO KEEP IT SMOOTH. It never switches anything back on by itself. LEAVE AS SET turns it off.
+
+**Three things only the player can do, on the console.** Hold Menu and choose "Use game controls". Hold View for full screen. And in the browser's Settings, turn off "Apps can add a border" (it draws a border round the page and is said to slow games down).
+
+**Not known.** Whether an Xbox One is fast enough, how much memory the browser allows a page (the game's page is 1.3 MB; its 27 MB of recorded sound and paintings are 74 separate files fetched as they are wanted, and no more than three tunes are held ready at once, so it should not ask for much), and whether the browser's name really says "Xbox" on every console. If the box does not appear on the Xbox, adding `?xbox` to the address forces it.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -326,6 +351,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
 - The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
+- Everything in the 0.29 section above: the Xbox help and its wording, both sticks to pause, the trapped step back, SCREEN EDGE and AUTO GRAPHICS with their numbers. None of it has been tried on a console.
 - Everything in the 0.28 section above: the whole look of the redrawn Scrap-Hauler, and the two attack names changed to fit it. It no longer follows its painting, at Philip's request.
 - Everything in the 0.27 section above: the wingmen's voices and takes, and how much oftener the enemy fires.
 - Everything in the 0.26 section above: how much larger the stages are and what that was taken to mean, every way in and how often each is drawn, how often fighters change places, and the floor guns with their numbers, places and radio lines.
@@ -623,8 +649,16 @@ These were decided to keep the build moving. None is fixed.
 156. **The rig's turrets were redrawn in its colours** through a small `reskin` on the turret, so the Dust Jackals' own turrets on the way to the arena are untouched.
 157. **The name Scrap-Hauler, Rixa and the Dust Jackals' ownership were left alone.** Whether a cold white war machine still suits that name and that faction is Philip's call.
 
+158. **"Optimise to work on the Edge browser on my Xbox" was built from what is written about that browser, not from a console.** Nothing here could be run on an Xbox, so each change answers something the browser is documented to do: it keeps the controller until the player hands it over, B goes back a page, the Menu and View buttons are partly its own, and televisions can cut the edges off.
+159. **The game does not try to go full screen by itself on an Xbox.** The browser has its own way (hold View), and a page asking for it is another thing that could fail there; the help says how instead.
+160. **Both sticks together is the second pause**, because every other button already has a job, and the two stick clicks are the pair least likely to be pressed together by accident. Either stick alone still does what it did.
+161. **Only one step back is caught.** A page that could never be left would be worse than one that can be lost; the second B leaves.
+162. **AUTO GRAPHICS is on for every device, not only the Xbox**, since a slow phone needs it as much (it was on the Not built yet list). It only ever lowers, so a brief stutter cannot make the picture flicker between two states, and it needs five whole seconds of slowness while flying, not a hitch while a stage loads.
+163. **The size of the game was not cut for the Xbox.** The page is 1.3 MB, and the 27 MB of recorded sound and paintings already come as separate files, fetched as they are wanted, with at most three tunes held ready at once. Nothing found in writing says how much the Xbox's browser allows; if a real console shows a blank page, the first thing to learn is what its error says.
+
 ## Not built yet
 
+- A try on a real Xbox. 0.29 was built from what is written about its browser and checked in a desktop browser calling itself an Xbox; nobody has played it on a console.
 - Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
 - A look at the redrawn Scrap-Hauler by Philip, and his word on whether its name, its archive entry and Rixa's lines should change with it.
 - New sounds for the Scrap-Hauler's main gun and its roar (it keeps the old fire breath and roar; recordings would cost credits).
@@ -635,7 +669,6 @@ These were decided to keep the build moving. None is fixed.
 - A look at the new weapons by a person: they have been tested by number and seen in test pictures, not played by hand.
 - Recorded sounds for the new weapons (they reuse sounds the game has; new recordings would cost credits).
 - A cockpit close-up cutscene that shows Nero's visor and head properly (they are built; no scene points a camera at them yet).
-- Turning the costly graphics off by itself on a slow phone (there are switches in Settings).
 - Tuning the graphics by eye on real screens: they have been looked at in test pictures, not on a phone.
 - The six combat ideas not picked: shots sent back on the rails, weak spots on big enemies, a wave bonus, an ace in each world, a set piece in each world, overcharge.
 - The Hunter Drone's ECM burst.

@@ -27,12 +27,15 @@ import { COL, Hud } from './ui/hud';
 import { Menu, drawMenu, updateMenu } from './ui/menus';
 import { ART, ArtKey, GALLERY, GalleryItem, WORLD_ART, preload } from './assets';
 import { AnimeUI, Card } from './ui/anime';
+import { fit } from './render/fit';
+import { XBOX, XboxHelp } from './xbox';
 
 const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, bomb: false, dodge: 0, alt: false, order: false, bombHeld: false };
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+const AUTO_GFX = !TEST || params.has('autogfx'); // the tests' software renderer is slow by nature, so they ask for this
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.28';
+export const VERSION = '0.29';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -76,6 +79,8 @@ class Game {
   private paintView: Paint = 'white'; // the scheme on the turntable (it may still be locked)
   private newPaints: Paint[] = [];    // earned in the run that just ended
   ui = new AnimeUI();                 // the painted screens: title, menus, briefing, results, gallery, cutscenes
+  xbox = new XboxHelp();              // 0.29: help for the controller in the Xbox's browser (does nothing anywhere else)
+  private slowT = 0;                  // 0.29: how long the picture has been slow, for AUTO GRAPHICS
 
   constructor() {
     const gl = document.getElementById('gl') as HTMLCanvasElement;
@@ -90,7 +95,8 @@ class Game {
     this.input = new Input(hudC, this.settings, () => ({ w: this.hud.w, h: this.hud.h }));
     if (params.has('pixelmenus')) this.ui.on = false; // the menus as they were, drawn in the pixel HUD
     this.input.attach(this.ui.element);
-    this.input.onFirstGesture = () => { this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMusic(this.settings.music); this.audio.setVoice(this.settings.voice); };
+    this.input.onFirstGesture = () => { this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMusic(this.settings.music); this.audio.setVoice(this.settings.voice); this.xbox.arm(() => { if (this.running) this.pause(); }); };
+    this.input.onGesture = () => { if (this.audio.ctx && this.audio.ctx.state === 'suspended') this.audio.start(); };
     this.world = new World(this.audio);
     this.world.onPalette = (p) => this.px.setPalette(p);
     this.world.onShake = (a) => this.chase.addShake(a);
@@ -147,11 +153,23 @@ class Game {
     this.world.flight.autoLevel = s.autoLevel;
     this.chase.shakeOn = s.shake; this.chase.view = s.view;
     this.audio.setVolume(s.volume); this.audio.setMusic(s.music); this.audio.setVoice(s.voice); this.audio.setRecorded(s.recorded);
+    fit.margin = s.margin / 100;
     this.px.integer = s.integer; this.px.layout(); this.px.setInk(s.ink);
+    if (this.ui.on) this.ui.layout();
     this.px.setGlow(s.glow); this.px.shadows = s.shadows; this.px.mirrors = s.mirrors; this.world.fx.impactOn = s.impact; this.chase.moves = s.camMoves; this.world.hitStop = s.hitStop;
     saveSettings(s);
   }
 
+  // One step down: reflections and cast shadows first, then glow and haze, then the picture one size smaller.
+  // False when there is nothing left to switch off. AUTO GRAPHICS in Settings turns this off; it never switches anything back on.
+  lowerGraphics(): boolean {
+    const s = this.settings;
+    if (s.mirrors || s.shadows) { s.mirrors = false; s.shadows = false; this.applySettings(); return true; }
+    if (s.glow) { s.glow = false; this.applySettings(); return true; }
+    const o = RES_PRESETS.map((_, i) => i).sort((a, b) => RES_PRESETS[a][0] - RES_PRESETS[b][0]), at = o.indexOf(s.res);
+    if (at > 0) { this.setRes(o[at - 1]); return true; }
+    return false;
+  }
   // smallest picture to sharpest, whatever order the presets were added in
   private resStep(d: number): void { const o = RES_PRESETS.map((_, i) => i).sort((a, b) => RES_PRESETS[a][0] - RES_PRESETS[b][0]); this.setRes(o[(o.indexOf(this.settings.res) + d + o.length) % o.length]); }
   private setRes(i: number): void {
@@ -190,7 +208,7 @@ class Game {
   private openTitle(): void {
     const main = this.menu;
     preload('title', 'hangar');
-    this.menu = new Menu('', [{ label: () => 'PRESS START', act: () => { this.menu = main; } }], { screen: 'title', plain: true, x: 22, y: 200, w: 130, info: () => 'VERSION ' + VERSION });
+    this.menu = new Menu('', [{ label: () => (XBOX ? 'PRESS A' : 'PRESS START'), act: () => { this.menu = main; } }], { screen: 'title', plain: true, x: 22, y: 200, w: 130, info: () => 'VERSION ' + VERSION });
   }
 
   level: LevelId = 'koran'; // the mission PLAY starts
@@ -589,6 +607,8 @@ class Game {
       tog('FREEZE ON A KILL', () => s.hitStop, (v) => (s.hitStop = v)),
       tog('CAMERA MOVES', () => s.camMoves, (v) => (s.camMoves = v)),
       tog('SCALING', () => s.integer, (v) => (s.integer = v), 'INTEGER ONLY', 'FILL WINDOW'),
+      num('SCREEN EDGE', () => s.margin, (v) => (s.margin = v), 2, 0, 8, (v) => (v === 0 ? 'FULL SCREEN' : v + '% IN FROM THE EDGE')),
+      tog('AUTO GRAPHICS', () => s.autoGfx, (v) => (s.autoGfx = v), 'LOWER WHEN SLOW', 'LEAVE AS SET'),
       num('MOUSE SENSITIVITY', () => s.sens, (v) => (s.sens = v), 0.1, 0.3, 2.5, (v) => v.toFixed(1)),
       tog('MOUSE STEERING', () => s.mouseMode === 0, (v) => (s.mouseMode = v ? 0 : 1), 'HOLD POSITION', 'RECENTRE'),
       tog('AUTO-LEVEL', () => s.autoLevel, (v) => (s.autoLevel = v)),
@@ -754,6 +774,12 @@ class Game {
     if (real > 0) this.fps += (1 / real - this.fps) * 0.08;
     const inp = this.input, w = this.world, fx = w.fx;
     inp.poll(dt);
+    this.xbox.update(Math.min(real, 0.5), inp.padActive, inp.takeMouse());
+    // 0.29 (a suggestion): five seconds of a slow picture while flying, and the costliest graphics still on are switched off
+    if (AUTO_GFX && this.settings.autoGfx && this.running && !this.frozen && !document.hidden) {
+      this.slowT = this.fps < 42 ? this.slowT + Math.min(real, 0.5) : Math.max(0, this.slowT - real * 2);
+      if (this.slowT > 5) { this.slowT = 0; if (this.lowerGraphics()) w.say('GRAPHICS LOWERED TO KEEP IT SMOOTH', C.amber, 3.5); }
+    } else this.slowT = 0;
     // slow motion (the boss kill): the world runs at a third of its speed and eases back
     const slow = fx.slowT > 0 && this.mode === 'play' && !this.menu;
     this.audio.slow(slow ? Math.min(1, fx.slowT / 0.35) : 0); // and the sound drops with it

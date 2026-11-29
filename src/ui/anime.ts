@@ -7,6 +7,8 @@
 // keyboard, controller, mouse and touch still go through updateMenu(); this file only draws that
 // Menu, and tells it where on screen each item ended up so the pointer can find it.
 import f600i from '@fontsource/chakra-petch/files/chakra-petch-latin-600-italic.woff2?inline';
+import { room } from '../render/fit';
+import { XBOX } from '../xbox';
 import f700i from '@fontsource/chakra-petch/files/chakra-petch-latin-700-italic.woff2?inline';
 import f500 from '@fontsource/chakra-petch/files/chakra-petch-latin-500-normal.woff2?inline';
 import { ART, ArtKey, MEDAL_ART } from '../assets';
@@ -267,8 +269,8 @@ export class AnimeUI {
 
   get element(): HTMLElement { return this.root; }
 
-  private layout(): void {
-    const w = Math.min(window.innerWidth, (window.innerHeight * 16) / 9), h = (w * 9) / 16;
+  layout(): void {
+    const r = room(), w = Math.min(r.w, (r.h * 16) / 9), h = (w * 9) / 16;
     this.stage.style.width = w + 'px'; this.stage.style.height = h + 'px';
     this.stage.style.setProperty('--u', w / 100 + 'px');
     this.size = Math.round(w) + 'x' + Math.round(h); this.sig = '';
@@ -360,7 +362,7 @@ export class AnimeUI {
 
     // the card
     if (card) this.fill(card, screen);
-    this.press.textContent = screen === 'title' ? (f.device === 'touch' ? 'TAP TO START' : 'PRESS START') : '';
+    this.press.textContent = screen === 'title' ? (f.device === 'touch' ? 'TAP TO START' : XBOX ? 'PRESS A' : 'PRESS START') : '';
 
     // the strip along the bottom
     this.footInfo.textContent = f.info;

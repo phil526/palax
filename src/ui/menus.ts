@@ -1,4 +1,5 @@
 import { Audio } from '../audio';
+import { XBOX } from '../xbox';
 import { Input } from '../game/input';
 import { COL, Hud } from './hud';
 import { textWidth } from './font';
@@ -43,7 +44,7 @@ export function updateMenu(m: Menu, inp: Input, dt: number, audio: Audio): void 
     const r = m.rects[i];
     if (inp.pointer.x >= r.x && inp.pointer.x < r.x + r.w && inp.pointer.y >= r.y && inp.pointer.y < r.y + r.h) over = i;
   }
-  if (over >= 0 && !m.items[over].disabled?.() && (inp.click || (inp.device === 'kbm' && inp.mouseMoved))) { if (m.sel !== over) { m.sel = over; if (!inp.click) audio.menu(); } }
+  if (over >= 0 && !m.items[over].disabled?.() && (inp.click || ((inp.device === 'kbm' || XBOX) && inp.mouseMoved))) { if (m.sel !== over) { m.sel = over; if (!inp.click) audio.menu(); } }
   const it = m.items[m.sel];
   if (!it) { if (n.back || n.ok || inp.click) m.o.back?.(); return; }
   if (n.dx < 0 && it.left) { it.left(); if (!it.quiet) audio.menu(); }

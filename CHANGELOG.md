@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.29, 29 November 2026
+
+For the Edge browser on an Xbox. Philip asked: "optimise all my games to work on the edge browser on my xbox as well". All of it is a suggestion until he confirms it, and **none of it has been tried on a console**: it follows what is written about that browser and was checked in a desktop browser calling itself an Xbox. Nothing was bought.
+
+- **Help until the controller reaches the game.** That browser keeps the controller for its own pointer until the player holds Menu and chooses "Use game controls". The game says so in a box at the top, changes to CONTROLLER READY the moment it hears the controller, and brings the box back if the pointer starts moving again.
+- **Controller prompts from the first screen** (PRESS A), and the pause hint in flight names the controller's buttons when a controller is in use.
+- **The browser's pointer works the menus**, and the game never captures or hides it on an Xbox.
+- **Click both sticks together to pause**, as well as the Menu button.
+- **One press of B no longer loses the game:** the first step back in the browser lands on the game again, paused, and says why.
+- **SCREEN EDGE** in Settings pulls the picture, HUD and menus in by 2 to 8 in 100 for televisions that cut the edges off.
+- **AUTO GRAPHICS** in Settings (on at first, every device): five seconds of a slow picture while flying switches off reflections and shadows, then glow, then drops the resolution a step, and says so. It never turns anything back on.
+- **Sound is asked for again on every press**, in case the first one did not start it.
+
+**For the player to do on the console:** hold Menu and choose "Use game controls"; hold View for full screen; and turn off "Apps can add a border" in the browser's Settings.
+
+**Not changed**
+
+- The size of the game. The page is 1.3 MB; the 27 MB of sound and paintings were already separate files, fetched as they are wanted.
+
+**Checks**
+
+- New: `scripts/e2e-xbox.mjs`, 25 checks. 1,002 checks in all.
+
 ## 0.28, 29 November 2026
 
 The first boss is redrawn. Philip asked for the Scrap-Hauler to stay a tank with all its weak points, but to be "less of like an animal and more like a tank, something cold, like from Star Wars". The new look is a suggestion until he confirms it, and is this game's own design. Nothing was bought.
