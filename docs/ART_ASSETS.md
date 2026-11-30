@@ -53,7 +53,7 @@ These work as previews today and would be worth replacing with full-size renders
 - **Nero's character sheets and the Sunlance sheets**: small, with labels.
 - **Enemy line-ups, the Scrap-Hauler, the Magma Titan, the capital ship, the faction sheets, Rixa and Selaen**: small. Rixa and Selaen are only 162 and 188 pixels wide.
 - **A Nero portrait drawn as a portrait.** The one in the game is cut from the title painting (he is looking up and away).
-- **Portraits for Rixa, Selaen and Vorax at radio size**, and any picture of Vorax on his own, the wingmen, or the Lyria signal: none in the pack.
+- **Portraits for Rixa, Selaen and Vorax at radio size**, and any picture of Vorax on his own, the wingmen, or the Lyria signal: none in the pack. (EMBER has had a portrait since 0.32: it is not from the pack. It was drawn in Philip's ChatGPT concept chat on 30 November 2026, at his request, and is kept in `art/extra/ember-portrait.png`.)
 - **Clean layers**: a main-menu painting with no buttons painted in, and the logo on a transparent background. The game uses a retouched copy of the menu painting; a clean original would be sharper inside the panel.
 - **Item icons and medals on transparent backgrounds.** The medals were keyed out of the UI kit by colour.
 

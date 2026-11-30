@@ -129,7 +129,12 @@ const art = await p.evaluate(async () => { const A = window.__palax.art.ART, out
   await Promise.all(Object.entries(A).map(([k, a]) => new Promise((res) => { const im = new Image(); im.onload = () => { out.n++; if (im.naturalWidth !== a.w || im.naturalHeight !== a.h) out.size.push(k + ' ' + im.naturalWidth + 'x' + im.naturalHeight + ' not ' + a.w + 'x' + a.h); res(); }; im.onerror = () => { out.bad.push(k); res(); }; im.src = a.src; })));
   const G = window.__palax.art.GALLERY; out.gallery = G.reduce((n, g) => n + g.items.length, 0); out.unknown = G.flatMap((g) => g.items).filter((i) => !A[i.art]).map((i) => i.art);
   return out; });
-check('every picture in the asset manifest loads, at the size the manifest gives', art.n === art.total && art.total >= 46 && art.bad.length === 0 && art.size.length === 0 && art.unknown.length === 0, JSON.stringify(art));
+check('every picture in the asset manifest loads, at the size the manifest gives', art.n === art.total && art.total >= 47 && art.bad.length === 0 && art.size.length === 0 && art.unknown.length === 0, JSON.stringify(art));
+// 0.32: EMBER has a portrait of her own (drawn in ChatGPT at Philip's request): on the radio, and in the gallery with the factions
+const em = await p.evaluate(() => { const A = window.__palax.art, cols = (who) => { const c = A.portrait(who); if (!c) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4) s.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return s.size; };
+  const c = A.portrait('ember'), g = A.GALLERY.find((x) => x.name === 'FACTIONS').items.find((i) => i.art === 'ember');
+  return { w: c && c.width, h: c && c.height, ember: cols('ember'), anvil: cols('anvil'), rixa: cols('rixa'), gallery: g ? g.name : null, art: A.ART.ember ? A.ART.ember.src : null }; });
+check('0.32: EMBER has a painted portrait on the radio, not the block helmet, and her picture is in the gallery', em.w === 40 && em.h === 40 && em.ember >= 20 && em.ember <= 36 && em.anvil > 0 && em.anvil < 16 && em.gallery === 'EMBER' && /characters\/ember\.webp$/.test(em.art || ''), JSON.stringify(em));
 await p.close();
 
 // ---- cutscenes: the prologue the first time, then straight to the briefing -------------------

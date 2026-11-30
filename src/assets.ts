@@ -27,6 +27,7 @@ export const ART = {
   neroSheet: a('characters/nero-sheet.webp', 427, 214), neroSheet2: a('characters/nero-sheet-2.webp', 454, 221),
   factions: a('characters/factions.webp', 404, 214), leaders: a('characters/leaders-named.webp', 314, 221),
   factionLeaders: a('characters/faction-leaders.webp', 417, 156), rixa: a('characters/rixa.webp', 162, 112), selaen: a('characters/selaen.webp', 188, 112),
+  ember: a('characters/ember.webp', 600, 400), // 0.32: not from the pack; drawn in ChatGPT at Philip's request, 30 November 2026
   // ships
   sunlanceSheet: a('ships/sunlance-sheet.webp', 451, 214), sunlanceSheet2: a('ships/sunlance-sheet-2.webp', 358, 221),
   // enemies and bosses
@@ -88,6 +89,7 @@ export const GALLERY: { name: string; items: GalleryItem[] }[] = [
     { art: 'factionLeaders', name: 'THREE BANNERS', note: 'JACKALS, LEGION AND ASCENDANCY.' },
     { art: 'rixa', name: 'RIXA', note: '"THE JACKAL". DUST JACKALS.' },
     { art: 'selaen', name: 'SELAEN', note: 'HIGH MATRON. VERDANT ASCENDANCY.' },
+    { art: 'ember', name: 'EMBER', note: 'RESISTANCE PILOT. A GOLD SUNLANCE.' },
   ] },
   { name: 'BOSSES', items: [
     { art: 'scrapHauler', name: 'SCRAP-HAULER', note: 'COMMAND RIG. KORAN.' },

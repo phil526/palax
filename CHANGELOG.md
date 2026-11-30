@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.32, 30 November 2026
+
+A portrait for EMBER. Philip asked "Have we got character art for Ember?", then "make a proper portrait for her" and "Use ChatGPT". Her look is a suggestion until he confirms it. Nothing was bought.
+
+- **Drawn in ChatGPT**, in Philip's own Palax concept chat, in the style of the Rixa, Vorax and Selaen portraits: brown skin, short black hair with a copper streak, a scar through one eyebrow, an amber-gold flight suit with white shoulders, a headset with a cyan light. One picture was made and used.
+- **On the radio** her face replaces the block helmet whenever she speaks (Koran, Draxis, Lyria). It is shrunk to the radio's 40 pixels in Koran's colours and ten of her own, like the other faces.
+- **In the archive gallery** her picture is under FACTIONS.
+- ANVIL keeps his block helmet for now.
+
+**Checks**
+
+- One new check in `scripts/e2e-art.mjs` (36 there now). 1,020 in all.
+
 ## 0.31, 29 November 2026
 
 The camera stays on the ship. Philip, after playing on the Xbox and the iPad: "the camera drifted either to the left or to the right. It kind of needs to stay centered on the ship no matter which way he rolls."

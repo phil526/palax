@@ -33,6 +33,8 @@ def put(im, rel, q=88): report.append((rel, im.size, save(im, rel, q)))
 title = src('01_Full_Screens/title_screen_16x9.png')
 put(title, 'menus/title.webp', 90)
 put(title.crop((120, 118, 470, 468)).resize((360, 360), Image.LANCZOS), 'characters/nero-portrait.webp', 90)
+# 0.32: EMBER is not in the pack. art/extra/ember-portrait.png was drawn in ChatGPT at Philip's request (30 November 2026).
+put(Image.open(os.path.join(ROOT, 'art', 'extra', 'ember-portrait.png')).convert('RGB').crop((0, 0, 687, 458)).resize((600, 400), Image.LANCZOS), 'characters/ember.webp', 90)
 
 menu = src('01_Full_Screens/main_menu_16x9.png')
 a = np.asarray(menu).copy()

@@ -33,7 +33,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 npm run dev                                   # in one terminal
 node scripts/e2e.mjs http://localhost:5173/   # 133 acceptance checks on Koran (five of them, since 0.31, on the camera staying centred on the ship)
 node scripts/e2e-campaign.mjs http://localhost:5173/   # 108 checks on the campaign, the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
-node scripts/e2e-art.mjs http://localhost:5173/        # 35 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, and that every picture loads
+node scripts/e2e-art.mjs http://localhost:5173/        # 36 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, that every picture loads, and EMBER's portrait (0.32)
 node scripts/e2e-sound.mjs http://localhost:5173/      # 17 checks on the recorded sound: every effect, tune and line has its recording, the files decode and line up, the loops join, and the game plays them
 node scripts/e2e-arena.mjs http://localhost:5173/ [world ...]   # 57 checks on the 0.19 arenas and boss fights: layout, cover, changing ground, arena devices, weapons shot off, stagger, broken attacks, set pieces
 node scripts/e2e-fight.mjs http://localhost:5173/ [world ...]   # 67 checks on the 0.20 arenas and boss fights: hazards, spans, rings, supply drops, the edge, light and weather, shots sent back, weak points, cover broken, weapon jobs, last stand, scored fights
@@ -127,7 +127,7 @@ All ten items of the list offered after 0.15. Each is a suggestion until it is c
 - **The archive's model viewer.** Any ship or giant that the archive has opened can be looked at on its own, turning; left and right turn it by hand.
 - **The full Scrap-Hauler fight.** Turrets, then exposed systems, then the command core, as the brief has it. The systems are the radar mast (while it turns, the missile rack keeps firing guided missiles) and the two tall vent stacks, which break off to burning stubs.
 - **The Magma Titan redrawn from its illustration**: horned head, trident core in the chest, a fist arm and a cannon arm, rocket batteries on the shoulders, lava seams. The stages are the same as before.
-- **Portraits for Selaen and Vorax** come from the factions sheet in the art pack. EMBER and ANVIL have box-built helmet portraits, and so does the Lyria signal.
+- **Portraits for Selaen and Vorax** come from the factions sheet in the art pack. EMBER and ANVIL have box-built helmet portraits, and so does the Lyria signal. (EMBER has a drawn portrait since 0.32.)
 
 ### Recorded sound and larger arenas (0.18)
 
@@ -368,6 +368,15 @@ On 29 November 2026, after playing on the Xbox and the iPad, Philip wrote: "Ensu
 - **Low over the ground, rolled over,** the camera being kept out of the ground used to slide the ship to one side. It now turns to keep the ship where it was.
 - **Not changed:** the few degrees the camera leans into a slide, how it drops back under boost, the three views, free flight in the arena (which was already centred), and the ship's height in the picture.
 
+### A portrait for EMBER (0.32)
+
+On 30 November 2026 Philip asked "Have we got character art for Ember?" (there was none: her radio face was a helmet built from boxes), then wrote "Yeah, make a proper portrait for her" and "Use ChatGPT". Her look is a suggestion until he confirms it. Nothing was bought.
+
+- **The picture** was drawn in Philip's own ChatGPT chat for Palax concepts, asked for in the style of the Rixa, Vorax and Selaen portraits made there: a woman in her late twenties, brown skin, short black hair with a copper streak, a scar through her left eyebrow, an amber-gold flight suit with white shoulder panels and a graphite collar, and a headset with a cyan light. One picture was made and it was used. It is kept in `art/extra/ember-portrait.png` (a 687 pixel capture of the screen; the chat holds the full 1254 pixel picture).
+- **On the radio** her face replaces the block helmet whenever she speaks, on Koran, Draxis and Lyria. It is shrunk to the radio's 40 pixels like the others, in Koran's colours and ten of her own (`OWN.ember` in `src/ui/portraits.ts`).
+- **In the archive gallery** her picture is under FACTIONS (`ART.ember`, `public/assets/palax/characters/ember.webp`).
+- **Not changed:** her name, her lines, her voice, her gold Sunlance, and her archive entry, which still says she is a suggested wingman. ANVIL keeps his block helmet.
+
 ### What is canon and what is a suggestion
 
 The brief asks that nothing be invented as canon. These came from the brief and the art pack: the five worlds and their mission names for Koran, Velta, Draxis and Nexus, the areas of each run, the Scythe Energy Ship and the Phase Hunter, and the bosses Thorn Spine with its Seed Core, Magma Titan and Obsidian Dreadnought, with the order in which the Dreadnought comes apart (turrets, shield nodes, engines, core).
@@ -376,7 +385,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 
 - All of Lyria. The brief gives only a sketch and marks it as a suggestion: the name "Icebound Signal", a frozen valley, an ice cavern, an abandoned station and an unknown boss. The Signal Core, its look, its fight and its radio lines are made up for this build.
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
-- The radio portrait for the unknown signal, and those of the wingmen, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16.
+- The radio portrait for the unknown signal, and ANVIL's, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16. EMBER's has been a drawn portrait since 0.32, and her whole look in it is this build's.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
 - Everything in the 0.30 section above: the charge shot as a pick-up is Philip's idea; where the pick-ups are, how many, what counts as critical damage and how it shows on screen are this build's.
 - Everything in the 0.29 section above: the Xbox help and its wording, both sticks to pause, the trapped step back, SCREEN EDGE and AUTO GRAPHICS with their numbers. None of it has been tried on a console.
@@ -691,6 +700,8 @@ These were decided to keep the build moving. None is fixed.
 169. **"The camera drifted to the left or to the right" was traced by measuring where the ship sits in the picture** through slides, rolls, climbs and turns, on the rails and in free flight. The large drift was on the rails near the edge of the lane, so that is what was fixed first; three smaller ways the ship could leave the middle were closed with it.
 170. **A small lead while moving was kept** (the ship sits a little towards the way it is going, never more than about a tenth of the way to the side) so that a move still reads as a move. It is gone the moment the stick is let go. If Philip wants the ship pinned dead centre at all times, it is one number (`railCamLead` in `src/config.ts`).
 171. **The close-up lost its turn, not its zoom.** The turn was a camera move away from the ship, which is what he asked not to have; the brief zoom keeps the ship in the middle.
+172. **EMBER's portrait was asked for by Philip and drawn in ChatGPT, as he said** (30 November 2026). What she looks like was this build's to choose, as he gave no description: it keeps the gold of her Sunlance and the cyan of the old helmet's visor, and is unlike Nero and Rixa at a glance. One picture was made; no Higgsfield credits were spent.
+173. **Her radio face has ten colours of its own.** Koran's colours alone left her skin blotched at 40 pixels. Selaen's and Vorax's faces carry their own lists in the same way.
 
 ## Not built yet
 
@@ -711,7 +722,8 @@ These were decided to keep the build moving. None is fixed.
 - The six combat ideas not picked: shots sent back on the rails, weak spots on big enemies, a wave bonus, an ace in each world, a set piece in each world, overcharge.
 - The Hunter Drone's ECM burst.
 - A sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
-- Character art for the Lyria signal and for the wingmen (there is none in the pack).
+- Philip's word on EMBER's portrait (0.32).
+- Character art for ANVIL and for the Lyria signal; a portrait of Nero drawn as a portrait (his is cut from the title painting); a picture of Vorax on his own.
 - Story scenes with pictures inside a mission (there are radio moments; the intros and debriefs are outside it).
 - Confirmation of the wingmen, the grades, the upgrades and the music, all of which are suggestions.
 - The story confirmed: what is in the game is a draft.
