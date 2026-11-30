@@ -8,7 +8,7 @@ import { Input } from '../game/input';
 import { World } from '../game/world';
 import { Target, clamp } from '../game/types';
 import { drawText } from './font';
-import { PORTRAIT_SIZE, portrait } from './portraits';
+import { PORTRAIT_SIZE, mouthShape, tvFace } from './portraits';
 
 export const COL = {
   cyan: css(C.cyan), white: css(C.white), pale: css(C.pale), amber: css(C.amber), red: css(C.red), navy: css(C.navy),
@@ -440,15 +440,14 @@ export class Hud {
     if (!(w.radioT > 0 && w.radioWho)) return;
       // radio box, left edge: portrait, speaker and up to three short lines
       const rx = 6, wing = w.radioWho === w.wing.who, enemy = w.radioWho !== 'nero' && !wing, edge = enemy ? COL.red : wing ? COL.green : COL.cyan;
-      const open = Math.min(1, (w.radioT > 0.3 ? 1 : w.radioT / 0.3));
       const pw = PORTRAIT_SIZE;
       this.rect(rx - 1, ry - 1, pw + 2 + 126, pw + 8, UI.plate);
       this.rect(rx + pw + 2 + 126 - 4, ry - 1, 3, 1, UI.orange); this.rect(rx + pw + 2 + 126 - 8, ry - 1, 3, 1, UI.orange); // the kit's corner marks
       this.rect(rx + pw + 2, ry + 9, 2, pw - 8, UI.orange);
       this.frame(rx - 1, ry - 1, pw + 2, pw + 2, edge);
-      const img = portrait(w.radioWho);
-      if (img && open === 1) this.g.drawImage(img, rx, ry);
-      if (img && Math.floor(t * 12) % 9 === 0) this.rect(rx, ry + ((Math.floor(t * 31) * 7) % pw), pw, 1, COL.navy); // scan line flicker
+      // 0.33: the face comes through as on an 80s television, and its mouth moves with the words
+      const img = tvFace(w.radioWho, t, w.radioAge, w.radioT, mouthShape(w.radioLines, w.radioAge, w.radioTalk), enemy);
+      if (img) this.g.drawImage(img, rx, ry);
       this.label(enemy ? w.def.enemyTag : wing ? w.wing.tag : 'NERO / SUNLANCE N-01', rx + pw + 5, ry + 1, edge);
       w.radioLines.forEach((l, i) => this.text(l, rx + pw + 7, ry + 11 + i * 8, COL.white));
       this.rect(rx + pw + 3, ry + pw + 6, 126, 1, edge);

@@ -130,11 +130,38 @@ const art = await p.evaluate(async () => { const A = window.__palax.art.ART, out
   const G = window.__palax.art.GALLERY; out.gallery = G.reduce((n, g) => n + g.items.length, 0); out.unknown = G.flatMap((g) => g.items).filter((i) => !A[i.art]).map((i) => i.art);
   return out; });
 check('every picture in the asset manifest loads, at the size the manifest gives', art.n === art.total && art.total >= 47 && art.bad.length === 0 && art.size.length === 0 && art.unknown.length === 0, JSON.stringify(art));
-// 0.32: EMBER has a portrait of her own (drawn in ChatGPT at Philip's request): on the radio, and in the gallery with the factions
-const em = await p.evaluate(() => { const A = window.__palax.art, cols = (who) => { const c = A.portrait(who); if (!c) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4) s.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return s.size; };
-  const c = A.portrait('ember'), g = A.GALLERY.find((x) => x.name === 'FACTIONS').items.find((i) => i.art === 'ember');
-  return { w: c && c.width, h: c && c.height, ember: cols('ember'), anvil: cols('anvil'), rixa: cols('rixa'), gallery: g ? g.name : null, art: A.ART.ember ? A.ART.ember.src : null }; });
-check('0.32: EMBER has a painted portrait on the radio, not the block helmet, and her picture is in the gallery', em.w === 40 && em.h === 40 && em.ember >= 20 && em.ember <= 36 && em.anvil > 0 && em.anvil < 16 && em.gallery === 'EMBER' && /characters\/ember\.webp$/.test(em.art || ''), JSON.stringify(em));
+// 0.32 and 0.33: every speaker with a face has a drawn portrait on the radio (drawn in ChatGPT at Philip's request); only the Lyria signal is still drawn from boxes
+const em = await p.evaluate(() => { const A = window.__palax.art, cols = (who) => { const c = A.portrait(who); if (!c || c.width !== 40 || c.height !== 40) return 0; const d = c.getContext('2d').getImageData(0, 0, 40, 40).data, s = new Set(); for (let i = 0; i < d.length; i += 4) s.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return s.size; };
+  const out = { faces: {}, gallery: [], big: [] }; for (const who of ['nero', 'rixa', 'selaen', 'vorax', 'ember', 'anvil', 'signal']) out.faces[who] = cols(who);
+  const F = A.GALLERY.find((x) => x.name === 'FACTIONS').items.map((i) => i.art); out.gallery = ['rixa', 'selaen', 'vorax', 'ember', 'anvil'].filter((k) => !F.includes(k) || !A.ART[k]);
+  out.big = ['koran', 'velta', 'draxis', 'nexus', 'lyria', 'systemMap', 'neroHangar', 'crewHangar', 'flightFormation', 'neroCockpit', 'neroSunset', 'formationSmall'].filter((k) => A.ART[k].small || A.ART[k].w < 1300);
+  return out; });
+check('0.33: Nero, Rixa, Selaen, Vorax, EMBER and ANVIL have drawn portraits on the radio, and the five in the gallery are there', ['nero', 'rixa', 'selaen', 'vorax', 'ember', 'anvil'].every((w) => em.faces[w] >= 20 && em.faces[w] <= 36) && em.faces.signal > 0 && em.faces.signal < 16 && em.gallery.length === 0, JSON.stringify(em));
+check('0.33: the world panels, the system map and six cutscene frames are full-size pictures, not previews', em.big.length === 0, JSON.stringify(em.big));
+// 0.33: Philip asked for the radio faces to come through like an 80s television, with mouths that move as they speak, for everyone
+const tv = await p.evaluate(() => { const A = window.__palax.art, who = ['nero', 'ember', 'anvil', 'rixa', 'selaen', 'vorax', 'signal'], out = { lines: {}, moves: {}, warm: {}, mouth: {}, stray: {} };
+  const px = (c) => c.getContext('2d').getImageData(0, 0, 40, 40).data, lum = (d, i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+  for (const w of who) {
+    const a = px(A.tvFace(w, 3.31, 2, 3, 0, false)), b = px(A.tvFace(w, 3.77, 2, 3, 0, false)), plain = px(A.portrait(w));
+    let even = 0, odd = 0, diff = 0, moved = 0; for (let y = 2; y < 38; y++) for (let x = 2; x < 38; x++) { const i = (y * 40 + x) * 4; if (y % 2) odd += lum(a, i); else even += lum(a, i); if (Math.abs(lum(a, i) - lum(plain, i)) > 6) diff++; if (Math.abs(lum(a, i) - lum(b, i)) > 6) moved++; }
+    out.lines[w] = +(odd / even).toFixed(2); out.moves[w] = moved; out.stray[w] = diff;
+    const cold = px(A.tvFace(w, 1, 0.05, 3, 0, false)); let lit = 0, mid = 0; for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) if (lum(cold, (y * 40 + x) * 4) > 120) { lit++; if (y >= 17 && y <= 22) mid++; }
+    out.warm[w] = lit > 0 && lit === mid && lit < 200;
+    const m = A.MOUTH[w]; if (!m) continue;
+    const shut = px(A.tvFace(w, 3.31, 2, 3, 0, false)), open = px(A.tvFace(w, 3.31, 2, 3, 2, false)); let inside = 0, outside = 0;
+    for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) { const i = (y * 40 + x) * 4; if (shut[i] !== open[i] || shut[i + 1] !== open[i + 1] || shut[i + 2] !== open[i + 2]) { if (x >= m[0] - 1 && x <= m[0] + m[2] && y >= m[1] && y <= m[1] + 6) inside++; else outside++; } }
+    out.mouth[w] = [inside, outside];
+  }
+  const L = ['THEY ARE OFF ME.', 'EMBER ON YOUR WING,', 'NERO.'], seen = new Set(); for (let t = 0; t < 3; t += 1 / 60) seen.add(A.mouthShape(L, t, 3));
+  out.shapes = [...seen].sort().join(''); out.after = A.mouthShape(L, 3.2, 3); out.before = A.mouthShape(L, 0.05, 3); out.silent = A.mouthShape(L, 1, 0);
+  return out; });
+check('0.33: every radio face comes through as on an 80s television: scan lines, a picture that moves, and a tube that warms up from a line', Object.values(tv.lines).every((r) => r < 0.9) && Object.values(tv.moves).every((n) => n > 8) && Object.values(tv.stray).every((n) => n > 300) && Object.values(tv.warm).every(Boolean) && Object.keys(tv.lines).length === 7, JSON.stringify({ lines: tv.lines, moves: tv.moves, warm: tv.warm }));
+check('0.33: all six people open their mouths as they speak, only at the mouth, and shut them when the words end', Object.keys(tv.mouth).length === 6 && Object.values(tv.mouth).every(([i, o]) => i >= 4 && o === 0) && tv.shapes === '012' && tv.after === 0 && tv.before === 0 && tv.silent === 0, JSON.stringify({ mouth: tv.mouth, shapes: tv.shapes, after: tv.after }));
+const p2 = await ctx.newPage(); p2.on('pageerror', (e) => errors.push(e.message)); await p2.goto(BASE + '?test&unlock&level=koran&autostart'); await p2.waitForFunction(() => window.__palax && window.__palax.world); await p2.waitForTimeout(2500);
+const talk = await p2.evaluate(async () => { const P = window.__palax, w = P.world; w.radio('tvcheck', 'ember', P.story.WINGMEN.koran.thanks, 6, true); const o = { talk: w.radioTalk, age0: w.radioAge, shapes: [] };
+  for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 50)); o.shapes.push(P.art.mouthShape(w.radioLines, w.radioAge, w.radioTalk)); } o.age1 = w.radioAge; o.kinds = [...new Set(o.shapes)].length; delete o.shapes; return o; });
+check('0.33: in flight a message knows how long it takes to say, and the mouth moves through it', talk.talk > 1 && talk.age0 === 0 && talk.age1 > 1 && talk.kinds >= 2, JSON.stringify(talk));
+await p2.close();
 await p.close();
 
 // ---- cutscenes: the prologue the first time, then straight to the briefing -------------------

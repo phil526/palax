@@ -241,6 +241,7 @@ export class World {
   // Where there is a recording the line is spoken too (src/audio/recorded.ts), and a line that
   // comes up while another is still being spoken waits its turn rather than cutting it off.
   radioWho = ''; radioLines: string[] = []; radioT = 0; private radioDone = new Set<string>();
+  radioAge = 0; radioTalk = 0; // 0.33: how long this message has been on, and how long it takes to say (the mouth moves for that long)
   private radioBusy = 0; private radioQ: { who: string; lines: string[]; t: number; age: number }[] = [];
   // A line on the radio. While one is being spoken the next waits its turn; one that cannot wait
   // (a wingman's call for help, the end of the mission) breaks in and is said at once.
@@ -254,10 +255,11 @@ export class World {
   private radioNow(who: string, lines: string[], t: number): void {
     const len = this.audio.say(who, lines);
     this.radioWho = who; this.radioLines = lines; this.radioT = Math.max(t, len + 0.4); this.radioBusy = len > 0 ? len + 0.3 : 0;
+    this.radioAge = 0; this.radioTalk = len > 0 ? len : Math.min(Math.max(1, t - 0.8), 0.5 + lines.join(' ').length * 0.062);
     this.audio.radio();
   }
   private radioTick(dt: number): void {
-    this.radioT = Math.max(0, this.radioT - dt); this.radioBusy = Math.max(0, this.radioBusy - dt);
+    this.radioT = Math.max(0, this.radioT - dt); this.radioBusy = Math.max(0, this.radioBusy - dt); this.radioAge += dt;
     for (const q of this.radioQ) q.age += dt;
     while (this.radioQ.length && this.radioQ[0].age > 9) this.radioQ.shift(); // too late to be worth saying
     if (this.radioBusy <= 0 && this.radioQ.length) { const q = this.radioQ.shift()!; this.radioNow(q.who, q.lines, q.t); }

@@ -44,7 +44,24 @@ Every small picture in the game was therefore cut again from the three source bo
 
 Cut and in the manifest, not placed on a screen yet: the six item icons (`iconMissile`, `iconBomb`, `iconShield`, `iconRepair`, `iconWing`, `iconStar`), the radio-window keyframe, and `branding/logo-on-panel.webp`.
 
+## Redrawn in 0.33
+
+On 30 November 2026 Philip asked for "all the outstanding art". These were drawn in his ChatGPT concept chat with the pack's pictures as references, and replace the small panels. They are not from the pack; their sources are in `art/extra/` (JPEG captures of the screen).
+
+| Picture | Key | Size in the game |
+| --- | --- | --- |
+| World panels and system map | `koran`, `velta`, `draxis`, `nexus`, `lyria`, `systemMap` | 1368 x 456 |
+| Cutscene frames | `neroHangar`, `crewHangar`, `neroCockpit`, `neroSunset`, `formationSmall` | 1368 x 684 |
+| Formation frame | `flightFormation` | 1368 x 586 |
+| Nero's portrait | `neroPortrait` | 600 x 600 |
+| Rixa, Selaen, Vorax, EMBER, ANVIL | `rixa`, `selaen`, `vorax`, `ember`, `anvil` | 600 x 400, cut from the top of a square |
+| Radio faces | `OWN` in `src/ui/portraits.ts` | 40 x 40 |
+
+Six story pictures (`art/extra/story-*.jpg`) are drawn and not yet in the game.
+
 ## Pictures that need higher-resolution versions
+
+(Since 0.33 the first two, the Nero portrait and the villains' portraits below are done: see above. The list is kept as the record of what the pack lacked.)
 
 These work as previews today and would be worth replacing with full-size renders (1672 pixels wide or more):
 
@@ -53,7 +70,7 @@ These work as previews today and would be worth replacing with full-size renders
 - **Nero's character sheets and the Sunlance sheets**: small, with labels.
 - **Enemy line-ups, the Scrap-Hauler, the Magma Titan, the capital ship, the faction sheets, Rixa and Selaen**: small. Rixa and Selaen are only 162 and 188 pixels wide.
 - **A Nero portrait drawn as a portrait.** The one in the game is cut from the title painting (he is looking up and away).
-- **Portraits for Rixa, Selaen and Vorax at radio size**, and any picture of Vorax on his own, the wingmen, or the Lyria signal: none in the pack. (EMBER has had a portrait since 0.32: it is not from the pack. It was drawn in Philip's ChatGPT concept chat on 30 November 2026, at his request, and is kept in `art/extra/ember-portrait.png`.)
+- **Portraits for Rixa, Selaen and Vorax at radio size**, and any picture of Vorax on his own, the wingmen, or the Lyria signal: none in the pack. (EMBER has had a portrait since 0.32: it is not from the pack. It was drawn in Philip's ChatGPT concept chat on 30 November 2026, at his request, and is kept in `art/extra/ember-portrait.jpg`.)
 - **Clean layers**: a main-menu painting with no buttons painted in, and the logo on a transparent background. The game uses a retouched copy of the menu painting; a clean original would be sharper inside the panel.
 - **Item icons and medals on transparent backgrounds.** The medals were keyed out of the UI kit by colour.
 
@@ -61,7 +78,7 @@ These work as previews today and would be worth replacing with full-size renders
 
 - **Voice.** The radio and cutscene player can play a sound with each line; there are no recordings.
 - **Cutscenes.** One is in the game: the prologue, told with the supplied keyframes and the game's existing prologue text. No new story was written for it.
-- **In-flight radio portraits** are the earlier pixel portraits, not the new art.
+- **In-flight radio portraits**: since 0.33 all but the Lyria signal are shrunk from drawn portraits.
 - **The mission intro fly-over** after Launch is the 3D one from 0.15.
 - **Controls and Settings** are restyled lists; they have no artwork of their own.
 

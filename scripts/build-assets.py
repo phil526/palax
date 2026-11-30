@@ -33,8 +33,6 @@ def put(im, rel, q=88): report.append((rel, im.size, save(im, rel, q)))
 title = src('01_Full_Screens/title_screen_16x9.png')
 put(title, 'menus/title.webp', 90)
 put(title.crop((120, 118, 470, 468)).resize((360, 360), Image.LANCZOS), 'characters/nero-portrait.webp', 90)
-# 0.32: EMBER is not in the pack. art/extra/ember-portrait.png was drawn in ChatGPT at Philip's request (30 November 2026).
-put(Image.open(os.path.join(ROOT, 'art', 'extra', 'ember-portrait.png')).convert('RGB').crop((0, 0, 687, 458)).resize((600, 400), Image.LANCZOS), 'characters/ember.webp', 90)
 
 menu = src('01_Full_Screens/main_menu_16x9.png')
 a = np.asarray(menu).copy()
@@ -146,6 +144,21 @@ cache = {}
 for board, box, rel in PANELS:
     im = cache.setdefault(board, src(board))
     put(im.crop(box), rel, 90)
+
+# ---- 0.32 and 0.33: pictures that are not in the pack -------------------------------------------
+# art/extra/ holds pictures drawn in Philip's ChatGPT concept chat at his request on 30 November 2026
+# ("make a proper portrait for her", "Use ChatGPT", "do all the outstanding art"): portraits of EMBER,
+# ANVIL, Nero, Vorax, Rixa and Selaen, and the pack's world panels and cutscene keyframes redrawn at
+# full size from the small crops above (which this block replaces). They are captures of the screen:
+# portraits about 743 pixels square, the rest 1368 wide. The story-*.jpg stills are used from 0.34.
+def extra(name): return Image.open(os.path.join(ROOT, 'art', 'extra', name + '.jpg')).convert('RGB')
+def face(name, rel):  # a portrait as a 3:2 gallery picture, cut from the top of the square
+    im = extra(name); w = im.size[0]; put(im.crop((0, 0, w, round(w * 2 / 3))).resize((600, 400), Image.LANCZOS), rel, 90)
+face('ember-portrait', 'characters/ember.webp'); face('anvil', 'characters/anvil.webp'); face('vorax', 'characters/vorax.webp')
+face('rixa', 'characters/rixa.webp'); face('selaen', 'characters/selaen.webp')
+put(extra('nero').resize((600, 600), Image.LANCZOS), 'characters/nero-portrait.webp', 90)
+for name in ['koran', 'velta', 'draxis', 'nexus', 'lyria', 'system-map']: put(extra(name), 'planets/' + name + '.webp', 86)
+for name in ['nero-hangar', 'crew-hangar', 'flight-formation', 'nero-cockpit', 'nero-sunset', 'formation-small']: put(extra(name), 'cutscenes/' + name + '.webp', 86)
 
 total = sum(r[2] for r in report)
 for rel, size, n in report: print(f'{rel:38s} {size[0]:5d}x{size[1]:<5d} {n // 1024:5d} KB')

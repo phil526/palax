@@ -147,6 +147,16 @@ const CSS = `
 #anime .radio.show { display: flex; }
 #anime .radio .port { flex: none; width: ${U(7.4)}; height: ${U(7.4)}; padding: ${U(0.14)}; background: linear-gradient(135deg, var(--cyan), var(--line)); clip-path: ${CUT(0.9)}; box-sizing: border-box; }
 #anime .radio .port img { width: 100%; height: 100%; object-fit: cover; display: block; clip-path: ${CUT(0.82)}; background: #06101f; }
+/* 0.33: the radio's face comes through as on an 80s television: scan lines, a bright bar drifting down, a blue cast and a dark edge */
+#anime .radio .port { position: relative; }
+#anime .radio .port img { filter: saturate(.86) contrast(1.12) brightness(1.04); animation: palax-tv-slip 3.1s steps(1) infinite; }
+#anime .radio .port::after { content: ''; position: absolute; inset: ${U(0.14)}; pointer-events: none; clip-path: ${CUT(0.82)};
+  background: linear-gradient(rgba(220, 240, 255, 0), rgba(220, 240, 255, .16) 50%, rgba(220, 240, 255, 0)) 0 0 / 100% 24% no-repeat,
+    repeating-linear-gradient(0deg, rgba(4, 8, 20, .38) 0, rgba(4, 8, 20, .38) ${U(0.09)}, transparent ${U(0.09)}, transparent ${U(0.24)}),
+    radial-gradient(ellipse at center, transparent 52%, rgba(4, 8, 20, .55) 100%), rgba(40, 90, 170, .13);
+  animation: palax-tv-bar 3.4s linear infinite; }
+@keyframes palax-tv-bar { 0% { background-position: 0 -40%, 0 0, 0 0, 0 0; } 100% { background-position: 0 140%, 0 0, 0 0, 0 0; } }
+@keyframes palax-tv-slip { 0%, 100% { transform: none; opacity: 1; } 46% { transform: translateX(2.5%); } 48% { transform: translateX(-1.5%); } 50% { transform: none; } 80% { opacity: .88; } 82% { opacity: 1; } }
 #anime .radio .say { flex: 1; min-width: 0; padding: ${U(0.7)} ${U(1.2)}; background: rgba(15, 33, 68, .9); border: ${U(0.1)} solid var(--line); border-left: ${U(0.35)} solid var(--orange); }
 #anime .radio .who { font: italic 700 ${U(1.15)}/1.2 'Palax', sans-serif; letter-spacing: .12em; color: var(--cyan); }
 #anime .radio .txt { margin-top: ${U(0.35)}; font: italic 600 ${U(1.45)}/1.35 'Palax', sans-serif; letter-spacing: .03em; color: #fff5e2; }
@@ -206,7 +216,7 @@ const CSS = `
 @keyframes palax-in { 0% { opacity: 0; transform: translateX(${U(-1.2)}); } 100% { opacity: 1; transform: none; } }
 #anime .stage.wide .panel.enter { animation-name: palax-in-c; }
 @keyframes palax-in-c { 0% { opacity: 0; transform: translateX(calc(-50% - ${U(1.2)})); } 100% { opacity: 1; transform: translateX(-50%); } }
-@media (prefers-reduced-motion: reduce) { #anime .enter, #anime .fade.go, #anime .press { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #anime .enter, #anime .fade.go, #anime .press, #anime .radio .port img, #anime .radio .port::after { animation: none; } }
 `;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {

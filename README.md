@@ -33,7 +33,7 @@ Needs Node 18 or newer and a browser with WebGL 2.
 npm run dev                                   # in one terminal
 node scripts/e2e.mjs http://localhost:5173/   # 133 acceptance checks on Koran (five of them, since 0.31, on the camera staying centred on the ship)
 node scripts/e2e-campaign.mjs http://localhost:5173/   # 108 checks on the campaign, the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
-node scripts/e2e-art.mjs http://localhost:5173/        # 36 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, that every picture loads, and EMBER's portrait (0.32)
+node scripts/e2e-art.mjs http://localhost:5173/        # 40 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, that every picture loads, and the drawn portraits, full-size pictures, television radio and moving mouths of 0.33
 node scripts/e2e-sound.mjs http://localhost:5173/      # 17 checks on the recorded sound: every effect, tune and line has its recording, the files decode and line up, the loops join, and the game plays them
 node scripts/e2e-arena.mjs http://localhost:5173/ [world ...]   # 57 checks on the 0.19 arenas and boss fights: layout, cover, changing ground, arena devices, weapons shot off, stagger, broken attacks, set pieces
 node scripts/e2e-fight.mjs http://localhost:5173/ [world ...]   # 67 checks on the 0.20 arenas and boss fights: hazards, spans, rings, supply drops, the edge, light and weather, shots sent back, weak points, cover broken, weapon jobs, last stand, scored fights
@@ -127,7 +127,7 @@ All ten items of the list offered after 0.15. Each is a suggestion until it is c
 - **The archive's model viewer.** Any ship or giant that the archive has opened can be looked at on its own, turning; left and right turn it by hand.
 - **The full Scrap-Hauler fight.** Turrets, then exposed systems, then the command core, as the brief has it. The systems are the radar mast (while it turns, the missile rack keeps firing guided missiles) and the two tall vent stacks, which break off to burning stubs.
 - **The Magma Titan redrawn from its illustration**: horned head, trident core in the chest, a fist arm and a cannon arm, rocket batteries on the shoulders, lava seams. The stages are the same as before.
-- **Portraits for Selaen and Vorax** come from the factions sheet in the art pack. EMBER and ANVIL have box-built helmet portraits, and so does the Lyria signal. (EMBER has a drawn portrait since 0.32.)
+- **Portraits for Selaen and Vorax** come from the factions sheet in the art pack. EMBER and ANVIL have box-built helmet portraits, and so does the Lyria signal. (EMBER has a drawn portrait since 0.32; everyone but the signal has one since 0.33.)
 
 ### Recorded sound and larger arenas (0.18)
 
@@ -372,10 +372,26 @@ On 29 November 2026, after playing on the Xbox and the iPad, Philip wrote: "Ensu
 
 On 30 November 2026 Philip asked "Have we got character art for Ember?" (there was none: her radio face was a helmet built from boxes), then wrote "Yeah, make a proper portrait for her" and "Use ChatGPT". Her look is a suggestion until he confirms it. Nothing was bought.
 
-- **The picture** was drawn in Philip's own ChatGPT chat for Palax concepts, asked for in the style of the Rixa, Vorax and Selaen portraits made there: a woman in her late twenties, brown skin, short black hair with a copper streak, a scar through her left eyebrow, an amber-gold flight suit with white shoulder panels and a graphite collar, and a headset with a cyan light. One picture was made and it was used. It is kept in `art/extra/ember-portrait.png` (a 687 pixel capture of the screen; the chat holds the full 1254 pixel picture).
+- **The picture** was drawn in Philip's own ChatGPT chat for Palax concepts, asked for in the style of the Rixa, Vorax and Selaen portraits made there: a woman in her late twenties, brown skin, short black hair with a copper streak, a scar through her left eyebrow, an amber-gold flight suit with white shoulder panels and a graphite collar, and a headset with a cyan light. One picture was made and it was used. It is kept in `art/extra/ember-portrait.jpg` (a 687 pixel capture of the screen; the chat holds the full 1254 pixel picture).
 - **On the radio** her face replaces the block helmet whenever she speaks, on Koran, Draxis and Lyria. It is shrunk to the radio's 40 pixels like the others, in Koran's colours and ten of her own (`OWN.ember` in `src/ui/portraits.ts`).
 - **In the archive gallery** her picture is under FACTIONS (`ART.ember`, `public/assets/palax/characters/ember.webp`).
-- **Not changed:** her name, her lines, her voice, her gold Sunlance, and her archive entry, which still says she is a suggested wingman. ANVIL keeps his block helmet.
+- **Not changed:** her name, her lines, her voice, her gold Sunlance, and her archive entry, which still says she is a suggested wingman. ANVIL keeps his block helmet (until 0.33).
+
+### All the outstanding art, and the radio as a television (0.33)
+
+On 30 November 2026 Philip wrote "do all the outstanding art." Everything below was drawn in his own ChatGPT chat for Palax concepts, as he had asked for EMBER's portrait, with the pictures already in the game shown to it as references. Every look here is a suggestion until he confirms it. Nothing was bought.
+
+- **Portraits.** ANVIL has his first: a heavy-set man in his forties, shaved head, grey stubble, a scar on his cheek, a graphite flight suit and a headset with an amber light (graphite and amber are his Sunlance's colours). Nero has a portrait drawn as a portrait, facing the viewer; his old one was cut from the title painting. Vorax has a picture of his own. Rixa and Selaen are redrawn large from their sheets. Selaen came out a shade more tan than on the banners sheet, as on her named sheet.
+- **Radio faces.** Nero, Rixa, Selaen, Vorax and ANVIL get new 40 pixel faces shrunk from these, in Koran's colours and twelve of their own each (`OWN` in `src/ui/portraits.ts`). The hand-typed pixel faces for Nero and Rixa are gone. The Lyria signal keeps its drawing from boxes: it is a signal, not a person.
+- **The radio as an 80s television.** Philip, on seeing EMBER's radio picture: "That picture looks a bit clean ... there needs to be an effect that it looks like maybe like an 80s TV is coming through from a TV screen." Every radio face is now drawn through `tvFace()` in `src/ui/portraits.ts`: the tube warms up from a bright line and rolls into place, shows scan lines, a bright bar drifting down, a faint ghost to the right, a little snow, a blue cast, a dark edge and rounded corners, lets a band of lines slip sideways now and then, and shuts down to a line. Rixa, Selaen, Vorax and the signal come through rougher, as a signal breaking in. Nothing flashes: the changes are small and stay inside the 40 pixel picture.
+- **Mouths that move.** "animate it. Just a little, make her mouth move, like she's saying the words", then "do the same animation for all people that speak." Each face has its mouth marked (`MOUTH`); the jaw drops one or two pixels and the mouth goes dark. The words on screen drive it (`mouthShape()`): open on vowels, shut on M, B and P and between words, spread over the length of the recorded line. The Lyria signal has no face, so its light beats instead.
+- **On the painted screens** the radio portrait (briefing, cutscenes) has the scan lines, the drifting bar and the blue cast in CSS. Its mouth does not move: at that size it needs drawn frames.
+- **Worlds.** Koran, Velta, Draxis, Nexus and Lyria and the system map are redrawn 1368 pixels wide and three times as wide as tall, without the lettering the old panels carried. The screens that show them took the new shape without a change.
+- **Cutscene frames.** Nero in the hangar, the crew, the two formation frames, the cockpit and the sunset are redrawn 1368 pixels wide. The crew frame keeps its four people; the small formation frame has five ships where the old one had four.
+- **Gallery.** NERO gains the portrait; FACTIONS gains VORAX and ANVIL beside EMBER. 36 pictures now.
+- **Sources** are in `art/extra/` as JPEG captures of the screen (the chat holds the full pictures). `scripts/build-assets.py` cuts the game's copies from them.
+- **Drawn, not yet used:** six story pictures, one for each of Nero's observations in the missions and two for the Nexus ones (`art/extra/story-*.jpg`). They are for the story scenes inside a mission, which Philip asked for next.
+- **Not changed:** the title painting, the menu painting, the UI kit, Nero's and the Sunlance's sheets, the enemy and boss panels, the faction sheets, the radio-window frame and the Solaris panel. They are the art pack's own.
 
 ### What is canon and what is a suggestion
 
@@ -385,7 +401,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 
 - All of Lyria. The brief gives only a sketch and marks it as a suggestion: the name "Icebound Signal", a frozen valley, an ice cavern, an abandoned station and an unknown boss. The Signal Core, its look, its fight and its radio lines are made up for this build.
 - The shapes of all four new bosses, their hit points, attack patterns and timings. Since 0.16 the Magma Titan's shape follows the standalone Magma Titan illustration, which the brief names as its main reference; its numbers and attacks are still this build's.
-- The radio portrait for the unknown signal, and ANVIL's, are drawn by the game from boxes. Selaen's and Vorax's are taken from the factions sheet since 0.16. EMBER's has been a drawn portrait since 0.32, and her whole look in it is this build's.
+- The radio portrait for the unknown signal is drawn by the game from boxes. EMBER's portrait (0.32) and ANVIL's (0.33) are this build's, and so is the whole look of each. The 0.33 portraits of Nero, Rixa, Selaen and Vorax and the redrawn worlds and cutscene frames follow the art pack but are new drawings, not the pack's own; where they differ from the pack, the pack is the approved one.
 - Everything in the 0.16 list above: the wingmen EMBER and ANVIL, their names, lines and behaviour (the brief approves no wingmen); the story moments; the grades, medals, salvage and the six upgrades with all their numbers (the brief leaves scoring and progression open); the tunes; which systems the Scrap-Hauler loses between its turrets and its core; and what stands in the new stretches of each route.
 - Everything in the 0.30 section above: the charge shot as a pick-up is Philip's idea; where the pick-ups are, how many, what counts as critical damage and how it shows on screen are this build's.
 - Everything in the 0.29 section above: the Xbox help and its wording, both sticks to pause, the trapped step back, SCREEN EDGE and AUTO GRAPHICS with their numbers. None of it has been tried on a console.
@@ -702,6 +718,13 @@ These were decided to keep the build moving. None is fixed.
 171. **The close-up lost its turn, not its zoom.** The turn was a camera move away from the ship, which is what he asked not to have; the brief zoom keeps the ship in the middle.
 172. **EMBER's portrait was asked for by Philip and drawn in ChatGPT, as he said** (30 November 2026). What she looks like was this build's to choose, as he gave no description: it keeps the gold of her Sunlance and the cyan of the old helmet's visor, and is unlike Nero and Rixa at a glance. One picture was made; no Higgsfield credits were spent.
 173. **Her radio face has ten colours of its own.** Koran's colours alone left her skin blotched at 40 pixels. Selaen's and Vorax's faces carry their own lists in the same way.
+174. **"All the outstanding art" was read as** the pictures the art notes listed as missing or too small: ANVIL, a true Nero portrait, Vorax alone, Rixa and Selaen large, the five worlds, the system map and the cutscene frames. The enemy line-ups, boss panels and character sheets were left: they are reference sheets, shown only in the gallery, and the game builds those things in 3D. The Lyria signal was left as boxes because a face would say what the signal is, and the story has not.
+175. **ANVIL's look was this build's to choose**, as with EMBER: older and heavier than Nero, in the graphite and amber of his Sunlance. One picture was made.
+176. **The redraws were made from the pack's own pictures**, shown to ChatGPT as references, so that they stay the same people and places. One picture of each was made and used.
+177. **World panels are three wide to one tall** because the briefing and mission select show them as a strip. The cutscene frames are two to one, as the pack's were.
+178. **The sources are kept as JPEG**, not PNG: as PNG they came to 27 MB in the repository, as JPEG to 6 MB, with no difference that shows at the sizes the game uses.
+179. **The television look is on the radio only**, in flight and on the painted screens' radio box. The gallery shows the portraits clean, as pictures. How strong the effect is was this build's choice; every number is in `tvFace()`.
+180. **The mouths follow the written words, not the sound**, so they move the same on every device and with the sound off. With a recorded voice the movement is spread over the recording's length.
 
 ## Not built yet
 
@@ -722,8 +745,11 @@ These were decided to keep the build moving. None is fixed.
 - The six combat ideas not picked: shots sent back on the rails, weak spots on big enemies, a wave bonus, an ace in each world, a set piece in each world, overcharge.
 - The Hunter Drone's ECM burst.
 - A sheet-by-sheet check of the Velta, Draxis and Nexus scenery against the level sheets.
-- Philip's word on EMBER's portrait (0.32).
-- Character art for ANVIL and for the Lyria signal; a portrait of Nero drawn as a portrait (his is cut from the title painting); a picture of Vorax on his own.
+- Drawn open-mouth frames for the painted radio portraits, if the mouths should move there too.
+- Philip's word on the television look and the moving mouths (0.33): how strong, and whether the enemy's rougher signal is wanted.
+- Philip's word on EMBER's portrait (0.32) and on the 0.33 art: ANVIL's look, the new Nero, Rixa, Selaen and Vorax, the worlds and the cutscene frames.
+- Character art for the Lyria signal, once the story says what it is.
+- Full-size versions of the reference sheets (Nero, the Sunlance, the enemy line-ups, the bosses, the factions), which are shown only in the gallery.
 - Story scenes with pictures inside a mission (there are radio moments; the intros and debriefs are outside it).
 - Confirmation of the wingmen, the grades, the upgrades and the music, all of which are suggestions.
 - The story confirmed: what is in the game is a draft.

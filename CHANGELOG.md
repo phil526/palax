@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.33, 30 November 2026
+
+All the outstanding art, and radio faces that come through like an 80s television and speak. Philip: "do all the outstanding art." Then, on seeing EMBER's radio picture: "That picture looks a bit clean ... there needs to be an effect that it looks like maybe like an 80s TV", "animate it. Just a little, make her mouth move, like she's saying the words" and "do the same animation for all people that speak." Every picture was drawn in his ChatGPT chat for Palax concepts, as he asked for EMBER's. The looks are suggestions until he confirms them. Nothing was bought.
+
+- **Five new portraits:** ANVIL (his first; he had a block helmet), Nero drawn as a portrait (his was cut from the title painting), Vorax on his own (he had only a place on a group sheet), and Rixa and Selaen redrawn large (theirs were 162 and 188 pixels wide).
+- **New radio faces** for Nero, Rixa, Selaen, Vorax and ANVIL, shrunk from the new portraits like EMBER's. Only the Lyria signal is still drawn from boxes, which suits it.
+- **The five world panels and the system map** redrawn at 1368 pixels wide, without the names lettered into them. They are on mission select, the briefing, the prologue and the gallery.
+- **Six cutscene frames** redrawn at 1368 pixels wide: Nero in the hangar, the crew, the formation (two), the cockpit and the sunset. They were about 417 pixels wide.
+- **The radio is a television now.** Each face warms up from a bright line, rolls into place, and shuts down to a line when the message ends. While it is on it has scan lines, a bright bar drifting down, a faint ghost, a little snow, a blue cast and rounded corners, and now and then a band of lines slips sideways. The enemy leaders break in on a rougher signal, with more snow and more slipping.
+- **Mouths move with the words.** All six people open and shut their mouths as they speak: open on the vowels, shut on M, B and P and between words, for as long as the recorded line lasts. The Lyria signal has no face, so its light beats with its words.
+- **On the painted screens** (briefing, cutscenes) the radio portrait has the same scan lines, drifting bar and blue cast. Its mouth does not move there: that needs drawn frames.
+- **In the gallery:** Nero's portrait under NERO; Vorax and ANVIL join Rixa, Selaen and EMBER under FACTIONS.
+- **Drawn and stored, not yet in the game:** six story pictures for the moments inside the missions (`art/extra/story-*.jpg`). They go in with 0.34.
+- The game's download grows by about 1.5 MB of pictures, fetched only when a screen shows them.
+
+**Checks**
+
+- EMBER's check in `scripts/e2e-art.mjs` became two wider ones, and three more cover the television picture and the mouths (40 there now). 1,024 in all. Only the art, campaign and Koran suites were run for this build; the other ten cover nothing that changed.
+
 ## 0.32, 30 November 2026
 
 A portrait for EMBER. Philip asked "Have we got character art for Ember?", then "make a proper portrait for her" and "Use ChatGPT". Her look is a suggestion until he confirms it. Nothing was bought.

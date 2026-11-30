@@ -26,7 +26,7 @@ import { drawBrief } from './ui/briefhud';
 import { COL, Hud } from './ui/hud';
 import { Menu, drawMenu, updateMenu } from './ui/menus';
 import { ART, ArtKey, GALLERY, GalleryItem, WORLD_ART, preload } from './assets';
-import { portrait } from './ui/portraits';
+import { MOUTH, mouthShape, portrait, tvFace } from './ui/portraits';
 import { AnimeUI, Card } from './ui/anime';
 import { fit } from './render/fit';
 import { XBOX, XboxHelp } from './xbox';
@@ -36,7 +36,7 @@ const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const AUTO_GFX = !TEST || params.has('autogfx'); // the tests' software renderer is slow by nature, so they ask for this
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.32';
+export const VERSION = '0.33';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -1043,7 +1043,7 @@ function boot(): void {
         game, world: game.world, input: game.input,
         story: { STORY, ARCHIVE, PROLOGUE, WINGMEN, MOMENTS },
         far: { far, ins, old, LEN, CUTS, ARENA_K },
-        art: { ART, GALLERY, portrait },
+        art: { ART, GALLERY, portrait, tvFace, mouthShape, MOUTH },
         sound: { spoken, REC },
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames
