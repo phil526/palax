@@ -420,7 +420,7 @@ export class Audio {
     this.howlG.gain.setTargetAtTime(level * storm * 0.035, t, 0.5);
     this.sandG.gain.setTargetAtTime(level * storm * 0.045, t, 0.5);
   }
-  // The motors of the three nearest enemies, and the rig's furnace and treads.
+  // The motors of the three nearest enemies, and the rig's furnace and drive.
   enemies(list: Heard[], dt: number, rig: P | null = null, rigLevel = 1): void {
     if (!this.ctx) return;
     const L = this.L, near = this.near;
@@ -523,6 +523,7 @@ export class Audio {
   // ---- the Scrap-Hauler ---------------------------------------------------------------------
   roar(p?: P | null): void { this.play('roar', { vol: p ? 2.4 : 1, p, vary: 0.06, send: 0.4 }); }
   slam(p?: P | null): void { this.play('slam', { vol: p ? 2.2 : 0.9, p, vary: 0.08, send: 0.35, gap: 0.08 }); }
+  step(p?: P | null): void { this.play('slam', { vol: p ? 1.1 : 0.4, rate: 0.72, p, vary: 0.1, send: 0.3, gap: 0.1 }); } // 0.34: a foot of the rig coming down (the arm's slam, lower and quieter)
   crush(p?: P | null): void { this.play('crush', { vol: p ? 1.8 : 0.6, p, vary: 0.15, gap: 0.12 }); }
   servo(p?: P | null): void { this.play('servo', { vol: p ? 1.8 : 0.5, p, vary: 0.05 }); }
   charge(p?: P | null): void { this.play('charge', { vol: p ? 1.7 : 0.5, p, vary: 0.03 }); }

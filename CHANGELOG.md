@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.34, 30 November 2026
+
+Three builds Philip asked for on 30 November: "build the walking legs for the scrap hauler and the cockpit close-up cutscene and story scenes with pictures inside a mission." How each was done is a suggestion until he confirms it. Nothing was bought.
+
+- **The Scrap-Hauler walks.** Its four track pods are gone and it stands on four legs, hips on the sides of the hull, knees up and out, wide armoured feet. It walks two feet at a time, opposite corners together: a foot on the ground stays on its spot while the hull moves over it, then lifts, swings and comes down with dust, a thud and a shake of the camera when you are near. It still only ever stands its ground or backs away from the ship; it never walks at you. Boulders in its path are crushed under the feet, as they were under the treads. Each leg can be hit and blocks shots, as the pods did.
+- **TREAD QUAKE is now GROUND STOMP.** The same set piece, same timing and same damage: the rig drops on its legs and the shock runs along the floor.
+- **The cockpit close-up.** Before the Koran launch the camera goes to Nero in his seat for three seconds: from over the nose as the canopy comes down over him, then in close and head on, through the canopy's front hoop, as he drops his visor and it lights cyan. Then the launch runs as before. Fire skips the close-up and the launch together (not in its first half second).
+- **Nero has a helmet and a face** for the close-up: a white flight helmet with an orange stripe and earphones, a visor that lifts, eyes, brows, a nose, a beard and a boom microphone, with straps, shoulder pads, a seat and a sight round him. They are drawn only when the camera is near.
+- **On the other four worlds** the drop opens with a second and a bit of the same head-on shot, visor down, before the camera pulls out to the dive.
+- **Story scenes with pictures inside a mission.** At each of the ten places where something is said on the way (two a world), a picture comes up under the radio box while the words are on: what Nero is looking at (the raider's clean engines, the pods on Velta's roots, the empty slipway on Draxis, the ring on fire and the flagship over Nexus, the lost Sunlance on Lyria), or the face of whoever has broken in on his radio (Rixa, Selaen, Vorax). The Lyria signal shows as its own trace: nobody has seen who sends it. Nothing stops or slows for a picture; the ship flies on and the fight goes on.
+- **The pictures are on the same tube as the radio faces:** they warm up from a line, drift slowly across, carry scan lines and the drifting bar, and shut down to a line. The enemy's come through rougher. Each is 144 by 64 pixels in 36 colours of its own, shrunk from the pictures drawn in ChatGPT for 0.33, so they sit inside the game's pixel look and need no download. When the wingman answers, the picture stays up for the answer.
+- **On a touch screen** the picture sits top right, clear of the stick and buttons.
+
+**Checks**
+
+- Three new checks in `scripts/e2e.mjs` (the legs, the close-up, skipping it), five in `scripts/e2e-campaign.mjs` (one a world: the picture comes with the words, the answer keeps it up, nothing slows) and two in `scripts/e2e-art.mjs` (every moment has its still, and the tube). The launch checks now wait for the close-up, and the rig checks speak of feet. 1,034 in all.
+
 ## 0.33, 30 November 2026
 
 All the outstanding art, and radio faces that come through like an 80s television and speak. Philip: "do all the outstanding art." Then, on seeing EMBER's radio picture: "That picture looks a bit clean ... there needs to be an effect that it looks like maybe like an 80s TV", "animate it. Just a little, make her mouth move, like she's saying the words" and "do the same animation for all people that speak." Every picture was drawn in his ChatGPT chat for Palax concepts, as he asked for EMBER's. The looks are suggestions until he confirms them. Nothing was bought.

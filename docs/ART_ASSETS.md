@@ -57,7 +57,7 @@ On 30 November 2026 Philip asked for "all the outstanding art". These were drawn
 | Rixa, Selaen, Vorax, EMBER, ANVIL | `rixa`, `selaen`, `vorax`, `ember`, `anvil` | 600 x 400, cut from the top of a square |
 | Radio faces | `OWN` in `src/ui/portraits.ts` | 40 x 40 |
 
-Six story pictures (`art/extra/story-*.jpg`) are drawn and not yet in the game.
+Six story pictures (`art/extra/story-*.jpg`) were drawn then. Since 0.34 they are the story stills shown inside the missions, with three cut from the Rixa, Selaen and Vorax portraits: `scripts/build-stills.py` shrinks each to 144 by 64 pixels in 36 colours and writes them into `src/ui/stilldata.ts` as text. The full-size pictures are not shown anywhere yet.
 
 ## Pictures that need higher-resolution versions
 

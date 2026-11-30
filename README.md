@@ -31,9 +31,9 @@ Needs Node 18 or newer and a browser with WebGL 2.
 
 ```
 npm run dev                                   # in one terminal
-node scripts/e2e.mjs http://localhost:5173/   # 133 acceptance checks on Koran (five of them, since 0.31, on the camera staying centred on the ship)
-node scripts/e2e-campaign.mjs http://localhost:5173/   # 108 checks on the campaign, the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
-node scripts/e2e-art.mjs http://localhost:5173/        # 40 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, that every picture loads, and the drawn portraits, full-size pictures, television radio and moving mouths of 0.33
+node scripts/e2e.mjs http://localhost:5173/   # 136 acceptance checks on Koran (five of them, since 0.31, on the camera staying centred on the ship; three, since 0.34, on the rig's legs and the cockpit close-up)
+node scripts/e2e-campaign.mjs http://localhost:5173/   # 113 checks on the campaign (five, since 0.34, on the story pictures inside the missions), the 0.15 intros (as the ?pixelmenus fallback), the 0.16 features, camera views and graphics, and the later worlds
+node scripts/e2e-art.mjs http://localhost:5173/        # 42 checks on the painted screens: title, menus, briefing, results, gallery, cutscenes, that every picture loads, the drawn portraits, full-size pictures, television radio and moving mouths of 0.33, and the story stills of 0.34
 node scripts/e2e-sound.mjs http://localhost:5173/      # 17 checks on the recorded sound: every effect, tune and line has its recording, the files decode and line up, the loops join, and the game plays them
 node scripts/e2e-arena.mjs http://localhost:5173/ [world ...]   # 57 checks on the 0.19 arenas and boss fights: layout, cover, changing ground, arena devices, weapons shot off, stagger, broken attacks, set pieces
 node scripts/e2e-fight.mjs http://localhost:5173/ [world ...]   # 67 checks on the 0.20 arenas and boss fights: hazards, spans, rings, supply drops, the edge, light and weather, shots sent back, weak points, cover broken, weapon jobs, last stand, scored fights
@@ -390,8 +390,40 @@ On 30 November 2026 Philip wrote "do all the outstanding art." Everything below 
 - **Cutscene frames.** Nero in the hangar, the crew, the two formation frames, the cockpit and the sunset are redrawn 1368 pixels wide. The crew frame keeps its four people; the small formation frame has five ships where the old one had four.
 - **Gallery.** NERO gains the portrait; FACTIONS gains VORAX and ANVIL beside EMBER. 36 pictures now.
 - **Sources** are in `art/extra/` as JPEG captures of the screen (the chat holds the full pictures). `scripts/build-assets.py` cuts the game's copies from them.
-- **Drawn, not yet used:** six story pictures, one for each of Nero's observations in the missions and two for the Nexus ones (`art/extra/story-*.jpg`). They are for the story scenes inside a mission, which Philip asked for next.
+- **Drawn then, used since 0.34:** six story pictures, one for each of Nero's observations in the missions and two for the Nexus ones (`art/extra/story-*.jpg`). They are the story scenes inside a mission (see 0.34 below).
 - **Not changed:** the title painting, the menu painting, the UI kit, Nero's and the Sunlance's sheets, the enemy and boss panels, the faction sheets, the radio-window frame and the Solaris panel. They are the art pack's own.
+
+### Walking legs, the cockpit close-up and story pictures in the missions (0.34)
+
+On 30 November 2026 Philip wrote "build the walking legs for the scrap hauler and the cockpit close-up cutscene and story scenes with pictures inside a mission." All three were on the Not built yet list. How each was built is a suggestion until he confirms it. Nothing was bought.
+
+**The Scrap-Hauler's legs** (`src/entities/scraphauler.ts`, `src/game/boss.ts`)
+
+- The four track pods are replaced by four legs, as in its painting: a hip housing on each corner of the hull, a thigh that goes up and out to a knee, a shin down to a wide armoured foot. The feet stand outside the hull's width, so the machine reads as a walker from the front, where the player always is.
+- It walks as a four-legged machine does at a slow pace: opposite corners move together, and never more than two feet are off the ground. A planted foot stays on its spot while the hull travels over it; when the hull has gone half a stride past, that pair lifts, swings and comes down. Each footfall throws dust, thuds (the slam sound, lower and quieter) and shakes the camera when the ship is near. After standing still a moment it brings its feet back under it.
+- The legs are posed from where the feet are (`poseLegs()`): the knee is found from the hip, the foot and the two lengths, so the legs stay their length and bend as the hull rises and dips. The hull dips a little with each step.
+- **It still never walks at the ship.** The drive that decided where the treads took it is unchanged: it stands its ground or backs away. Only how it is carried changed.
+- Boulders on its line are crushed under the feet as they were under the treads, and grow back behind it.
+- Each leg is solid and stops shots, as each pod did.
+- The set piece TREAD QUAKE is GROUND STOMP: the same timing, reach and damage, shown as the rig dropping on its legs.
+
+**The cockpit close-up** (`src/game/camera.ts`, `src/game/world.ts`, `src/game/shiplook.ts`, `src/entities/sunlance.ts`)
+
+- Before the launch from the Koran pad there is a three second scene on Nero in his seat. First set-up: from over the nose on his left, canopy open; he looks up from his panel and the canopy comes down over him and locks. Second set-up: close and head on, through the front hoop of the canopy; his visor drops and lights cyan as the ship's systems come on, and he looks ahead. Then the launch runs as it always did, with the canopy already shut.
+- Nothing is said in it and the mission clock does not start. Fire skips it and the launch together, after its first half second. A restart goes straight to the canyon, as before.
+- For the scene Nero has a helmet and a face (`neroHeadFine()`): a white flight helmet with an orange stripe, earphones with a light each, a rim round the visor, eyes, brows, a nose, a beard and lower lip, a chin strap and a boom microphone; and round him (`neroTorsoFine()`) a collar ring, straps and a buckle, shoulder pads, a seat with a headrest, side consoles and a sight on the coaming. They are only drawn when the camera is near (the hangar, cutscenes, the launch). The helmet follows the cockpit painting.
+- The canopy glass is drawn thinner during the scene so that he shows through it.
+- On the other four worlds, which have no pad, the drop begins with 1.3 seconds of the head-on set-up, visor down, before the camera pulls out to the dive.
+
+**Story pictures inside a mission** (`src/ui/stills.ts`, `src/ui/stilldata.ts`, `scripts/build-stills.py`)
+
+- The game already said something at two set places in each mission (`MOMENTS` in `src/story.ts`): an observation of Nero's, or the enemy's leader breaking in. Each now brings a picture up on the flight screen for as long as the words are on, in a window under the radio box labelled VISUAL (what Nero sees) or INCOMING (who has broken in).
+- Koran: the raider with engines too clean to be Jackal work; Rixa. Velta: the pods on the roots; Selaen. Draxis: the empty slipway; Vorax. Nexus: the ring on fire and calling for help; the flagship with its dishes turned away. Lyria: the Sunlance under the ice with its beacon still lit; and the signal, which has no picture, as the trace of itself.
+- **Nothing stops for it.** The ship keeps its speed, enemies keep coming, the controls stay live. It is a picture beside the words, not a pause.
+- When the wingman answers Nero, the picture stays up for the answer.
+- The pictures come through the same tube as the radio faces of 0.33: a bright line that opens out, scan lines, the drifting bar, a little snow, a slow drift across the picture, and a line again at the end. The enemy's come through rougher.
+- Each still is 144 by 64 pixels in 36 colours of its own, shrunk from the pictures drawn in ChatGPT for 0.33 and written into the game as text, so it is in the pixel look, needs no download and works in the single-file copy. The window shows 128 of the 144 pixels and drifts across the rest.
+- On a touch screen the window sits at the top right, clear of the stick and the buttons.
 
 ### What is canon and what is a suggestion
 
@@ -439,7 +471,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
 - Score: enemies, rings and the rig add to a score shown at the top of the screen and on the results.
 - Drops: the gunship drops a plasma bomb and each Shield Drone drops a small repair.
 - Lock-on missiles, plasma bomb (165-unit blast, 130 damage, clears enemy shots), collision damage, checkpoint and restart. The checkpoint keeps missiles, bombs, cannon level, extended armour and the extra life.
-- Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Shield Drones, Sand Skiffs, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white. Since 0.8 it is a skull-faced crawler 35 percent bigger than before: its eyes follow the ship, two grinder arms smash the floor, the furnace roars and breathes fire, the treads crush boulders, plates blow off and fires start as it is shot up, it rages below 35 percent core armour, and it dies in a six second sequence that ends with the jaw dropping off and one last blast.
+- Enemies: Sandsting interceptors, Razorwings, Hunter Drones, Shield Drones, Sand Skiffs, Energy Turrets, a Jackal Heavy Gunship and the Scrap-Hauler Command Rig (two turrets at 120 HP, then the core at 660 HP). The rig has an intro before the fight (skippable, shown once per mission), and whichever part is taking damage flashes white. Since 0.8 it is a skull-faced crawler 35 percent bigger than before: its eyes follow the ship, two grinder arms smash the floor, the furnace roars and breathes fire, its feet crush boulders (treads until 0.34), plates blow off and fires start as it is shot up, it rages below 35 percent core armour, and it dies in a six second sequence that ends with the jaw dropping off and one last blast.
 - Shield Drones (24 HP) throw a teal shield over one other enemy. Nothing hurts that enemy, and it cannot be locked for missiles or caught by a plasma bomb, until the drone is destroyed. The drone itself does not shoot.
 - Sand Skiffs (34 HP) race along the canyon floor ahead of the ship, kicking up dust and firing upward. Get low to hit them. They exist only on the rails.
 - Encounters, in waves (the next wave comes at its place on the route, or sooner if you clear the sky): 11 Sandstings at the rim; 11 Razorwings and 2 Sand Skiffs in the narrows; 9 drones (one shielded) and a turret at the bridge; the shielded gunship with 8 Sandsting escorts and a turret at the settlement; 11 drones and 2 Sand Skiffs in the storm, then the boss. The kinds in each area follow the "recommended enemy placements" table in the brief; the numbers are higher since 0.7, when more to shoot was asked for.
@@ -473,7 +505,7 @@ Everything else on the four new worlds is a suggestion until it is confirmed:
   - Enemies have motors. The three nearest are always heard, each kind with its own: Sandsting rush, Razorwing scream, drone buzz, skiff throb, the gunship's chop. Fighters are heard sweeping in, their guns whine as they come to bear, and a burning wreck goes down with a long falling whine.
   - The Sunlance has a turbine roar, a low drone and a thin whine that climb with speed, an afterburner, and a muffled cockpit for half a second when the hull is hit.
   - Wind in the canyon; a howl, blown sand and rolling thunder in the storm.
-  - The Scrap-Hauler: furnace and treads you can hear from across the arena, a growling roar, hydraulics before an arm rears, tonnes of steel on rock when it lands, fire breath, a klaxon.
+  - The Scrap-Hauler: furnace and drive you can hear from across the arena (and since 0.34 its footfalls), a growling roar, hydraulics before an arm rears, tonnes of steel on rock when it lands, fire breath, a klaxon.
   - Slow motion drops the pitch of everything and dulls it.
   - Settings has a sound test that plays each sound on its own.
 - 456x248 picture scaled with hard pixels, 30-colour Koran palette, dithered fog and dust, cyan player bolts, red and orange enemy bolts, voxel explosions, pixel HUD.
@@ -529,7 +561,7 @@ src/game/arena.ts      0.19: cover that breaks, arena devices, the ground changi
 src/game/patterns.ts   0.19: stagger, charge points and the set-piece attacks (shockwave, swung beam, wall of shots, mortar row); 0.20: the weak-point marker
 src/ui/viewer.ts       the archive's turning model viewer
 src/game/briefing.ts   the mission intro: its parts, the fly-over cameras and the drop onto the rail
-src/ui/                bitmap font, HUD, menus, radio portraits
+src/ui/                bitmap font, HUD, menus, radio portraits, and since 0.34 the story stills (stills.ts; stilldata.ts is written by scripts/build-stills.py)
 src/ui/briefhud.ts     the intro's pictures: stars, pixel planets, the system map, the briefing, captions
 src/audio.ts           sound: the mixer, placement in space, canyon echo, engine, wind and enemy motor loops
 src/audio/             recorded.json lists every recording (docs/AUDIO.md), recorded.ts reads it, lines.ts gathers every spoken line; dsp.ts builds sounds as sample buffers; sounds.ts holds the 57 recipes (the intro music is among them); music.ts writes the six flying tunes; worker.ts builds them off the main thread
@@ -725,13 +757,27 @@ These were decided to keep the build moving. None is fixed.
 178. **The sources are kept as JPEG**, not PNG: as PNG they came to 27 MB in the repository, as JPEG to 6 MB, with no difference that shows at the sizes the game uses.
 179. **The television look is on the radio only**, in flight and on the painted screens' radio box. The gallery shows the portraits clean, as pictures. How strong the effect is was this build's choice; every number is in `tvFace()`.
 180. **The mouths follow the written words, not the sound**, so they move the same on every device and with the sound off. With a recorded voice the movement is spread over the recording's length.
+181. **The legs replace the treads outright** (this ends assumption 97, and assumption 26 now reads "walks" for "drives"). Assumption 97 kept the treads because legs "would change where it can be hit, how it crawls the arena and how its boulders work". So none of those changed: the weak points and turrets are where they were, the same drive decides where it goes, and boulders are crushed on the same lines. The legs are what carries it and what is drawn.
+182. **A trot, two feet at a time.** Opposite corners together is the steadiest slow gait for four legs and reads clearly from the front. Stride, lift and the lengths are in `RIG.leg`.
+183. **The footfall reuses the slam recording**, lower and quieter. A new sound would have needed a recording and its name in the sound list.
+184. **GROUND STOMP for TREAD QUAKE**: the name had to change with the treads. The new name is this build's.
+185. **The close-up is before the launch on Koran, and at the start of the drop elsewhere**, because those are the two moments a mission begins with the ship still. It is three seconds on the pad and 1.3 in a drop, short enough to sit through and skippable.
+186. **Nothing is said in the close-up.** A line would have been new story.
+187. **Fire skips the close-up and the launch together.** Someone who skips wants to fly; two presses would be a nuisance.
+188. **Nero's helmet follows the cockpit painting**: white with an orange stripe. The visor lifting, the earphones and the microphone are this build's. The plain head, without a helmet, is still what is drawn from far away, where it is a few pixels.
+189. **"Story scenes with pictures inside a mission" was read as pictures that come up while you fly**, at the places the story already speaks, and not as cutscenes that stop the mission: Philip's rules for this game keep the flight moving, and the ask says inside a mission. If he meant full-screen scenes between stretches, the cutscene player (0.33's art, `playScene`) can show the same pictures large.
+190. **Which picture goes with which line** follows what the line says. No line was changed and none added.
+191. **The leaders' moments show their portraits large** rather than a new picture each: the line is the person speaking, and the radio's own face is only 40 pixels.
+192. **The stills are in the game as text, not as files**, so they are there in the single-file copy and on a slow connection, and they stay in the pixel look. They add about 85 KB.
+193. **VISUAL and INCOMING** are the window's two labels; both are this build's words.
 
 ## Not built yet
 
 - Philip's word that the camera now stays where he wants it, on the Xbox and the iPad (0.31 was measured, not played).
 - Philip's word on the charge shot pick-up: whether "critical damage" should mean armour in the red (as built) or one heavy hit, and whether two on a stage and one at the arena is the right number.
 - A try on a real Xbox. 0.29 was built from what is written about its browser and checked in a desktop browser calling itself an Xbox; nobody has played it on a console.
-- Walking legs for the Scrap-Hauler, as in its painting (0.21 kept the treads).
+- Philip's word on the three 0.34 builds: the rig's legs and its walk, the cockpit close-up (its length, the helmet, his face), and the story pictures (whether pictures beside the words while flying is what he meant, their size and place, which picture goes with which line).
+- A full-screen version of the story scenes between stretches, if that is what was meant.
 - A look at the redrawn Scrap-Hauler by Philip, and his word on whether its name, its archive entry and Rixa's lines should change with it.
 - New sounds for the Scrap-Hauler's main gun and its roar (it keeps the old fire breath and roar; recordings would cost credits).
 - A listen to the recorded floor gun calls by a person (they were measured and transcribed, not heard).
@@ -740,7 +786,6 @@ These were decided to keep the build moving. None is fixed.
 - A look at the difficulty by a person. Fire was turned up in 0.27; the scripted pilot now loses about 177 armour over the five missions, against about 254 in 0.25 and 120 in 0.26, and those figures move a lot from one set to the next.
 - A look at the new weapons by a person: they have been tested by number and seen in test pictures, not played by hand.
 - Recorded sounds for the new weapons (they reuse sounds the game has; new recordings would cost credits).
-- A cockpit close-up cutscene that shows Nero's visor and head properly (they are built; no scene points a camera at them yet).
 - Tuning the graphics by eye on real screens: they have been looked at in test pictures, not on a phone.
 - The six combat ideas not picked: shots sent back on the rails, weak spots on big enemies, a wave bonus, an ace in each world, a set piece in each world, overcharge.
 - The Hunter Drone's ECM burst.

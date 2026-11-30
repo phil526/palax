@@ -4,7 +4,7 @@ import { BOSS, FIRE } from '../config';
 import { C } from '../palette';
 import { TURRET_SCALE } from '../entities/models';
 import {
-  CLEAT_PITCH, RIG, RIG_SCALE as RS, boulder, rigArmBoom, rigArmFore, rigBeacons, rigCleats, rigCrane, rigEye, rigFurnace, rigGrinder, rigHull,
+  RIG, RIG_SCALE as RS, boulder, rigArmBoom, rigArmFore, rigBeacons, rigCrane, rigEye, rigFoot, rigFurnace, rigGrinder, rigHull, rigShin, rigThigh,
   rigJaw, rigLights, rigPlate, rigPlinth, rigRadar, rigShield, rigSponson, rigStack, rigStackGlow, rigStackStub,
   rigBird, rigCap, rigClaw, rigCracks, rigCrownPlate, rigDress, rigDressGlow, rigFin, rigLid, rigPennant, rigTurretBase, rigTurretHead,
 } from '../entities/scraphauler';
@@ -38,7 +38,12 @@ const SYS_HP = { radar: 90, stack: 110 };
 // 0.19: a weapon that can be shot off at any time (a grinder arm, the missile rack). It does not have to be destroyed.
 interface Wpn extends Target { flash: number }
 const WPN_HP = { arm: 150, rack: 120 };
-interface Rock { mesh: THREE.Mesh; lz: number; front: boolean; s: number; grow: number; alive: boolean }
+interface Rock { mesh: THREE.Mesh; lz: number; front: boolean; sx: number; s: number; grow: number; alive: boolean }
+// 0.34: one of the rig's four legs. `local` is how far the foot stands ahead (+z) of its place under the hip, in model
+// units; `plant` is where it was put down, measured the same way along the arena, so a planted foot stays on its spot
+// while the body moves over it. `k` runs 0 to 1 through a step.
+const LEGV = new THREE.Vector3(), LA = new THREE.Vector3(), LB = new THREE.Vector3(), LC = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
+interface Leg { sx: number; zc: number; front: boolean; pair: number; thigh: THREE.Mesh; shin: THREE.Mesh; foot: THREE.Mesh; local: number; plant: number; lift: number; stepping: boolean; k: number; from: number; to: number; dur: number }
 
 // Distance from p to the segment a-b.
 function segDist(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number {
@@ -64,7 +69,8 @@ export class ScrapHauler {
   shield: THREE.Mesh;
   shieldUp = true;
   // moving parts
-  lights: THREE.Mesh; beacons: THREE.Mesh; jaw: THREE.Mesh; radar: THREE.Mesh; crane: THREE.Mesh; furnace: THREE.Mesh; cleats: THREE.Mesh;
+  lights: THREE.Mesh; beacons: THREE.Mesh; jaw: THREE.Mesh; radar: THREE.Mesh; crane: THREE.Mesh; furnace: THREE.Mesh;
+  legs: Leg[] = []; steps = 0; private idleT = 0; private bob = 0; // 0.34: it walks; `steps` counts feet put down
   eyes: THREE.Mesh[] = []; eyesRage: THREE.Mesh[] = []; eyeDead = [false, false];
   plates: THREE.Mesh[] = []; plateOn = [true, true, true, true]; private plateCols: number[][] = [];
   arms: Arm[] = [];
@@ -76,8 +82,8 @@ export class ScrapHauler {
   power = 0; // 0 asleep, 1 fully awake (fills the boss bar during the intro)
   rage = false; // the last third of the core's armour
   roarT = 0; breathT = 7; breathing = 0; private breathShot = 0;
-  drive = 0; driveV = 0; private driveDir = -1; // crawling on the treads, along z
-  crushed = 0; // boulders ground up under the treads
+  drive = 0; driveV = 0; private driveDir = -1; // walking, along z
+  crushed = 0; // boulders crushed under its feet
   t = 0; shellT = 2; volleyT = 3; missileT = 5; smokeT = 0; charging = false; boomT = 0; flash = 0;
   private armHitT = 0; private emberT = 0; private dripT = 0; private stage = 0;
   // 0.21 (M1 to M10): eyelids, crown plates, the claws on the core's cage, the crest that rises in its rage,
@@ -158,7 +164,10 @@ export class ScrapHauler {
     for (const sx of [1, -1]) { const sp = rigSponson(sx), mat = voxMaterial({ ink: true }); parts.push(sp); this.sponsonMats.push(mat); this.group.add(sp.mesh(mat, 1)); }
     this.shield = rigShield().mesh(this.hullMat, 1);
     this.group.add(this.shield);
-    this.cleats = rigCleats().mesh(this.hullMat, 1); this.group.add(this.cleats);
+    for (const zc of RIG.leg.zs) for (const sx of [1, -1]) {
+      const front = zc < 0, mk = (m: VoxModel) => { const mesh = m.mesh(this.hullMat, 1); this.group.add(mesh); return mesh; };
+      this.legs.push({ sx, zc, front, pair: front === (sx > 0) ? 0 : 1, thigh: mk(rigThigh(sx)), shin: mk(rigShin(sx)), foot: mk(rigFoot(sx)), local: 0, plant: 0, lift: 0, stepping: false, k: 0, from: 0, to: 0, dur: 0.4 });
+    }
     for (let i = 0; i < 4; i++) { const pm = rigPlate(i); this.plateCols.push(pm.colours()); const mesh = pm.mesh(this.hullMat, 1); this.plates.push(mesh); this.group.add(mesh); }
     const glow = voxMaterial({ ink: true }); this.glowMat = glow;
     this.lights = new VoxModel().add(rigLights()).add(rigDressGlow()).mesh(glow, 1); this.group.add(this.lights);
@@ -223,6 +232,8 @@ export class ScrapHauler {
       if (!b.solid || b.w * b.h * b.d < 400) continue;
       this.solids.push({ x0: (b.x - b.w / 2) * RS, x1: (b.x + b.w / 2) * RS, y0: (b.y - b.h / 2) * RS, y1: (b.y + b.h / 2) * RS, z0: (b.z - b.d / 2) * RS, z1: (b.z + b.d / 2) * RS });
     }
+    // 0.34: each leg is solid from the ground to its hip, over the ground its foot can cover
+    for (const l of this.legs) { const L = RIG.leg, x0 = Math.min(l.sx * 66, l.sx * (L.footX + L.footW / 2)), x1 = Math.max(l.sx * 66, l.sx * (L.footX + L.footW / 2)), r = L.stride / 2 + L.foot / 2; this.solids.push({ x0: x0 * RS, x1: x1 * RS, y0: 0, y1: 42 * RS, z0: (l.zc - r) * RS, z1: (l.zc + r) * RS }); }
     this.solids.push({ x0: -50 * RS, x1: 50 * RS, y0: 6 * RS, y1: 32 * RS, z0: -130 * RS, z1: -84 * RS });
     this.solids.push({ x0: -13 * RS, x1: 13 * RS, y0: 50 * RS, y1: (56 + RIG.core.lift) * RS, z0: (RIG.core.z - 13) * RS, z1: (RIG.core.z + 13) * RS });
     this.solids.push({ x0: (RIG.crane.x - 8) * RS, x1: (RIG.crane.x + 8) * RS, y0: 50 * RS, y1: 74 * RS, z0: (RIG.crane.z - 8) * RS, z1: (RIG.crane.z + 18) * RS });
@@ -251,12 +262,12 @@ export class ScrapHauler {
     this.rackMesh = new VoxModel().box(0, 0, 0, 26, 9, 12, C.gunmetal).box(0, 5.4, 0, 22, 2, 10, C.graphite).sym(7, 1, -6.4, 6, 5, 1.2, C.red, true).box(0, -5.4, 0, 12, 3, 8, C.graphite).box(0, 0, -6.2, 26, 1.4, 0.6, C.white, false, false).mesh(this.rackMat, 1);
     this.rackMesh.position.set(0, RIG.rack.y + 2, RIG.rack.z); this.group.add(this.rackMesh);
     this.rack = this.wpn('MISSILE RACK', 10, WPN_HP.rack);
-    // boulders in the path of the treads
+    // boulders in the path of its feet
     const rg = boulder().geometry(1), rm = voxMaterial();
     for (const sx of [1, -1]) for (const front of [true, false]) for (let i = 0; i < 4; i++) {
       const mesh = new THREE.Mesh(rg, rm);
-      const r: Rock = { mesh, lz: front ? -134 - i * 11 - rand(0, 5) : 126 + i * 11 + rand(0, 5), front, s: rand(7, 12), grow: 1, alive: true };
-      const x = o.x + sx * (RIG.pod.x + rand(-9, 9)) * RS, z = this.base.z + r.lz;
+      const r: Rock = { mesh, lz: front ? -117 - i * 11 - rand(0, 5) : 109 + i * 11 + rand(0, 5), front, sx, s: rand(7, 12), grow: 1, alive: true };
+      const x = o.x + sx * (RIG.leg.footX + rand(-8, 8)) * RS, z = this.base.z + r.lz;
       mesh.position.set(x, w.ground(x, z) - 0.5, z); mesh.rotation.y = rand(0, 6.28); mesh.scale.setScalar(r.s);
       this.rocks.push(r); this.field.add(mesh);
     }
@@ -303,7 +314,7 @@ export class ScrapHauler {
 
   private pose(): void {
     const o = this.origin, k = this.rise * this.rise * (3 - 2 * this.rise);
-    this.group.position.copy(o);
+    this.group.position.copy(o); this.group.position.y += this.bob; // the hull dips a little with each step (the bob is for the eye only: nothing that can be hit moves with it)
     this.turrets.forEach((t, i) => {
       const sx = i === 0 ? 1 : -1, x = o.x + sx * RIG.turret.x * RS, y = o.y + RIG.turret.y * RS, z = o.z + RIG.turret.z * RS;
       t.group.position.set(x, y - (1 - k) * 15 * TSCALE, z);
@@ -312,8 +323,7 @@ export class ScrapHauler {
     this.core.pos.set(o.x, o.y + RIG.core.y * RS, o.z + RIG.core.z * RS);
     for (const q of this.systems) { this.wp(q.lx, q.ly, q.lz, q.pos); if (q.glow) q.glow.visible = q.alive && this.lights.visible; }
     if (!this.jawFall.on) { this.jaw.position.set(0, RIG.jaw.y, RIG.jaw.z); this.jaw.rotation.x = -0.5 * this.jawOpen; }
-    const off = this.drive / RS;
-    this.cleats.position.z = ((off % CLEAT_PITCH) + CLEAT_PITCH) % CLEAT_PITCH;
+    this.poseLegs();
     for (const a of this.arms) { a.root.rotation.y = -a.sx * a.yaw; a.boom.rotation.x = a.a; a.fore.rotation.x = a.b; }
     this.group.updateMatrixWorld(true);
     for (const a of this.arms) { a.root.getWorldPosition(a.shoulder); a.fore.getWorldPosition(a.elbow); a.drum.getWorldPosition(a.tip); a.tgt.pos.copy(a.elbow).lerp(a.tip, 0.35); }
@@ -365,6 +375,7 @@ export class ScrapHauler {
     this.shellT = 2; this.volleyT = 3; this.missileT = 5; this.charging = false;
     this.rage = false; this.roarT = 0; this.breathT = 7; this.breathing = 0; this.stage = 0;
     this.drive = 0; this.driveV = 0; this.driveDir = -1; this.origin.copy(this.base);
+    for (const l of this.legs) { l.local = 0; l.plant = 0; l.lift = 0; l.stepping = false; l.k = 0; } this.idleT = 0; this.bob = 0;
     this.eyeDead = [false, false]; this.fireOn.fill(false);
     this.plateOn = [true, true, true, true]; for (const p of this.plates) p.visible = true;
     this.jawFall.on = false; this.jawFall.vy = 0; this.jawFall.landed = false; this.jaw.rotation.set(0, 0, 0);
@@ -476,7 +487,7 @@ export class ScrapHauler {
     this.tSig -= dt;
     if (this.tSig > 0 || this.pat.busy || this.breathing > 0 || this.w.arena.live) return;
     this.tSig = (this.last ? 6 : this.rage ? 9 : 12) * this.wk / FIRE.pace; // 0.27: the set pieces keep the pace they had; only the everyday fire comes oftener
-    const quake = () => this.tell('TREAD QUAKE', 'CLIMB OVER IT', (out) => { this.wp(0, 14, -128, out); }, 1.3, C.amber, () => this.pat.ring(o.x, o.z, 135, 780, 46, 16, C.amber, C.sandHi));
+    const quake = () => this.tell('GROUND STOMP', 'CLIMB OVER IT', (out) => { this.wp(0, 14, -128, out); }, 1.3, C.amber, () => { this.stomp(); this.pat.ring(o.x, o.z, 135, 780, 46, 16, C.amber, C.sandHi); }); // 0.34: it was TREAD QUAKE while the rig had treads
     if (this.state === 'turrets' || (this.state === 'core' && this.rage && this.sigI++ % 2 === 1)) quake();
     else if (this.state === 'systems') this.tell('MORTAR RAIN', 'FLY THROUGH THE GAP', (out) => { this.wp(0, 108, 86, out); }, 1.3, C.orange, () => this.pat.mortar(5, 26, 1.5, 14, C.orange, C.amber));
     else this.tell('BARRAGE WALL', 'FLY THROUGH THE GAP', (out) => { this.wp(0, RIG.mouth.y, RIG.mouth.z - 8, out); }, 1.3, C.magma, () => { this.wp(0, RIG.mouth.y + 34, RIG.mouth.z - 10); this.pat.wall(v1, 9, 5, 120, 8, C.magma); });
@@ -572,10 +583,10 @@ export class ScrapHauler {
     }
   }
 
-  // Treads: crawl back and forth, crush boulders, drag a wake of dust.
+  // 0.34: it walks back and forth on four legs (it rolled on treads until then), and crushes the boulders it treads on.
   private crawl(dt: number): void {
     const w = this.w, fighting = this.state === 'turrets' || this.state === 'systems' || this.state === 'opening' || this.state === 'core';
-    // The rig never drives at the ship: it backs away along its own length from whichever end the ship is at.
+    // The rig never walks at the ship: it backs away along its own length from whichever end the ship is at.
     const dzP = w.flight.pos.z - this.origin.z;
     if (dzP < -60) this.driveDir = 1; else if (dzP > 60) this.driveDir = -1;
     let want = fighting && !this.stag.on ? this.driveDir * (this.rage ? 16 : 8.5) : 0;
@@ -583,30 +594,81 @@ export class ScrapHauler {
     this.driveV += (want - this.driveV) * ease(dt, want * this.driveV < 0 ? 0.3 : 0.9); // brakes hard, pulls away slowly
     this.drive += this.driveV * dt;
     this.origin.z = this.base.z + this.drive;
-    const sp = Math.abs(this.driveV), near = w.flight.pos.distanceTo(this.core.pos) < 1100;
-    if (sp > 1 && near) {
-      // dust off both ends of every pod, heavier behind
-      const dir = Math.sign(this.driveV);
-      for (const sx of [1, -1]) for (const pz of RIG.pod.zs) for (const end of [1, -1]) {
-        if (Math.random() > dt * sp * (end === dir ? 0.5 : 1.6)) continue;
-        const x = this.origin.x + sx * (RIG.pod.x + rand(-13, 13)) * RS, z = this.origin.z + (pz + end * RIG.pod.len / 2) * RS;
-        w.particles.spawn({ x, y: w.ground(x, z) + 2, z, vx: sx * rand(2, 16), vy: rand(6, 20), vz: -dir * rand(4, 18), life: rand(0.9, 1.6), s0: 5, s1: rand(12, 18), c0: C.sandHi, c1: C.desert2, a0: 0.75, a1: 0.04, drag: 0.8 });
+    this.walk(dt);
+    // new boulders are shaken loose once its feet have moved well away
+    for (const r of this.rocks) {
+      if (r.alive) { if (r.grow < 1) { r.grow = Math.min(1, r.grow + dt * 1.2); r.mesh.scale.setScalar(r.s * r.grow); } continue; }
+      if (!fighting) continue;
+      let gap = 1e9; for (const l of this.legs) if (l.sx === r.sx) gap = Math.min(gap, Math.abs(r.lz - this.footZ(l)) - (RIG.leg.foot / 2) * RS);
+      if (gap > 34) { r.alive = true; r.grow = 0.05; r.mesh.visible = true; r.mesh.scale.setScalar(r.s * 0.05); }
+    }
+  }
+  // where a foot stands along the arena, measured from where the rig began
+  private footZ(l: Leg): number { return (l.zc + l.local) * RS + this.drive; }
+  // The gait: a planted foot stays on its spot while the body moves over it; when it has fallen half a stride behind it
+  // is lifted and carried half a stride ahead. Feet go in diagonal pairs, one pair at a time, so two are always down.
+  private walk(dt: number): void {
+    const L = RIG.leg, b = this.drive / RS, v = this.driveV / RS, half = L.stride / 2, moving = Math.abs(v) > 0.4, dir = Math.sign(v);
+    this.idleT = moving ? 0 : this.idleT + dt;
+    const busy = (pair: number) => this.legs.some((l) => l.pair === pair && l.stepping);
+    const lag = (pair: number) => { let m = -1e9; for (const l of this.legs) if (l.pair === pair) m = Math.max(m, -l.local * dir); return m; };
+    for (const l of this.legs) if (!l.stepping) l.local = l.plant - b;
+    const start = (pair: number, to: number, dur: number) => { for (const l of this.legs) if (l.pair === pair) { l.stepping = true; l.k = 0; l.from = l.local; l.to = to; l.dur = dur; } if (this.near) this.w.audio.servo(this.legPos(this.legs[pair], LEGV)); };
+    if (!busy(0) && !busy(1)) {
+      if (moving) {
+        const dur = clamp(0.5 - Math.abs(v) * 0.014, 0.3, 0.5), l0 = lag(0), l1 = lag(1);
+        // whichever pair is further behind goes; from a standstill the first pair goes at once, so that the two fall out of step
+        if (l0 >= half || l1 >= half) start(l0 >= l1 ? 0 : 1, dir * half, dur);
+        else if (Math.abs(l0 - l1) < half * 0.5 && Math.max(l0, l1) > 1) start(l0 >= l1 ? 0 : 1, dir * half, dur);
+      } else if (this.idleT > 0.7) { // standing: bring its feet back under it, a pair at a time
+        for (const pair of [0, 1]) if (this.legs.some((l) => l.pair === pair && Math.abs(l.local) > 3)) { start(pair, 0, 0.5); break; }
       }
     }
-    // boulders under the leading edge burst; new ones are shaken loose once the treads have backed away
-    const fz = (RIG.pod.zs[0] - RIG.pod.len / 2) * RS + this.drive, bz = (RIG.pod.zs[1] + RIG.pod.len / 2) * RS + this.drive;
+    let lifted = 0;
+    for (const l of this.legs) {
+      if (!l.stepping) continue;
+      l.k = Math.min(1, l.k + dt / l.dur);
+      const e = l.k * l.k * (3 - 2 * l.k);
+      l.local = l.from + (l.to - l.from) * e; l.lift = Math.sin(Math.PI * l.k) * L.lift; lifted = Math.max(lifted, l.lift / L.lift);
+      if (l.k >= 1) { l.stepping = false; l.lift = 0; l.plant = b + l.local; this.footfall(l); }
+    }
+    this.bob += (-lifted * 0.9 - this.bob) * ease(dt, 0.12);
+  }
+  private get near(): boolean { return this.w.flight.pos.distanceTo(this.core.pos) < 1100; }
+  private legPos(l: Leg, out: THREE.Vector3): THREE.Vector3 { const x = this.origin.x + l.sx * RIG.leg.footX * RS, z = this.base.z + this.footZ(l); return out.set(x, this.w.ground(x, z), z); }
+  // dust thrown out from under a foot
+  private dust(p: THREE.Vector3, n: number, k = 1): void { const w = this.w; for (let i = 0; i < n; i++) { const a = rand(0, 6.283), sp = rand(8, 22) * k; w.particles.spawn({ x: p.x + Math.cos(a) * 16, y: p.y + 2, z: p.z + Math.sin(a) * 20, vx: Math.cos(a) * sp, vy: rand(5, 16) * k, vz: Math.sin(a) * sp, life: rand(0.8, 1.5), s0: 5, s1: rand(12, 18), c0: C.sandHi, c1: C.desert2, a0: 0.7, a1: 0.04, drag: 0.9 }); } }
+  // The ground stomp: the whole machine drops on its legs and the shockwave goes out from under it.
+  private stomp(): void { this.bob = -3.2; for (const l of this.legs) this.dust(this.legPos(l, LEGV), 14, 1.8); this.w.audio.slam(this.core.pos); }
+  // A foot comes down: dust, the thud of it, and any boulder under it bursts.
+  private footfall(l: Leg): void {
+    const w = this.w, p = this.legPos(l, LEGV), near = this.near, fz = this.footZ(l);
+    this.steps++;
+    if (near) { this.dust(p, 10); w.audio.step(p); if (w.flight.pos.distanceTo(p) < 420) w.shake(0.16); }
     for (const r of this.rocks) {
-      const gap = r.front ? fz - r.lz : r.lz - bz; // how far the tread still is from the boulder
-      if (r.alive) {
-        if (r.grow < 1) { r.grow = Math.min(1, r.grow + dt * 1.2); r.mesh.scale.setScalar(r.s * r.grow); }
-        if (gap < r.s * 0.3) {
-          r.alive = false; r.mesh.visible = false; this.crushed++;
-          const p = r.mesh.position;
-          for (let i = 0; i < 9; i++) w.particles.spawn({ x: p.x + rand(-3, 3), y: p.y + 2, z: p.z + rand(-3, 3), vx: rand(-45, 45), vy: rand(20, 70), vz: rand(-45, 45), life: rand(0.7, 1.3), s0: rand(1.6, r.s * 0.4), s1: 1, c0: i % 2 ? C.rust2 : C.desert, grav: 120, drag: 0.4 });
-          for (let i = 0; i < 5; i++) w.particles.spawn({ x: p.x, y: p.y + 2, z: p.z, vx: rand(-14, 14), vy: rand(6, 16), vz: rand(-14, 14), life: 1.3, s0: 6, s1: 15, c0: C.sandHi, c1: C.desert2, a0: 0.8, a1: 0.05, drag: 1 });
-          if (near) { w.audio.crush(p); if (w.flight.pos.distanceTo(p) < 420) w.shake(0.25); }
-        }
-      } else if (gap > 34 && fighting) { r.alive = true; r.grow = 0.05; r.mesh.visible = true; r.mesh.scale.setScalar(r.s * 0.05); }
+      if (!r.alive || r.sx !== l.sx || Math.abs(r.lz - fz) > (RIG.leg.foot / 2) * RS + r.s * 0.3) continue;
+      r.alive = false; r.mesh.visible = false; this.crushed++;
+      const q = r.mesh.position;
+      for (let i = 0; i < 9; i++) w.particles.spawn({ x: q.x + rand(-3, 3), y: q.y + 2, z: q.z + rand(-3, 3), vx: rand(-45, 45), vy: rand(20, 70), vz: rand(-45, 45), life: rand(0.7, 1.3), s0: rand(1.6, r.s * 0.4), s1: 1, c0: i % 2 ? C.rust2 : C.desert, grav: 120, drag: 0.4 });
+      for (let i = 0; i < 5; i++) w.particles.spawn({ x: q.x, y: q.y + 2, z: q.z, vx: rand(-14, 14), vy: rand(6, 16), vz: rand(-14, 14), life: 1.3, s0: 6, s1: 15, c0: C.sandHi, c1: C.desert2, a0: 0.8, a1: 0.05, drag: 1 });
+      if (near) { w.audio.crush(q); if (w.flight.pos.distanceTo(q) < 420) w.shake(0.25); }
+    }
+  }
+  // Each leg reaches from its hip to wherever its foot is, with the knee held up and out to the side.
+  private poseLegs(): void {
+    const L = RIG.leg, a = L.thigh, c = L.shin;
+    for (const l of this.legs) {
+      const hx = l.sx * L.hipX, hy = L.hipY, ax = l.sx * L.footX, ay = L.ankle + l.lift - this.bob / RS, az = l.zc + l.local; // the foot stays on the ground while the hull dips
+      LA.set(ax - hx, ay - hy, az - l.zc);
+      const d = clamp(LA.length(), Math.abs(a - c) + 0.5, a + c - 0.2); LA.normalize();
+      LB.set(l.sx * 0.5, 0.85, l.front ? -0.14 : 0.14); LB.addScaledVector(LA, -LB.dot(LA)).normalize(); // which way the knee is held
+      const ca = clamp((a * a + d * d - c * c) / (2 * a * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+      LC.copy(LA).multiplyScalar(ca).addScaledVector(LB, sa); // from the hip toward the knee
+      l.thigh.position.set(hx, hy, l.zc); l.thigh.quaternion.setFromUnitVectors(DOWN, LC);
+      const kx = hx + LC.x * a, ky = hy + LC.y * a, kz = l.zc + LC.z * a;
+      LC.set(ax - kx, ay - ky, az - kz).normalize();
+      l.shin.position.set(kx, ky, kz); l.shin.quaternion.setFromUnitVectors(DOWN, LC);
+      l.foot.position.set(ax, ay, az); l.foot.rotation.x = l.stepping ? (l.to - l.from) * 0.012 * Math.sin(Math.PI * l.k) : 0;
     }
   }
 

@@ -8,7 +8,7 @@ import { Audio, MUSIC_TEST, SOUND_TEST, VOICE_TEST } from './audio';
 import { spoken } from './audio/lines';
 import { REC } from './audio/recorded';
 import { ALT, ArmId, GUNS, RANKS, RES_PRESETS, TUNE, rankOfArm } from './config';
-import { ChaseCamera, VIEWS } from './game/camera';
+import { ChaseCamera, SEAT, VIEWS, cockpitShot } from './game/camera';
 import { Controls, Input } from './game/input';
 import { World } from './game/world';
 import type { Phase } from './game/briefing';
@@ -27,6 +27,8 @@ import { COL, Hud } from './ui/hud';
 import { Menu, drawMenu, updateMenu } from './ui/menus';
 import { ART, ArtKey, GALLERY, GalleryItem, WORLD_ART, preload } from './assets';
 import { MOUTH, mouthShape, portrait, tvFace } from './ui/portraits';
+import { still, stillFrame, stillPan } from './ui/stills';
+import { STILL_DATA } from './ui/stilldata';
 import { AnimeUI, Card } from './ui/anime';
 import { fit } from './render/fit';
 import { XBOX, XboxHelp } from './xbox';
@@ -36,7 +38,7 @@ const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const AUTO_GFX = !TEST || params.has('autogfx'); // the tests' software renderer is slow by nature, so they ask for this
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.33';
+export const VERSION = '0.34';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -742,7 +744,7 @@ class Game {
     this.audio.start();
     // Koran starts off the hangar pad the first time (restarts go straight in); the other worlds are dropped onto
     const onPad = !fromCheckpoint && this.mode === 'menu' && this.level === 'koran' && !other;
-    const launch = () => { if (onPad) { this.world.startLaunch(); if (this.world.launch) this.world.step(0, ZERO); } };
+    const launch = () => { if (onPad) { this.world.startSeat(); if (this.world.seat) this.world.step(0, ZERO); } }; // 0.34: the cockpit close-up comes first, and the launch follows it
     // with the painted screens the prologue is a cutscene and the briefing screen stands for the map and dossier pages,
     // so only the fly-over of the world (and the drop onto it) is left of the old intro
     const s = this.settings, first = this.level === 'koran' && !s.prologueSeen && !this.ui.on;
@@ -814,7 +816,7 @@ class Game {
           let c = w.complete || w.failed ? ZERO : inp.controls();
           if (w.brief && inp.click && inp.device === 'touch') c = { ...c, fire: true }; // a tap anywhere moves the intro on
           w.step(dt, c);
-          if (w.flight.boosting && w.playerAlive && !w.launch && !w.cine && !w.brief) this.chase.shake = Math.max(this.chase.shake, 0.2); // the airframe hums under boost
+          if (w.flight.boosting && w.playerAlive && !w.launch && !w.seat && !w.cine && !w.brief) this.chase.shake = Math.max(this.chase.shake, 0.2); // the airframe hums under boost
         }
       } else if (this.menu && this.endShown && !this.frozen) {
         w.step(dt, ZERO); // the world keeps moving behind the results
@@ -880,7 +882,7 @@ class Game {
     else if (w.rails) { px.shadowFocus = this.shFocus.set(w.route(P.z + 150).cx, P.y - 20, P.z + 150); px.shadowR = 300; }
     else { const o = w.boss.origin; px.shadowFocus = this.shFocus.set((P.x + o.x) / 2, (P.y + o.y) / 2, (P.z + o.z) / 2); px.shadowR = 440; }
     w.amb.quiet = this.mode !== 'play';
-    w.look.close = this.mode !== 'play' || !!w.brief || !!w.cine || !!w.launch; // 0.24 (S7): the fine detail is for close-ups
+    w.look.close = this.mode !== 'play' || !!w.brief || !!w.cine || !!w.launch || !!w.seat; // 0.24 (S7): the fine detail is for close-ups
     const mi = this.mode === 'play' ? w.mirror() : null;
     px.mirrorY = mi ? mi.y : null; px.mirrorTer = !!mi && mi.ter;
     shared.uSkyFar.value = this.mode === 'play' ? P.z : 0;
@@ -923,6 +925,7 @@ class Game {
       return;
     }
     if (w.brief) { w.brief.camera(this.cam); this.wasCine = true; return; }
+    if (w.seat) { const t = w.seat.t; if (t < SEAT.cut) cockpitShot(this.cam, w.flight, 0, t / SEAT.cut); else cockpitShot(this.cam, w.flight, 1, (t - SEAT.cut) / (SEAT.len - SEAT.cut)); this.wasCine = true; return; }
     if (w.launch) { this.launchCamera(w.launch.t); this.wasCine = true; return; }
     if (w.cine) { this.introCamera(w.cine.t); this.wasCine = true; return; }
     if (this.wasCine) { this.wasCine = false; this.cam.up.set(0, 1, 0); this.chase.snap(w.flight); }
@@ -1009,10 +1012,10 @@ class Game {
     } else {
       if (!this.endShown) {
         if (w.brief) drawBrief(h, w, this.input, this.t, { cleared: this.settings.cleared, logo: this.logo });
-        else if (w.launch) h.launch(w, this.input, this.t); else if (w.cine) h.intro(w, this.input, this.t); else { if (this.cockpit) h.cockpit(w.flight); h.flight(w, this.cam, this.input, this.t); }
+        else if (w.launch || w.seat) h.launch(w, this.input, this.t); else if (w.cine) h.intro(w, this.input, this.t); else { if (this.cockpit) h.cockpit(w.flight); h.flight(w, this.cam, this.input, this.t); }
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
-        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch && !w.brief) {
+        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch && !w.seat && !w.brief) {
           const d = this.input.device;
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']
             : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT RED BRACKETS   TAP ROLL TO BARREL ROLL']
@@ -1043,7 +1046,7 @@ function boot(): void {
         game, world: game.world, input: game.input,
         story: { STORY, ARCHIVE, PROLOGUE, WINGMEN, MOMENTS },
         far: { far, ins, old, LEN, CUTS, ARENA_K },
-        art: { ART, GALLERY, portrait, tvFace, mouthShape, MOUTH },
+        art: { ART, GALLERY, portrait, tvFace, mouthShape, MOUTH, still, stillFrame, stillPan, STILL_DATA },
         sound: { spoken, REC },
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames

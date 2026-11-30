@@ -13,6 +13,20 @@ const d0 = new THREE.Vector3(), d1 = new THREE.Vector3();
 // 0.31: the close-up no longer turns the camera towards the blast (closeTurn was 0.5): that swung the ship off to one side.
 export const CAM_MOVES = { bank: 4.5, bankAt: 80, boostBack: 5, closeLife: 0.8, closeFov: 12, closeTurn: 0 };
 
+// 0.34: the cockpit close-up. Two set-ups on Nero in his seat, measured from the middle of the ship in its own
+// axes (x to its left, y up, z ahead): 0 = over the nose from his left, looking back at him; 1 = in close and head on, through the front hoop of the canopy.
+// k runs 0 to 1 through the shot, and the camera eases in a little as it does.
+export const SEAT = { len: 3.0, cut: 1.55, head: [0, 1.36, 2.1], drop: 1.3 }; // seconds on the pad, when it cuts to the second set-up, where his head is, seconds of it at the start of a drop
+export function cockpitShot(c: THREE.PerspectiveCamera, fl: Flight, shot: number, k: number): void {
+  const e = k * k * (3 - 2 * k);
+  if (shot === 0) d0.set(1.7 - 0.4 * e, 2.0 - 0.15 * e, 6.2 - 0.9 * e); else d0.set(0.5 - 0.15 * e, 1.6, 5.7 - 0.5 * e);
+  c.position.copy(d0.applyQuaternion(fl.q).add(fl.pos));
+  c.up.copy(d1.set(0, 1, 0).applyQuaternion(fl.q));
+  c.lookAt(d0.set(SEAT.head[0], SEAT.head[1], SEAT.head[2]).applyQuaternion(fl.q).add(fl.pos));
+  const fov = shot === 0 ? 17 : 20;
+  if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); }
+}
+
 // The three views the pilot can switch between while flying.
 export const VIEWS = ['CHASE', 'FAR', 'COCKPIT'];
 export const VIEW = { far: { dist: 1.7, height: 1.6 }, cockpit: { fwd: 1.5, up: 2.9, fov: 6 } };

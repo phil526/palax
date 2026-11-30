@@ -3,6 +3,7 @@ import { TUNE, WEAPON } from '../config';
 import { BOMB_BOXES, POWER_SEGS, SUNLANCE_SCALE } from '../entities/sunlance';
 import type { LevelId } from '../level/level';
 import { C } from '../palette';
+import { SEAT } from './camera';
 import { clamp, rand } from './types';
 import { level } from './upgrades';
 import type { World } from './world';
@@ -29,6 +30,7 @@ export class ShipLook {
   worst = 1; patched = false;
   flinch = 0; flash = 0; flashCol = C.orange;
   gear = 0; canopy = 0; brake = 0;
+  visorUp = 0;                   // 0.34: his visor is lifted (the close-up on the pad)
   close = false;                 // the camera is close (hangar, cutscenes): the fine detail is drawn
   lookK = 0; lookYaw = 0; lookPitch = 0;
   ripple = { t: 0, dir: new THREE.Vector3(0, 0, 1) };
@@ -68,6 +70,9 @@ export class ShipLook {
     const k = clamp(size / 12, 0.35, 1) * (1 - 0.5 * d / SHIP_LOOK.visorRange);
     if (k > this.flash) { this.flash = k; this.flashCol = c; }
   }
+
+  // 0.34: his visor lights up cyan for a moment, as the ship's systems come on
+  glint(): void { this.flash = 0.9; this.flashCol = C.cyan; }
 
   // ---- every frame, after the ship itself has been posed ----
   update(dt: number): void {
@@ -152,12 +157,12 @@ export class ShipLook {
     r.brakeL.rotation.y = -this.brake * L.brake; r.brakeR.rotation.y = this.brake * L.brake;
     r.vaneL.rotation.x = clamp(pi * 0.35 + ri * 0.15, -0.45, 0.45); r.vaneR.rotation.x = clamp(pi * 0.35 - ri * 0.15, -0.45, 0.45);
     r.canL.rotation.x = clamp(-pi * 0.5 + ri * 0.25, -0.55, 0.55); r.canR.rotation.x = clamp(-pi * 0.5 - ri * 0.25, -0.55, 0.55);
-    this.gear = to(this.gear, w.launch && w.launch.t < 1.7 ? 1 : 0, 2.2);
-    this.canopy = to(this.canopy, 0, 1.6);
+    this.gear = to(this.gear, (w.launch && w.launch.t < 1.7) || w.seat ? 1 : 0, 2.2);
+    this.canopy = w.seat ? to(this.canopy, w.seat.t < 0.9 ? 1 : 0, 1.35) : to(this.canopy, 0, 1.6); // 0.34: in the close-up it stays up a moment, then comes down slowly
     this.pose();
 
     // S7: the fine detail is only drawn when the camera is close
-    for (const m of r.fine) m.visible = this.close;
+    for (const m of r.fine) m.visible = this.close; for (const m of r.neroFine) m.visible = this.close;
 
     // S8: a ripple round the shield from where a hit landed
     this.rippleStep(dt);
@@ -168,12 +173,19 @@ export class ShipLook {
       v.copy(tg.pos).sub(fl.pos).applyQuaternion(q.copy(fl.q).invert());
       this.lookYaw = clamp(Math.atan2(v.x, v.z), -1.1, 1.1); this.lookPitch = clamp(-Math.atan2(v.y, Math.hypot(v.x, v.z)), -0.5, 0.5);
     }
-    this.lookK = to(this.lookK, tg && alive ? 1 : 0, 5);
+    // 0.34: in the cockpit close-up he checks his panel, then looks up into the camera, then ahead
+    const seatT = w.seat ? w.seat.t : w.brief && w.brief.phase === 'drop' && w.brief.t < SEAT.drop ? 1.2 + w.brief.t : -1;
+    if (seatT >= 0) { this.lookYaw = to(this.lookYaw, seatT > 1.6 && seatT < 2.6 ? 0.12 : seatT < 1.6 ? 0.3 : 0, 2.6); this.lookPitch = to(this.lookPitch, seatT < 1.0 ? 0.28 : 0, 1.2); }
+    this.lookK = to(this.lookK, (tg && alive) || seatT >= 0 ? 1 : 0, 5);
     this.flinch = Math.max(0, this.flinch - dt / L.flinch);
     const k = this.lookK, fk = this.flinch * this.flinch;
     r.head.rotation.set(r.head.rotation.x * (1 - k) + this.lookPitch * k + fk * 0.5, r.head.rotation.y * (1 - k) + this.lookYaw * k, 0);
     r.head.position.y = (1.98 - fk * 0.16) * s;
     r.torso.visible = r.head.visible;
+    // 0.34: in the close-up on the pad his visor is up until the ship's systems come on, and the glass is drawn thinner so that he shows through it
+    this.visorUp = to(this.visorUp, w.seat && w.seat.t < 1.95 ? 1 : 0, 9);
+    r.visor.position.set(0, this.visorUp * 0.3 * s, this.visorUp * 0.03 * s);
+    r.glassMat.uniforms.uDither.value = seatT >= 0 ? 0.13 : 0.3;
     r.visorMat.uniforms.uDither.value = 0.4 + this.flash * 0.6; r.visorMat.uniforms.uFlash.value = clamp(this.flash * 1.2, 0, 1);
     (r.visorMat.uniforms.uFlashCol.value as THREE.Color).setHex(this.flash > 0.6 ? C.pale : this.flashCol);
   }
@@ -191,7 +203,7 @@ export class ShipLook {
     this.gear = 1; this.canopy = 1; this.heat = 0; this.brake = 0; this.flash = 0; this.flinch = 0; this.lookK = 0; this.ripple.t = 0;
     this.pose();
     for (const m of [...r.holes, ...r.patch, r.crack, r.hotL, r.hotR, r.power, r.burnL, r.burnR]) m.visible = false;
-    for (const m of r.fine) m.visible = true;
+    for (const m of r.fine) m.visible = true; for (const m of r.neroFine) m.visible = true;
     r.torso.visible = false; r.land.visible = true;
     r.brakeL.rotation.y = r.brakeR.rotation.y = 0;
     r.bombs.geometry.setDrawRange(0, clamp(WEAPON.bombStart + level(w.up, 'bay'), 0, 3) * BOMB_BOXES * 36);

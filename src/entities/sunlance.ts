@@ -226,6 +226,40 @@ export function neroHead(): VoxModel {
   return m;
 }
 
+// 0.34: what a close-up shows of Nero (a suggestion, after the cockpit painting): a white flight helmet with an
+// orange stripe and earphones over his head, a rim round the visor, a nose, a mouth, a chin strap and a boom
+// microphone. It sits on the plain head and is only drawn when the camera is near.
+export function neroHeadFine(): VoxModel {
+  const m = new VoxModel(), B = (x: number, y: number, z: number, w: number, h: number, d: number, col: number, emi = false) => m.box(x, y, z, w, h, d, col, emi, false),
+    Y = (x: number, y: number, z: number, w: number, h: number, d: number, col: number, emi = false) => m.sym(x, y, z, w, h, d, col, emi, false);
+  B(0, 0.86, -0.05, 1.04, 0.3, 1.02, C.white); B(0, 1.04, -0.06, 0.88, 0.08, 0.86, C.white); B(0, 0.9, 0.44, 0.96, 0.2, 0.08, C.white); // the dome and its brow
+  B(0, 0.42, -0.4, 1.04, 0.6, 0.3, C.white); Y(0.48, 0.42, -0.08, 0.1, 0.6, 0.6, C.white); // the back and the sides
+  B(0, 0.12, -0.42, 0.9, 0.1, 0.26, C.gunmetal); // the neck seal
+  B(0, 1.09, -0.06, 0.22, 0.03, 0.84, C.orange); B(0, 0.93, 0.485, 0.22, 0.16, 0.02, C.orange); B(0, 0.5, -0.555, 0.22, 0.5, 0.02, C.orange); // the stripe over the crown
+  Y(0.535, 0.84, -0.06, 0.02, 0.07, 0.8, C.orange); Y(0.3, 1.085, -0.06, 0.06, 0.02, 0.6, C.steel);
+  Y(0.56, 0.44, 0.02, 0.08, 0.3, 0.3, C.steel); Y(0.61, 0.44, 0.02, 0.03, 0.14, 0.14, C.orange); Y(0.61, 0.44, 0.02, 0.04, 0.05, 0.05, C.cyan, true); // earphones, each with a light
+  B(0, 0.71, 0.49, 0.94, 0.05, 0.07, C.steel); Y(0.45, 0.56, 0.47, 0.06, 0.3, 0.1, C.steel); B(0, 0.41, 0.49, 0.6, 0.03, 0.05, C.gunmetal); // the rim round the visor
+  B(0, 0.4, 0.47, 0.14, 0.12, 0.1, C.skin); B(0, 0.345, 0.5, 0.2, 0.03, 0.04, C.shadow); B(0, 0.27, 0.495, 0.26, 0.03, 0.03, C.shadow); // nose, its shadow, mouth
+  B(0, 0.22, 0.5, 0.5, 0.06, 0.04, C.navy); Y(0.3, 0.3, 0.47, 0.12, 0.16, 0.06, C.navy); // the beard round the mouth
+  B(0, 0.52, 0.455, 0.14, 0.14, 0.05, C.skin); Y(0.17, 0.52, 0.476, 0.08, 0.08, 0.02, C.shadow); Y(0.18, 0.62, 0.47, 0.24, 0.04, 0.04, C.navy); // the bridge of his nose between two eyes, their pupils, his brows
+  B(0, 0.245, 0.505, 0.2, 0.03, 0.03, C.skin); // his lower lip
+  Y(0.41, 0.2, 0.3, 0.05, 0.3, 0.08, C.gunmetal); B(0, 0.06, 0.36, 0.5, 0.05, 0.1, C.gunmetal); // chin strap
+  B(0.36, 0.25, 0.5, 0.26, 0.04, 0.04, C.gunmetal); B(0.2, 0.25, 0.56, 0.1, 0.08, 0.06, C.shadow); B(0.5, 0.3, 0.42, 0.04, 0.14, 0.16, C.gunmetal); // boom microphone
+  return m;
+}
+// The same for what is round him: a collar ring, shoulder straps and a buckle, the seat's headrest, and a sight on the coaming.
+export function neroTorsoFine(): VoxModel {
+  const m = new VoxModel(), B = (x: number, y: number, z: number, w: number, h: number, d: number, col: number, emi = false) => m.box(x, y, z, w, h, d, col, emi, false),
+    Y = (x: number, y: number, z: number, w: number, h: number, d: number, col: number, emi = false) => m.sym(x, y, z, w, h, d, col, emi, false);
+  B(0, 2.44, 3.72, 0.9, 0.08, 0.8, C.steel); // collar ring
+  Y(0.42, 2.1, 4.17, 0.16, 0.5, 0.04, C.navy); B(0, 1.98, 4.18, 0.3, 0.2, 0.05, C.gunmetal); B(0, 1.98, 4.21, 0.1, 0.08, 0.02, C.cyan, true); // straps, buckle and its light
+  Y(0.7, 2.28, 3.7, 0.2, 0.14, 0.86, C.orange); Y(0.7, 2.2, 3.7, 0.24, 0.04, 0.9, C.white); // shoulder pads
+  B(0, 2.5, 3.02, 1.2, 1.3, 0.24, C.graphite); B(0, 3.0, 3.06, 0.9, 0.3, 0.2, C.gunmetal); Y(0.5, 2.6, 3.16, 0.1, 0.9, 0.06, C.orange); // the seat and its headrest
+  B(0, 2.14, 5.9, 0.7, 0.04, 0.04, C.cyan, true); Y(0.36, 2.04, 5.9, 0.04, 0.24, 0.04, C.gunmetal); // a sight on the coaming, low enough to leave his face clear
+  Y(0.5, 1.86, 5.2, 0.16, 0.1, 0.5, C.gunmetal); Y(0.5, 1.93, 5.3, 0.06, 0.04, 0.1, C.amber, true); // side consoles with a lamp each
+  return m;
+}
+
 // Cannons for the three levels: twin, wide spread, heavy.
 export function sunlanceGuns(level: number): VoxModel {
   const m = new VoxModel(), x = 4.6, y = -1.1;
@@ -498,10 +532,11 @@ export interface SunlanceRig {
   hotL: THREE.Mesh; hotR: THREE.Mesh; hotMat: THREE.ShaderMaterial; bombs: THREE.Mesh; // weapons
   coils: THREE.Mesh; coilMat: THREE.ShaderMaterial; power: THREE.Mesh; powerMat: THREE.ShaderMaterial; // charge
   burnL: THREE.Mesh; burnR: THREE.Mesh; // afterburner cones
-  land: THREE.Mesh; neroMat: THREE.ShaderMaterial; visor: THREE.Mesh; visorMat: THREE.ShaderMaterial; // lights, and Nero
+  land: THREE.Mesh; neroMat: THREE.ShaderMaterial; visor: THREE.Mesh; visorMat: THREE.ShaderMaterial; glassMat: THREE.ShaderMaterial; // lights, and Nero
   brakeL: THREE.Mesh; brakeR: THREE.Mesh; vaneL: THREE.Mesh; vaneR: THREE.Mesh; canL: THREE.Mesh; canR: THREE.Mesh;
   gear: THREE.Mesh; canopy: THREE.Group; // the canopy carries the glass, its frame and its cracks
   fine: THREE.Mesh[]; // close-up detail
+  neroFine: THREE.Mesh[]; // 0.34: Nero's helmet and the fittings round him, for a close-up
   shellBase: Float32Array; // the shield's panels at rest, for the ripple
 }
 
@@ -542,6 +577,9 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
   const visorMat = voxMaterial({ unlit: true, glow: 0.4 });
   visorMat.uniforms.uDither.value = 0.4;
   const visor = new VoxModel().box(0, 0.56, 0.47, 0.84, 0.26, 0.06, C.amber, true, false).mesh(visorMat, s); head.add(visor);
+  // 0.34: his helmet and the fittings round him, drawn only for a close-up
+  const headFine = neroHeadFine().mesh(neroMat, s); headFine.visible = false; head.add(headFine);
+  const torsoFine = neroTorsoFine().mesh(neroMat, s); torsoFine.visible = false; torso.add(torsoFine);
   // the canopy lifts about a hinge behind the seat (S6): the glass, its hoops, and the cracks it picks up (S1)
   const HINGE = [0, 1.8 * s, 2.2 * s];
   const canopy = new THREE.Group(); canopy.position.set(HINGE[0], HINGE[1], HINGE[2]); tilt.add(canopy);
@@ -625,8 +663,8 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
     engineL: new THREE.Vector3(2.7 * s, 0, -12.6 * s), engineR: new THREE.Vector3(-2.7 * s, 0, -12.6 * s),
     gunL: new THREE.Vector3(4.6 * s, -1.1 * s, GUN_MUZZLE[0] * s), gunR: new THREE.Vector3(-4.6 * s, -1.1 * s, GUN_MUZZLE[0] * s),
     tipPosL: new THREE.Vector3(tipX * s, -0.2 * s, tipZ * s), tipPosR: new THREE.Vector3(-tipX * s, -0.2 * s, tipZ * s),
-    holes, patch, crack, hotL, hotR, hotMat, bombs, coils, coilMat, power, powerMat, burnL, burnR, land, neroMat, visor, visorMat,
-    brakeL, brakeR, vaneL, vaneR, canL, canR, gear, canopy, fine: [fineB, fineL, fineR],
+    holes, patch, crack, hotL, hotR, hotMat, bombs, coils, coilMat, power, powerMat, burnL, burnR, land, neroMat, visor, visorMat, glassMat,
+    brakeL, brakeR, vaneL, vaneR, canL, canR, gear, canopy, fine: [fineB, fineL, fineR], neroFine: [headFine, torsoFine],
     shellBase: Float32Array.from((shell.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array),
   };
 }

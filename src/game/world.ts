@@ -1,3 +1,4 @@
+import { SEAT } from './camera';
 import * as THREE from 'three';
 import { ARENA, ARENA_WAVES, ArmId, BOMBAIM, CHAIN, FIGHT, LEADER, MOD, MULTI, PLAYER, POWER, ENTRY, FIRE, FLOOR, TORPEDO, TUNE, WEAPON, WINDOW } from '../config';
 import { C } from '../palette';
@@ -131,6 +132,7 @@ export class World {
   // menu turntable, launch from the pad, victory lap
   turntable: THREE.Mesh; private turn = 0.6;
   launch: { t: number; dur: number } | null = null;
+  seat: { t: number; dur: number } | null = null; // 0.34: the cockpit close-up that comes before the launch
   private lapT = 0;
   onShake: (a: number) => void = () => {};
 
@@ -241,6 +243,7 @@ export class World {
   // Where there is a recording the line is spoken too (src/audio/recorded.ts), and a line that
   // comes up while another is still being spoken waits its turn rather than cutting it off.
   radioWho = ''; radioLines: string[] = []; radioT = 0; private radioDone = new Set<string>();
+  still: { key: string; age: number; left: number; enemy: boolean } | null = null; // 0.34: the story picture that is up on the flight screen
   radioAge = 0; radioTalk = 0; // 0.33: how long this message has been on, and how long it takes to say (the mouth moves for that long)
   private radioBusy = 0; private radioQ: { who: string; lines: string[]; t: number; age: number }[] = [];
   // A line on the radio. While one is being spoken the next waits its turn; one that cannot wait
@@ -257,14 +260,22 @@ export class World {
     this.radioWho = who; this.radioLines = lines; this.radioT = Math.max(t, len + 0.4); this.radioBusy = len > 0 ? len + 0.3 : 0;
     this.radioAge = 0; this.radioTalk = len > 0 ? len : Math.min(Math.max(1, t - 0.8), 0.5 + lines.join(' ').length * 0.062);
     this.audio.radio();
+    // 0.34: one of the things said at a set place on the way brings its picture up with it, and the wingman's answer keeps it up
+    const list = MOMENTS[this.def.id] ?? [], mi = list.findIndex((m) => m.lines === lines || m.reply === lines);
+    if (mi >= 0) {
+      const key = this.def.id + mi, hold = this.radioT + 0.6;
+      if (this.still && this.still.key === key && this.still.left > 0.3) this.still.left = Math.max(this.still.left, hold);
+      else this.still = { key, age: 0, left: hold, enemy: list[mi].who === 'villain' };
+    }
   }
   private radioTick(dt: number): void {
     this.radioT = Math.max(0, this.radioT - dt); this.radioBusy = Math.max(0, this.radioBusy - dt); this.radioAge += dt;
+    if (this.still) { this.still.age += dt; this.still.left -= dt; if (this.still.left <= 0) this.still = null; }
     for (const q of this.radioQ) q.age += dt;
     while (this.radioQ.length && this.radioQ[0].age > 9) this.radioQ.shift(); // too late to be worth saying
     if (this.radioBusy <= 0 && this.radioQ.length) { const q = this.radioQ.shift()!; this.radioNow(q.who, q.lines, q.t); }
   }
-  private radioOff(): void { this.radioT = 0; this.radioBusy = 0; this.radioQ.length = 0; this.audio.hush(); }
+  private radioOff(): void { this.radioT = 0; this.radioBusy = 0; this.radioQ.length = 0; this.still = null; this.audio.hush(); }
 
   // ---- set-up ---------------------------------------------------------------
   reset(fromCheckpoint: boolean): void {
@@ -294,7 +305,7 @@ export class World {
     if (!keep) { this.introSeen = false; this.rolls = 0; this.deflects = 0; this.rollHints = 0; }
     this.rollHintT = 0;
     this.neroMesh.visible = false; this.rig.head.visible = true; // aboard
-    this.cine = null; this.launch = null; if (this.brief) this.audio.music(null); this.brief = null; this.briefEnd = null; this.lapT = 0; this.tipInit = false; this.boostFlare = 0;
+    this.cine = null; this.launch = null; this.seat = null; if (this.brief) this.audio.music(null); this.brief = null; this.briefEnd = null; this.lapT = 0; this.tipInit = false; this.boostFlare = 0;
     this.arena.reset();
     this.boss.reset(keep && this.introSeen);
     Object.assign(this.fight, { on: false, t: 0, hurt: 0, phases: 0, clean: 0, parts: 0, returned: 0, bonus: 0 }); this.stats.fight = 0;
@@ -633,7 +644,7 @@ export class World {
   private tune(): void {
     const a = this.audio;
     if (this.brief) { this.tuneOn = null; this.tuneWant = null; return; }
-    const id = this.def.id, want = this.launch || this.complete || this.failed || !this.playerAlive ? null
+    const id = this.def.id, want = this.launch || this.seat || this.complete || this.failed || !this.playerAlive ? null
       : this.cine || !this.rails ? 'tuneBoss' : 'tune' + id[0].toUpperCase() + id.slice(1);
     this.tuneWant = want;
     if (want === this.tuneOn && !(want && a.ctx && a.playing !== want && a.has(want))) return;
@@ -651,6 +662,7 @@ export class World {
     this.audio.ambience(this.storm, 1);
     this.tune();
     if (this.brief) { this.stepBrief(dt, c); return; }
+    if (this.seat) { this.stepSeat(dt, c); return; }
     if (this.launch) { this.stepLaunch(dt, c); return; }
     if (this.cine) { this.stepIntro(dt, c); return; }
     if (this.playerAlive && this.freezePlayer) {
@@ -707,7 +719,7 @@ export class World {
     this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioTick(dt);
     if (this.completeT >= 0) { this.completeT -= dt; if (this.completeT < 0) this.complete = true; }
     this.audio.engine(this.flight.speed * (this.rails ? 1.7 : 1), this.flight.boosting, this.playerAlive);
-    // the motors of whatever is nearest, and the rig's furnace and treads
+    // the motors of whatever is nearest, and the rig's furnace and drive
     const rig = this.boss.active && this.boss.state !== 'dead' && this.boss.state !== 'dormant';
     this.audio.enemies(this.enemies, dt, rig ? this.boss.core.pos : null, this.boss.hum);
     if (this.playerAlive && this.hp < 30 && !this.complete) this.audio.alarm(dt);
@@ -1697,7 +1709,7 @@ export class World {
   // ---- menu: the ship turns on the pad's turntable ----------------------------------------------
   menuPose(): void {
     const pad = this.level.padPos;
-    this.launch = null;
+    this.launch = null; this.seat = null;
     this.refit();
     this.flight.place(pad.x, pad.y + PAD_REST, pad.z, this.turn, 0, 0, 0);
     this.rig.root.visible = true; this.turntable.rotation.y = this.turn;
@@ -1744,7 +1756,7 @@ export class World {
     this.fx.update(dt);
     this.particles.update(dt);
     this.syncShip(dt);
-    this.radioT = 0; this.radioBusy = 0; this.radioQ.length = 0; this.bannerT = 0; this.noticeT = 0; this.hurtFlash = 0;
+    this.radioT = 0; this.radioBusy = 0; this.radioQ.length = 0; this.still = null; this.bannerT = 0; this.noticeT = 0; this.hurtFlash = 0;
     const drop = !b.done && b.phase === 'drop';
     this.audio.engine(drop ? 200 : 0, drop && this.flight.boosting, drop);
     if (b.done) {
@@ -1759,10 +1771,38 @@ export class World {
   // ---- launch: spool up on the pad, lift, and away down the canyon ------------------------------
   skipLaunch = false; // tests
   chargeFree = false; // tests: the charge shot is built in, as it was before 0.30
-  startLaunch(): void {
+  // 0.34: the cockpit close-up (asked for by Philip). Before the launch the camera goes to Nero in his seat: over the
+  // nose as the canopy comes down over him, then in close and head on as he drops his visor and it lights. Nothing
+  // is said in it; fire skips it and the launch with it. Otherwise the launch follows as it always did.
+  startSeat(): void {
+    if (this.skipLaunch) return;
+    this.seat = { t: 0, dur: SEAT.len };
+    this.look.gear = 1; this.look.canopy = 1;
+    this.turntable.rotation.y = this.turn;
+    this.particles.clear();
+  }
+  private stepSeat(dt: number, c: Controls): void {
+    const S = this.seat!, fl = this.flight, pad = this.level.padPos, t0 = S.t;
+    S.t += dt;
+    if (S.t > 0.5 && (c.fire || c.missile || c.bomb)) { this.seat = null; this.look.canopy = 0; this.startLaunch(true); if (this.launch) this.launch.t = this.launch.dur; return; } // fire skips the close-up and the launch after it
+    const t = S.t, at = (x: number) => t0 < x && t >= x;
+    fl.place(pad.x, pad.y + PAD_REST, pad.z, this.turn, 0, 0, 0);
+    fl.boosting = false; fl.braking = false; fl.throttleIn = 0; fl.speed = 0;
+    if (at(0.9)) this.audio.servo();              // the canopy starts down
+    if (at(1.65)) this.audio.clank();             // and locks
+    if (at(2.0)) { this.look.glint(); this.audio.lockOn(); } // his visor lights as the ship's systems come up
+    this.effects(dt);
+    this.fx.update(dt);
+    this.particles.update(dt);
+    this.syncShip(dt);
+    this.radioTick(dt); this.bannerT = Math.max(0, this.bannerT - dt);
+    this.audio.engine(8 + 30 * clamp(t / S.dur, 0, 1), false, true);
+    if (S.t >= S.dur) { this.seat = null; this.startLaunch(true); }
+  }
+  startLaunch(fromSeat = false): void {
     if (this.skipLaunch) return;
     this.launch = { t: 0, dur: 4.0 };
-    this.look.gear = 1; this.look.canopy = 1; // 0.24: off the pad with the gear down and the canopy coming shut
+    this.look.gear = 1; if (!fromSeat) this.look.canopy = 1; // 0.24: off the pad with the gear down and the canopy coming shut (0.34: it is already shut after the close-up)
     this.turntable.rotation.y = this.turn;
     this.particles.clear();
     this.radioDone.delete('launch');

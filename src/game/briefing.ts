@@ -3,6 +3,7 @@ import { LevelId, START, ZONE_Z } from '../level/level';
 import { far } from '../level/far';
 import { PROLOGUE } from '../story';
 import type { Controls } from './input';
+import { SEAT, cockpitShot } from './camera';
 import type { World } from './world';
 
 // The mission intro: (the prologue, the first time), the system map with the story so far, the
@@ -100,7 +101,10 @@ export class Briefing {
     c.up.set(0, 1, 0);
     if (p === 'drop') {
       const P = w.flight.pos, k = Math.min(1, this.t / LEN.drop), r = w.railAt(START.z);
-      if (this.t < 2.3) {
+      if (this.t < SEAT.drop) {
+        // 0.34: the dive opens on Nero in his seat, head on through the canopy
+        cockpitShot(c, w.flight, 1, this.t / SEAT.drop); return;
+      } else if (this.t < 2.3) {
         // a fixed camera low on the left of the dive: the ship comes down at it and goes by
         const km = 0.47, ym = r.y + DROP.up * (1 - km) * (1 - km), zm = START.z - DROP.back * (1 - km);
         c.position.set(r.x + 34, ym - 12, zm + 6); c.lookAt(P.x, P.y, P.z); fov = 44;

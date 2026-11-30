@@ -137,6 +137,17 @@ const em = await p.evaluate(() => { const A = window.__palax.art, cols = (who) =
   out.big = ['koran', 'velta', 'draxis', 'nexus', 'lyria', 'systemMap', 'neroHangar', 'crewHangar', 'flightFormation', 'neroCockpit', 'neroSunset', 'formationSmall'].filter((k) => A.ART[k].small || A.ART[k].w < 1300);
   return out; });
 check('0.33: Nero, Rixa, Selaen, Vorax, EMBER and ANVIL have drawn portraits on the radio, and the five in the gallery are there', ['nero', 'rixa', 'selaen', 'vorax', 'ember', 'anvil'].every((w) => em.faces[w] >= 20 && em.faces[w] <= 36) && em.faces.signal > 0 && em.faces.signal < 16 && em.gallery.length === 0, JSON.stringify(em));
+// 0.34: story scenes with pictures inside a mission: every moment has its still
+const sl = await p.evaluate(() => { const P = window.__palax, A = P.art, M = P.story.MOMENTS, out = { n: 0, bad: [], cols: {}, pan: [A.stillPan(0), A.stillPan(3), A.stillPan(60)], data: Object.keys(A.STILL_DATA).length, moves: 0, warm: 0, rough: 0 };
+  const count = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4) s.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return s.size; };
+  const sig = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) >>> 0; return h; };
+  const lit = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 120) n++; return n / (d.length / 4); };
+  for (const id of Object.keys(M)) M[id].forEach((m, i) => { const k = id + i, c = A.still(k); out.n++; if (!c || c.width !== 144 || c.height !== 64) { out.bad.push(k); return; } out.cols[k] = count(c);
+    const a = sig(A.stillFrame(k, 1.0, 2.0, 3, false)), b = sig(A.stillFrame(k, 1.5, 5.0, 3, false)); if (a !== b) out.moves++;
+    if (lit(A.stillFrame(k, 1.0, 0.05, 3, false)) < 0.1 && lit(A.stillFrame(k, 1.0, 3, 0.05, false)) < 0.1) out.warm++; });
+  out.none = A.still('nowhere9'); return out; });
+check('0.34: each of the ten story moments has a still for the flight screen, 144 by 64 in a short list of colours; nine are drawn pictures and the Lyria signal is its trace', sl.n === 10 && sl.bad.length === 0 && sl.data === 9 && Object.entries(sl.cols).every(([k, n]) => k === 'lyria1' ? n >= 4 && n <= 12 : n >= 24 && n <= 36) && sl.none === null, JSON.stringify(sl));
+check('0.34: a still comes on like the radio\'s tube: it warms up from a line and shuts down to one, and while it is up it drifts across and flickers', sl.warm === 10 && sl.moves === 10 && sl.pan[0] === 0 && sl.pan[1] > 2 && sl.pan[1] < 16 && sl.pan[2] === 16, JSON.stringify({ warm: sl.warm, moves: sl.moves, pan: sl.pan }));
 check('0.33: the world panels, the system map and six cutscene frames are full-size pictures, not previews', em.big.length === 0, JSON.stringify(em.big));
 // 0.33: Philip asked for the radio faces to come through like an 80s television, with mouths that move as they speak, for everyone
 const tv = await p.evaluate(() => { const A = window.__palax.art, who = ['nero', 'ember', 'anvil', 'rixa', 'selaen', 'vorax', 'signal'], out = { lines: {}, moves: {}, warm: {}, mouth: {}, stray: {} };

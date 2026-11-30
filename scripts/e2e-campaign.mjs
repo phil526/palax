@@ -67,9 +67,9 @@ if (!only.length || only.includes('frame')) {
     o.first = w.brief ? w.brief.phases.join() : 'none'; o.total = w.brief ? Math.round(w.brief.total) : 0; o.seen = g.settings.prologueSeen; o.hidden = !w.rig.root.visible; o.themeA = w.audio.played['music:themeA'] || 0;
     P.sim(0.2, {}); P.sim(0.8, { fire: true }); o.held = w.brief.i; P.sim(0.1, {}); P.sim(0.6, {}); P.sim(0.1, { fire: true }); o.tapped = w.brief.i;
     while (w.brief && w.brief.phase !== 'tour') P.sim(0.05); o.themeB = w.audio.played['music:themeB'] || 0; o.picksHidden = w.pickups.filter((q) => q.active).every((q) => !q.mesh.visible);
-    run(); o.launch = !!w.launch; let n = 0; while (w.launch && n++ < 900) P.sim(0.05); o.z = Math.round(w.flight.railZ); o.rails = w.rails; o.shown = w.rig.root.visible; o.zone = w.zone; o.picks = w.pickups.filter((q) => q.active).every((q) => q.mesh.visible);
+    run(); o.launch = !!w.seat || !!w.launch; let n = 0; while ((w.seat || w.launch) && n++ < 900) P.sim(0.05); o.z = Math.round(w.flight.railZ); o.rails = w.rails; o.shown = w.rig.root.visible; o.zone = w.zone; o.picks = w.pickups.filter((q) => q.active).every((q) => q.mesh.visible);
     g.frozen = false; g.openMain(); g.startMission(false, true); o.second = w.brief ? w.brief.phases.join() : 'none';
-    g.skipBrief(); o.skipped = !w.brief && !!w.launch;
+    g.skipBrief(); o.skipped = !w.brief && (!!w.seat || !!w.launch);
     g.startMission(false); o.restart = !!w.brief;
     g.openMain(); g.settings.intros = false; g.startMission(false, true); o.off = !!w.brief; g.settings.intros = true;
     w.skipLaunch = true; g.openMain(); g.playPrologue(); o.replay = w.brief ? w.brief.phases.join() : 'none'; g.frozen = true; run(); o.back = g.mode + (g.menu ? ' menu' : ''); g.frozen = false;
@@ -252,8 +252,12 @@ for (const id of ['koran', 'velta', 'draxis', 'nexus', 'lyria']) {
       // something for it to shoot at
       w.encounters.forEach((e) => { e.wave = 0; }); let mine = 0, hits = w.stats.hits; const t1 = w.time; while (w.time - t1 < 14) { P.sim(1 / 30, {}); watch(); for (const q of w.bolts) if (q.active && q.owner === 2) mine++; } o.fire = { mine, credited: w.stats.hits - hits };
       // a story moment with the wingman alongside: the line, then the answer
-      w.encounters.forEach((e) => { e.wave = 99; }); for (const e of w.enemies) e.escape(); const M = P.story.MOMENTS[w.def.id][0]; f.resetRail(P.far.ins(M.at[0], M.at[1]) - 40); w.radioT = 0; let said = '', by = '', reply = ''; const t2 = w.time; while (w.time - t2 < 9) { P.sim(1 / 30, {}); watch(); if (!said && w.radioLines === M.lines) { said = w.radioLines.join(' '); by = w.radioWho; } if (M.reply && w.radioLines === M.reply) reply = w.radioWho; }
-      o.moment = { said: !!said, by, villain: w.def.villain, kind: M.who, reply, wants: M.reply ? wg.who : '' };
+      w.encounters.forEach((e) => { e.wave = 99; }); for (const e of w.enemies) e.escape(); const M = P.story.MOMENTS[w.def.id][0]; f.resetRail(P.far.ins(M.at[0], M.at[1]) - 40); w.radioT = 0; let said = '', by = '', reply = ''; const t2 = w.time; const pic = { key: '', at: -1, reply: false, z0: 0, t0: 0, v: 0, enemy: null, drawn: false }; while (w.time - t2 < 9) { P.sim(1 / 30, {}); watch(); if (!said && w.radioLines === M.lines) { said = w.radioLines.join(' '); by = w.radioWho; }
+        if (M.reply && w.radioLines === M.reply) { reply = w.radioWho; if (w.still && w.radioT > 1) pic.reply = true; }
+        if (w.still && !pic.key) { pic.key = w.still.key; pic.enemy = w.still.enemy; pic.at = +(w.time - t2).toFixed(2); pic.z0 = f.railZ; pic.t0 = w.time; pic.same = w.radioLines === M.lines; }
+        if (w.still && w.still.age > 1.5 && !pic.drawn) { const c = P.art.stillFrame(w.still.key, w.time, w.still.age, w.still.left, w.still.enemy); pic.drawn = !!c && c.width === 128 && c.height === 64; pic.v = (f.railZ - pic.z0) / (w.time - pic.t0); } }
+      // 0.34: its picture comes up with it; the ship flies on at its speed while it is up
+      o.moment = { said: !!said, by, villain: w.def.villain, kind: M.who, reply, wants: M.reply ? wg.who : '', pic: pic.key, picWith: !!pic.same, picEnemy: pic.enemy, picDrawn: pic.drawn, picReply: pic.reply, v: Math.round(pic.v), gone: !w.still || w.still.left <= w.radioT + 0.7 };
       f.resetRail(P.far.far(5560) - 400); run(3); o.left = { state: wg.state, radio: w.radioWho };
     } else { run(14); o.lostIt = { state: wg.state, ally: w.stats.ally, note: w.notice, hp: Math.round(wg.hp) }; run(5);
       o.after = { hunting: wg.chasers.some((e) => e.alive && e.hunt), alive: wg.chasers.filter((e) => e.alive).length, states: wg.chasers.map((e) => e.state).join(), vis: wg.rig.root.visible, wing: wg.state }; }
@@ -262,6 +266,7 @@ for (const id of ['koran', 'velta', 'draxis', 'nexus', 'lyria']) {
   check(`${id}: a friendly fighter is found under attack in the first new stretch, with two fighters on its tail that fire at it and not at the Sunlance`, sv.met === 'chased' && sv.at > 90 && sv.at < 430 && sv.n === 2 && sv.hunting && sv.radio === sv.who && /FRIENDLY/.test(sv.note) && sv.chased.settled === 2 && sv.chased.foeShots > 10 && sv.chased.lost === 0 && sv.chased.hp < 100 && sv.chased.hp > 60, JSON.stringify({ met: sv.met, at: sv.at, who: sv.who, chased: sv.chased }));
   check(`${id}: shooting both down saves the wingman: thanks on the radio, 500 points, a repair, and it flies and fires alongside until the boss`, sv.saved.state === 'wing' && sv.saved.ally === 1 && sv.saved.score >= 500 && /SAVED/.test(sv.saved.note) && sv.saved.radio === sv.who && sv.saved.gift === 1 && sv.wing.vis && sv.wing.ahead >= 55 && sv.wing.ahead <= 75 && sv.wing.side >= 15 && sv.fire.mine > 20 && sv.fire.credited === 0 && sv.left.state !== 'wing', JSON.stringify({ saved: sv.saved, wing: sv.wing, fire: sv.fire, left: sv.left }));
   check(`${id}: a story moment is heard in the second new stretch` + (sv.moment.wants ? ', and the wingman answers it' : ''), sv.moment.said && sv.moment.by === (sv.moment.kind === 'villain' ? sv.moment.villain : 'nero') && sv.moment.reply === sv.moment.wants, JSON.stringify(sv.moment));
+  check(`${id}: 0.34: the story moment brings its picture up on the flight screen with the words` + (sv.moment.wants ? ', the wingman\'s answer keeps it up' : '') + ', nothing slows for it, and it goes when the talk is over', sv.moment.pic === id + '0' && sv.moment.picWith && sv.moment.picEnemy === (sv.moment.kind === 'villain') && sv.moment.picDrawn && (!sv.moment.wants || sv.moment.picReply) && sv.moment.v > 60 && sv.moment.gone, JSON.stringify(sv.moment));
   check(`${id}: the wingman and its chasers stay in front of the ship the whole time`, sv.minWing >= 55 && sv.minFoe > 100 && sv.close <= 12, JSON.stringify({ minWing: sv.minWing, minFoe: sv.minFoe, close: sv.close }));
   await fresh();
   const ls = await chase(false);

@@ -215,7 +215,7 @@ const slam: Make = (seed) => {
   const rock = filt(grains(d, 34, r, { from: 0.05, f0: 500, f1: 3200, tau0: 0.004, tau1: 0.02, fall: 2.4 }), 'hp', 300);
   return done(drive(mix([sub, 1.1], [hitn, 0.9], [steel, 0.3], [rock, 0.4]), 1.6), 0.95, 0.2);
 };
-// Boulders going under the treads.
+// Boulders going under the rig's feet (its treads, until 0.34).
 const crush: Make = (seed) => {
   const r = rng(seed), d = 0.7;
   const rock = grains(d, 46, r, { from: 0, f0: 350, f1: 2800, tau0: 0.004, tau1: 0.03, fall: 1.6 });

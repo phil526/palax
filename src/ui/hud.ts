@@ -9,6 +9,7 @@ import { World } from '../game/world';
 import { Target, clamp } from '../game/types';
 import { drawText } from './font';
 import { PORTRAIT_SIZE, mouthShape, tvFace } from './portraits';
+import { STILL_H, STILL_VIEW, stillFrame } from './stills';
 
 export const COL = {
   cyan: css(C.cyan), white: css(C.white), pale: css(C.pale), amber: css(C.amber), red: css(C.red), navy: css(C.navy),
@@ -383,6 +384,7 @@ export class Hud {
       if (w.bannerSub) this.text(w.bannerSub, W / 2, 61, COL.amber, 1);
     }
     this.radioBox(w, t, touch ? 96 : 72);
+    this.stillBox(w, t, touch ? W - 137 : 6, touch ? 30 : 122);
     if (w.warn && blink) this.text(w.warn, W / 2, 74, COL.red, 1);
     if (w.noticeT > 0) {
       this.text(w.notice, W / 2, 122, css(w.noticeCol), 1);
@@ -436,6 +438,19 @@ export class Hud {
   }
 
   // Radio box, left edge: portrait, speaker and up to three short lines.
+  // 0.34: the story picture that goes with what is being said (src/ui/stills.ts): a window under the radio box
+  // (top right on a touch screen, clear of the stick), on the same tube as the radio's faces
+  private stillBox(w: World, t: number, x: number, y: number): void {
+    const st = w.still; if (!st) return;
+    const img = stillFrame(st.key, t, st.age, st.left, st.enemy); if (!img) return;
+    const edge = st.enemy ? COL.red : COL.cyan, pw = STILL_VIEW, ph = STILL_H;
+    this.rect(x - 1, y, pw + 2, ph + 11, UI.plate);
+    this.rect(x + pw - 3, y, 3, 1, UI.orange); this.rect(x + pw - 7, y, 3, 1, UI.orange);
+    this.label(st.enemy ? 'INCOMING' : 'VISUAL', x + 2, y + 2, edge);
+    if (Math.floor(t * 2) % 2 === 0) this.rect(x + pw - 6, y + 4, 3, 3, st.enemy ? COL.red : COL.orange);
+    this.frame(x - 1, y + 9, pw + 2, ph + 2, edge);
+    this.g.drawImage(img, x, y + 10);
+  }
   private radioBox(w: World, t: number, ry: number): void {
     if (!(w.radioT > 0 && w.radioWho)) return;
       // radio box, left edge: portrait, speaker and up to three short lines
@@ -455,12 +470,13 @@ export class Hud {
 
   // Launch from the pad: letterbox bars, the mission card and Nero on the radio.
   launch(w: World, inp: Input, t: number): void {
-    const W = this.w, H = this.h, lt = w.launch!.t;
+    const W = this.w, H = this.h, lt = w.launch ? w.launch.t : -1; // 0.34: also drawn over the cockpit close-up, where there is no launch yet
     this.rect(0, 0, W, 20, COL.navy); this.rect(0, 20, W, 1, COL.amber);
     this.rect(0, H - 20, W, 20, COL.navy); this.rect(0, H - 21, W, 1, COL.amber);
     this.text('PALAX / ' + w.def.name, 6, 7, COL.cyan);
     this.text('RESISTANCE PAD 7', W - 6, 7, COL.white, 2);
-    if (lt < 2.6) { this.text(w.def.title, W / 2, 30, COL.amber, 1, 2); this.text(w.def.goal, W / 2, 48, COL.pale, 1); }
+    if (lt >= 0 && lt < 2.6) { this.text(w.def.title, W / 2, 30, COL.amber, 1, 2); this.text(w.def.goal, W / 2, 48, COL.pale, 1); }
+    if (w.seat && w.seat.t > 0.4) { this.label('NERO', 8, H - 50, COL.amber); this.text('RESISTANCE PILOT   SUNLANCE N-01', 10, H - 37, COL.pale); }
     this.radioBox(w, t, 150);
     const touch = inp.device === 'touch';
     this.text(touch ? 'TAP FIRE TO SKIP' : inp.device === 'pad' ? 'RT SKIP' : 'FIRE TO SKIP', W - 6, H - 13, COL.steel, 2);

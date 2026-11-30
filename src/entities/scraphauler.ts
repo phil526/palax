@@ -3,7 +3,7 @@ import { VoxModel } from '../render/voxel';
 
 // Scrap-Hauler Command Rig.
 // 0.28 (a suggestion, redrawn at Philip's request): no longer a skull on treads. It is a cold armoured war
-// machine now: white and steel slab armour on four track pods, a gun bay under an armoured hood where the
+// machine now: white and steel slab armour on four walking legs (0.34; it stood on track pods until then), a gun bay under an armoured hood where the
 // mouth was (a hull cannon and two lighter guns, with a blast door that drops to fire), a slab casemate with
 // one sensor slit where the face was, and red unit stripes. Every part stands where it stood, so the fight
 // and everything that can be shot or flown into are as they were; only the shapes and the paint are new.
@@ -24,7 +24,11 @@ export const RIG = {
   crane: { x: -40, y: 50, z: 48 },
   eye: { x: 21, y: 67.8, z: -78.9, rx: 8, ry: 1.6 }, // a sensor light in the slit, and how far it can travel
   arm: { x: 56, y: 60, z: -30, boom: 44, fore: 44 },
-  pod: { x: 68, half: 14, zs: [-56, 50], len: 76 },
+  // 0.34: four walking legs where the track pods were. Each has a hip on the side of the chassis, a thigh that reaches
+  // out and up to a knee, and a shin that comes down to a foot set wide of the hull. hipX/hipY = the hip joint;
+  // footX = where the foot stands; ankle = height of the ankle with the foot flat on the ground; stride = how far
+  // a foot is carried in one step; lift = how high it is carried; foot = the foot's length.
+  leg: { hipX: 58, hipY: 26, footX: 90, zs: [-56, 50], thigh: 26, shin: 32, ankle: 5, stride: 20, lift: 8, foot: 32, footW: 28 },
   plates: [{ x: 63.4, y: 41, z: 44 }, { x: -63.4, y: 41, z: 44 }, { x: 0, y: 58, z: 95.8 }, { x: 0, y: 79.5, z: -84.9 }],
   // where fires take hold as the rig is shot to pieces
   fires: [{ x: 62, y: 46, z: 40 }, { x: -62, y: 46, z: 50 }, { x: 10, y: 66, z: 94 }, { x: -6, y: 86, z: -80 }, { x: 20, y: 100, z: 50 }, { x: -44, y: 54, z: 10 }, { x: 40, y: 54, z: -60 }, { x: -30, y: 60, z: 78 }],
@@ -38,23 +42,13 @@ export function rigHull(): VoxModel {
   // paint and fittings: drawn, but nothing the ship can strike
   const P = (x: number, y: number, z: number, w: number, h: number, d: number, col: number) => m.box(x, y, z, w, h, d, col, false, false);
   const Y = (x: number, y: number, z: number, w: number, h: number, d: number, col: number) => m.sym(x, y, z, w, h, d, col, false, false);
-  // four track pods (the cleats are a part of their own, so they can run): five road wheels each under an
-  // armoured skirt, and a flat fender over each end
-  for (const z of RIG.pod.zs) {
-    m.sym(68, 11, z, 28, 22, 76, C.graphite);
-    Y(68, 23, z, 30, 2, 70, C.gunmetal);
-    Y(68, 6, z - 38.6, 28, 12, 1.6, C.shadow);
-    Y(68, 6, z + 38.6, 28, 12, 1.6, C.shadow);
-    for (const k of [-28, -14, 0, 14, 28]) { Y(82.4, 7, z + k, 1.6, 11, 11, C.shadow); Y(83.2, 7, z + k, 1.2, 4, 4, C.steel); }
-    Y(83, 17.6, z, 2, 9, 74, C.white);
-    Y(84.1, 14, z, 0.6, 1.6, 74, C.steel);
-    for (const k of [-18.5, 0, 18.5]) Y(84.1, 18.4, z + k, 0.5, 7, 0.8, C.gunmetal);
-    Y(84.1, 19, z - 30, 0.5, 3, 8, C.red);
-    for (const e of [-1, 1]) {
-      Y(68, 25.6, z + e * 36, 32, 2.4, 9, C.white);
-      Y(68, 23.4, z + e * 40.8, 32, 6.8, 1, C.steel);
-      for (const dx of [-10, 0, 10]) Y(68 + dx, 27, z + e * 36, 1.2, 0.5, 7, C.gunmetal);
-    }
+  // 0.34 (asked for by Philip): the rig walks. Where each track pod was there is a hip housing bolted to the side of
+  // the chassis; the thigh, shin and foot are parts of their own (rigThigh, rigShin, rigFoot) so that they can step.
+  for (const z of RIG.leg.zs) {
+    m.sym(60, 25, z, 10, 18, 24, C.graphite);
+    Y(65.6, 26, z, 1.2, 11, 11, C.steel); Y(66.4, 26, z, 0.6, 5, 5, C.gunmetal);
+    for (const e of [-1, 1]) { Y(60, 25, z + e * 12.4, 11, 18, 1, C.gunmetal); Y(65.4, 31, z + e * 9, 0.6, 1, 1, C.red); }
+    Y(60, 15.4, z, 9, 1.2, 20, C.shadow);
   }
   m.sym(66, 14, -3, 18, 12, 32, C.gunmetal);
   // chassis, hull and deck
@@ -213,11 +207,38 @@ export function rigHull(): VoxModel {
   return m;
 }
 
-// Tread cleats along the top of the four pods. They slide along z as the rig drives.
-export const CLEAT_PITCH = 10;
-export function rigCleats(): VoxModel {
-  const m = new VoxModel();
-  for (const z of RIG.pod.zs) for (let k = -34; k <= 26; k += CLEAT_PITCH) m.sym(68, 24.6, z + k, 31, 1.4, 4, C.shadow, false, false);
+// 0.34: the three parts of a leg. Each is built about its own joint (the hip, the knee, the ankle) and hangs straight
+// down from it; the rig turns it to point where it has to. sx is the side of the rig it stands on. The thigh lies
+// nearly flat when it is fitted, so the armour on its sx face is what is seen from above.
+export function rigThigh(sx: number): VoxModel {
+  const m = new VoxModel(), T = RIG.leg.thigh, P = (x: number, y: number, z: number, w: number, h: number, d: number, col: number, emi = false) => m.box(x, y, z, w, h, d, col, emi, false);
+  P(0, -T / 2, 0, 10, T + 2, 12, C.gunmetal);
+  P(sx * 5.6, -T / 2 + 1, 0, 1.6, T - 8, 14, C.white); P(sx * 6.5, -T / 2 + 1, 0, 0.5, T - 14, 9, C.steel); P(sx * 6.6, -6, 0, 0.5, 2, 14, C.red);
+  for (const y of [-8, -T + 9]) for (const z of [-5.5, 5.5]) P(sx * 6.6, y, z, 0.4, 0.9, 0.9, C.gunmetal);
+  for (const z of [-6.8, 6.8]) { P(-sx * 1.5, -T / 2, z, 3, T - 8, 1.8, C.steel); P(-sx * 1.5, -T + 6, z, 4, 3, 2.4, C.graphite); } // the rams that drive it
+  P(-sx * 5.4, -T / 2, 0, 1, T - 10, 6, C.shadow);
+  // the knee: a drum with a cap on each end and an armoured kneecap
+  P(0, -T, 0, 13, 12, 13, C.graphite); for (const z of [-7, 7]) { P(0, -T, z, 7, 7, 1.2, C.steel); P(0, -T, z * 1.1, 2.4, 2.4, 0.8, C.red, true); }
+  P(sx * 7, -T, 0, 1.6, 10, 11, C.white); P(0, -T - 6.4, 0, 9, 1.2, 9, C.white);
+  return m;
+}
+export function rigShin(sx: number): VoxModel {
+  const m = new VoxModel(), N = RIG.leg.shin, P = (x: number, y: number, z: number, w: number, h: number, d: number, col: number) => m.box(x, y, z, w, h, d, col, false, false);
+  P(0, -N / 2, 0, 9, N, 10, C.graphite);
+  P(sx * 5.2, -N / 2, 0, 1.6, N - 10, 12, C.white); P(sx * 6.1, -N / 2, 0, 0.5, N - 16, 8, C.steel); P(sx * 6.2, -9, 0, 0.5, 2, 12, C.red);
+  P(0, -N / 2 - 1, -5.6, 7, N - 12, 1.4, C.white); P(0, -N / 2 - 1, 5.6, 7, N - 12, 1.4, C.steel);
+  for (const y of [-10, -16, -22]) P(0, y, -6.4, 4.4, 0.6, 0.4, C.gunmetal);
+  P(-sx * 5, -N / 2, 0, 1, N - 12, 5, C.shadow); P(-sx * 5.6, -N / 2 + 2, 0, 1.2, N - 18, 2, C.steel); // a ram down the inside
+  P(0, -N + 2, 0, 11, 7, 9, C.gunmetal); // the ankle
+  return m;
+}
+export function rigFoot(sx: number): VoxModel {
+  const m = new VoxModel(), F = RIG.leg.foot, W = RIG.leg.footW, P = (x: number, y: number, z: number, w: number, h: number, d: number, col: number) => m.box(x, y, z, w, h, d, col, false, false);
+  P(0, -2.5, 0, W, 5, F, C.graphite); P(0, 0.6, 0, W - 6, 1.2, F - 8, C.gunmetal); P(0, 2.6, 0, 13, 5, 13, C.gunmetal);
+  P(0, -1.6, -F / 2 - 0.6, W - 2, 3.6, 1.4, C.white); P(0, -1.6, F / 2 + 0.6, W - 2, 3.6, 1.4, C.steel);
+  for (const x of [-9, 0, 9]) { P(x, -3.6, -F / 2 - 2.6, 5, 2.8, 4, C.steel); P(x, -3.9, F / 2 + 2, 5, 2.2, 3, C.shadow); } // three claws ahead, three spurs behind
+  P(sx * (W / 2 + 0.2), -2, -5, 0.5, 2, 10, C.red); P(sx * (W / 2 + 0.2), -2.5, 8, 0.5, 3, 6, C.white);
+  for (const z of [-10, 10]) P(0, 1.4, z, W - 10, 0.5, 1.2, C.steel);
   return m;
 }
 

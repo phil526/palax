@@ -23,7 +23,7 @@ const open = async (query) => {
 // what each world should have: its arena, its cover and devices, the weapons that can be shot off,
 // what stops when they are gone, and the set pieces of its fight
 const WORLDS = {
-  koran: { arena: 'THE SCRAP PIT', cover: 6, weapons: ['LEFT GRINDER ARM', 'RIGHT GRINDER ARM', 'MISSILE RACK'], sigs: ['TREAD QUAKE', 'MORTAR RAIN', 'BARRAGE WALL'] },
+  koran: { arena: 'THE SCRAP PIT', cover: 6, weapons: ['LEFT GRINDER ARM', 'RIGHT GRINDER ARM', 'MISSILE RACK'], sigs: ['GROUND STOMP', 'MORTAR RAIN', 'BARRAGE WALL'] },
   velta: { arena: 'THE ROOT RING', cover: 4, weapons: ['VENOM GLAND', 'SPORE SAC'], stops: ['sweep', 'spores'], sigs: ['THORN LASH', 'ROOT QUAKE', 'SPORE WALL'] },
   draxis: { arena: 'THE FOUNDRY PLATFORM', cover: 5, weapons: ['ARM CANNON', 'LEFT SHIN VENT', 'RIGHT SHIN VENT'], stops: ['fissure'], sigs: ['ROCKET RAIN', 'GROUND SLAM', 'REACTOR SCYTHE'] },
   nexus: { arena: 'THE GUN DECK', cover: 4, weapons: ['MAIN GUN', 'BOW BATTERY', 'BRIDGE GUN'], stops: ['fireBeam', 'sweep'], sigs: ['BROADSIDE', 'LANCE SWEEP', 'DEPTH CHARGES'] },
