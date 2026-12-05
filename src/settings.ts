@@ -4,6 +4,7 @@ export interface Settings {
   res: number; integer: boolean; sens: number; mouseInvert: boolean; stickFlight: boolean; autoLevel: boolean;
   deadzone: number; volume: number; mouseMode: number; keys: Record<string, string[]>; shake: boolean;
   invertX: boolean; invertRoll: boolean;
+  dpad?: boolean; // touch: a fixed D-pad instead of the floating stick (5 Dec)
   paint: string; paints: string[]; // chosen paint scheme, and the ones earned so far
   cleared: string[]; best: Record<string, number>; // missions flown to the end, and the best score on each
   level: string; difficulty: number; // the mission PLAY starts, and 0 easy / 1 normal / 2 hard
