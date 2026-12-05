@@ -490,7 +490,7 @@ export class Audio {
   type(): void { this.play('type', { vol: 0.16, vary: 0.12, send: 0, gap: 0.045 }); }
   radio(): void { this.play('radio', { vol: 0.5, vary: 0, send: 0 }); }
   menu(): void { this.play('menu', { vol: 0.5, vary: 0, send: 0 }); }
-  select(): void { this.play('select', { vol: 0.55, vary: 0, send: 0.05 }); }
+  select(): void { this.play('select', { vol: 0.44, vary: 0, send: 0.05 }); } // the chime, a little quieter (5 Dec)
   clear(): void { this.play('clear', { vol: 0.6, vary: 0, send: 0.2 }); }
   // The end of a mission has its own short piece; the music of the screen that follows waits for it.
   private stingEnd = 0;

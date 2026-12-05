@@ -509,10 +509,22 @@ export class Hud {
 
   touch(inp: Input): void {
     const s = inp.stick;
+    if (inp.dpad) {
+      // a see-through D-pad in the stick's place: five frames in a cross, the pressed arms filled in
+      const cx = 60, cy = this.h - 62, a = 18;
+      const arms: [number, number, boolean][] = [[0, 0, false], [0, -1, s.active && s.y < -0.3], [1, 0, s.active && s.x > 0.3], [0, 1, s.active && s.y > 0.3], [-1, 0, s.active && s.x < -0.3]];
+      for (const [ax, ay, on] of arms) {
+        const x = cx - a / 2 + ax * a, y = cy - a / 2 + ay * a;
+        this.frame(x, y, a, a, COL.navy); this.frame(x + 1, y + 1, a - 2, a - 2, on ? COL.cyan : COL.steel);
+        if (on) this.rect(x + 3, y + 3, a - 6, a - 6, COL.cyan);
+        else if (ax || ay) this.rect(x + a / 2 - 2 + ax * 3, y + a / 2 - 2 + ay * 3, 4, 4, COL.steel);
+      }
+    } else {
     this.frame(s.cx - 31, s.cy - 31, 62, 62, COL.steel);
     this.frame(s.cx - 30, s.cy - 30, 60, 60, COL.navy);
     const kx = Math.round(s.cx + s.x * 24), ky = Math.round(s.cy + s.y * 24);
     this.rect(kx - 8, ky - 8, 16, 16, COL.navy); this.frame(kx - 8, ky - 8, 16, 16, COL.cyan); this.rect(kx - 2, ky - 2, 4, 4, COL.cyan);
+    }
     for (const b of inp.buttons) {
       const col = b.id === 'fire' ? COL.amber : b.id === 'boost' ? COL.blue : b.id === 'missile' ? COL.orange : b.id === 'bomb' ? COL.teal : b.id === 'brake' ? COL.yellow : b.id === 'alt' ? COL.cyan : b.id === 'order' ? COL.green : COL.white;
       const r = b.r;

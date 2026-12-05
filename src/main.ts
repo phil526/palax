@@ -602,6 +602,7 @@ class Game {
       tog('MOUSE UP / DOWN', () => !s.mouseInvert, (v) => (s.mouseInvert = !v), 'MOUSE UP = CLIMB', 'MOUSE DOWN = CLIMB'),
       tog('LEFT / RIGHT', () => !s.invertX, (v) => (s.invertX = !v), 'NORMAL', 'REVERSED'),
       tog('ROLL', () => !s.invertRoll, (v) => (s.invertRoll = !v), 'NORMAL', 'REVERSED'),
+      tog('TOUCH CONTROLS', () => !!s.dpad, (v) => (s.dpad = v), 'D-PAD', 'JOYSTICK'),
       { label: () => 'RESOLUTION'.padEnd(19, ' ') + RES_PRESETS[s.res][2], left: () => this.resStep(-1), right: () => this.resStep(1) },
       tog('INK OUTLINES', () => s.ink, (v) => (s.ink = v)),
       tog('GLOW AND HAZE', () => s.glow, (v) => (s.glow = v)),

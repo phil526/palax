@@ -85,6 +85,8 @@ export class Input {
   private gesture(): void { if (this.onFirstGesture) { const f = this.onFirstGesture; this.onFirstGesture = null; f(); } this.onGesture?.(); }
   takeMouse(): boolean { const m = this.mouseSeen; this.mouseSeen = false; return m; }
 
+  /** Touch steering: a fixed D-pad (SETTINGS > TOUCH CONTROLS) instead of the floating stick. */
+  get dpad(): boolean { return !!this.s.dpad; }
   layoutTouch(): void {
     const { w, h } = this.dims();
     this.stick.cx = 60; this.stick.cy = h - 62;
@@ -128,7 +130,9 @@ export class Input {
         }
       }
       if (g.x < w * 0.42 && !this.stick.active) {
-        this.stick.active = true; this.stick.id = e.pointerId; this.stick.cx = g.x; this.stick.cy = g.y; this.stick.x = this.stick.y = 0;
+        this.stick.active = true; this.stick.id = e.pointerId; this.stick.x = this.stick.y = 0;
+        if (this.dpad) { const { h } = this.dims(); this.stick.cx = 60; this.stick.cy = h - 62; this.dpadAt(g); }
+        else { this.stick.cx = g.x; this.stick.cy = g.y; }
       }
       return;
     }
@@ -143,7 +147,8 @@ export class Input {
   private pMove(e: PointerEvent): void {
     const g = this.toGame(e);
     if (e.pointerType === 'touch') {
-      if (this.stick.active && e.pointerId === this.stick.id) {
+      if (this.stick.active && e.pointerId === this.stick.id && this.dpad) this.dpadAt(g);
+      else if (this.stick.active && e.pointerId === this.stick.id) {
         const R = 30; let dx = (g.x - this.stick.cx) / R, dy = (g.y - this.stick.cy) / R;
         const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
         this.stick.x = dx; this.stick.y = dy;
@@ -164,6 +169,15 @@ export class Input {
     const l = Math.hypot(this.cursor.x, this.cursor.y);
     if (l > 1) { this.cursor.x /= l; this.cursor.y /= l; }
     if (Math.abs(e.movementX) + Math.abs(e.movementY) > 0) { this.mouseActive = true; this.mouseIdle = 0; if (!XBOX) this.device = 'kbm'; }
+  }
+
+  // the D-pad: 8 directions from the thumb's angle round the cross's centre, full deflection (diagonals scaled to length 1)
+  private dpadAt(g: { x: number; y: number }): void {
+    const dx = g.x - this.stick.cx, dy = g.y - this.stick.cy;
+    if (Math.hypot(dx, dy) < 6) { this.stick.x = this.stick.y = 0; return; }
+    const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+    const x = Math.round(Math.cos(a)), y = Math.round(Math.sin(a)), n = Math.hypot(x, y);
+    this.stick.x = x / n; this.stick.y = y / n;
   }
 
   private pUp(e: PointerEvent): void {
