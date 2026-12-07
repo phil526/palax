@@ -31,7 +31,7 @@ import { still, stillFrame, stillPan } from './ui/stills';
 import { STILL_DATA } from './ui/stilldata';
 import { AnimeUI, Card } from './ui/anime';
 import { fit } from './render/fit';
-import { XBOX, XboxHelp } from './xbox';
+import { XBOX, XboxHelp, ARCADE, goToArcade } from './xbox';
 
 const ZERO: Controls = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false, fire: false, lock: false, missile: false, bomb: false, dodge: 0, alt: false, order: false, bombHeld: false };
 const params = new URLSearchParams(location.search);
@@ -242,6 +242,7 @@ class Game {
       { label: () => 'ARCHIVE', act: () => this.open(this.archiveMenu()) },
       { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
       { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
+      ...(ARCADE ? [{ label: () => 'ARCADE', act: () => goToArcade() }] : []),   // the painted buttons narrow as they go down: the full name is on the line below
     ], {
       plain: true, x: 22, y: 112, w: 130, screen: 'main',
       info: () => [
@@ -252,6 +253,7 @@ class Game {
         'DOSSIERS, MODELS AND THE ART GALLERY',
         'KEYBOARD, MOUSE, CONTROLLER AND TOUCH',
         'PICTURE, SOUND AND FLIGHT',
+        'BACK TO THE TROCADERO ARCADE HOME PAGE',
       ][m.sel] + '   /   ' + VERSION,
     });
     this.menu = m;
@@ -661,6 +663,7 @@ class Game {
       { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
       { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
       { label: () => 'EXIT TO MENU', act: () => this.openMain() },
+      ...(ARCADE ? [{ label: () => 'BACK TO ARCADE', act: () => goToArcade() }] : []),
     ], { w: 150, back: () => this.resume(), screen: 'pause', info: () => 'PALAX / ' + this.world.def.name + ' \u2014 ' + MISSION_TITLE[this.world.def.id as LevelId] });
   }
 
