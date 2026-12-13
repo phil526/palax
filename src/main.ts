@@ -840,6 +840,7 @@ class Game {
 
     if (this.menu) {
       const m = this.menu;
+      if (m.o.screen === 'title' || m.o.screen === 'main') (window as any).FSB?.menu(); // full screen button, top right, on the title and main menu
       if (m.o.screen === 'title' && inp.startHit()) { this.audio.select(); m.items[0].act!(); }
       else updateMenu(m, inp, dt, this.audio);
       if (this.menu === m) m.o.tick?.(real);
