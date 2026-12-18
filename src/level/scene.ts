@@ -1,6 +1,8 @@
+import { reliefTexture } from '../render/relief';
+import { landscape } from './landscape';
 import * as THREE from 'three';
 import { VoxModel } from '../render/voxel';
-import { liquidMaterial, terrainMaterial, voxMaterial } from '../render/materials';
+import { liquidMaterial, terrainMaterial, voxMaterial, shared } from '../render/materials';
 import type { AABB, Theme } from './level';
 import { far, old } from './far';
 import { LANE, PAD, Terrain, riverX as riverNow, routeAt as routeNow } from './terrain';
@@ -35,6 +37,7 @@ export class Scenery {
   turrets: { pos: THREE.Vector3; enc: number }[] = []; // fixed guns, in place from the start
   padPos = new THREE.Vector3(PAD.x, PAD.y, PAD.z);
   protected mat = voxMaterial();
+  private detailMat?:THREE.ShaderMaterial;
   protected rockMat = terrainMaterial();
   protected farMat = voxMaterial({ unlit: true, rim: 0, glow: 0 }); // weather silhouettes: flat and dark, so only their outline reads
   protected glowMat = voxMaterial({ unlit: true, fogAmt: 0.45 }); // lamps and lit things that should carry through haze
@@ -53,6 +56,12 @@ export class Scenery {
 
   // Call when everything is built.
   protected finish(): void {
+    const detail=voxMaterial({rim:.24});
+    detail.side=THREE.DoubleSide;
+    detail.defines.LANDSCAPE=1;
+    detail.uniforms.uRelief={value:reliefTexture()};
+    this.detailMat=detail;
+    landscape(this.group,this.terrain,detail,shared.uStyle.value);
     this.lamps.forEach((m, i) => {
       if (!m.boxes.length) return;
       if (i < 2) for (const b of m.boxes) b.z = far(b.z);
@@ -63,6 +72,7 @@ export class Scenery {
 
   dispose(): void {
     this.terrain.dispose();
+    this.detailMat?.dispose();
     this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
     for (const m of [this.mat, this.rockMat, this.farMat, this.glowMat, this.hotMat]) m.dispose();
   }
@@ -249,6 +259,21 @@ export class Scenery {
     // Follow the same clearance curve with an elliptical cross-section.
     // Join each section to its neighbours so there are no steps at the shoulders.
     const radial=16, segments=n*3;
+    if(shared.uStyle.value===1){
+      // Ferns grow from the upper surface, clear of the flight corridor.
+      for(let i=0;i<23;i++){
+        const k=1.86*rnd(i*79+z)-.93, x=p.cx+k*half;
+        const y=yAt(k)-58*Math.pow(Math.abs(k),32)+thick*.42;
+        const size=5+rnd(i+z)*10;
+        for(let j=0;j<4;j++){
+          const blade=new THREE.SphereGeometry(1,6,4);
+          blade.scale(size*.24,size*.75,size*.19);
+          blade.rotateZ((j-1.5)*.66); blade.rotateY(j*.48+x);
+          blade.translate(x,y+size*.3,0);
+          m.shape(blade,z,[0x367842,0x7da73b,0x87bf46,0x27583c][j]);
+        }
+      }
+    }
     const positions:number[]=[], indices:number[]=[];
     for(let j=0;j<=segments;j++){
       const k=j/segments*2-1, y=yAt(k)-58*Math.pow(Math.abs(k),32);

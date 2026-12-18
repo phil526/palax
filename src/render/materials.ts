@@ -1,3 +1,4 @@
+import {reliefTexture} from './relief';
 import * as THREE from 'three';
 import { VOX } from '../config';
 import { C, hexToRgb } from '../palette';
@@ -174,6 +175,14 @@ void main(){
 
 const VOX_FRAG = /* glsl */ `
 ${COMMON}
+#ifdef SUNLANCE
+uniform sampler2D uLivery;
+uniform sampler2D uHorizon;
+#endif
+#ifdef LANDSCAPE
+uniform sampler2D uRelief;
+uniform float uStyle;
+#endif
 uniform float uFlash; uniform vec3 uFlashCol; uniform float uUnlit; uniform float uDither; uniform float uFogAmt; uniform float uRim; uniform float uInk; uniform float uGlowAmt; uniform float uHeat; uniform vec4 uUnder;
 varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi; varying vec2 vEdge;
 void main(){
@@ -182,7 +191,29 @@ void main(){
   vec3 n = normalize(vN);
   if(dot(n,cameraPosition-vW)<0.)n=-n;
   float emi = max(vEmi, uUnlit);
-  vec3 col = shadeVox(vCol, n, vW, emi, 0.0);
+  vec3 paint=vCol;
+  #ifdef SUNLANCE
+  vec4 detail=texture2D(uLivery,vec2(vEdge.x-2.,vEdge.y));
+  paint=mix(paint,detail.rgb,step(1.5,vEdge.x)*detail.a);
+  #endif
+  #ifdef LANDSCAPE
+  vec3 weight=n*n;
+  vec4 face=texture2D(uRelief,vW.zy*vec2(.018,.035))*weight.x+
+            texture2D(uRelief,vW.xz*.028)*weight.y+
+            texture2D(uRelief,vW.xy*vec2(.018,.035))*weight.z;
+  vec2 plane=vec2(vW.x+.83*vW.z,vW.y+face.r*1.7+sin(vW.z*.065)*2.);
+  float bedding=texture2D(uRelief,plane*vec2(.002,.028)).r;
+  float weather=texture2D(uRelief,plane*vec2(.042,.006)).r;
+  float fade=1.-smoothstep(300.,880.,distance(vW,cameraPosition));
+  n=normalize(n+(face.gba-.5)*vec3(.49,.45,.22)*fade);
+  float k=.52+.48*face.r+.27*weather;
+  if(uStyle<.5)k*=.63+.59*bedding+.12*smoothstep(.33,.49,bedding);
+  if(uStyle>2.5&&uStyle<3.5)k=mix(k,1.,.72);
+  paint*=mix(k,1.,emi);
+  vec3 col=shadeVox(paint,n,vW,emi,1.);
+  #else
+  vec3 col=shadeVox(paint,n,vW,emi,0.);
+  #endif
   // rim light: faces seen edge-on catch the low sun
   vec3 vd = normalize(cameraPosition - vW);
   float rim = 1.0 - abs(dot(n, vd)); rim = rim * rim * rim * uRim * (1.0 - emi) * (0.4 + 0.6 * max(dot(n, uLight), 0.0));
@@ -193,7 +224,15 @@ void main(){
   float gloss = pow(max(0.,1.-abs(dot(n,vd))),3.);
   vec3 reflection=reflect(-vd,n);
   float sky=smoothstep(-.25,.5,reflection.y);
+  #ifndef LANDSCAPE
   col += (1.-emi)*(.13*gloss+vec3(.05,.07,.11)*sky);
+  #endif
+  #ifdef SUNLANCE
+  vec2 env=vec2(.5-atan(reflection.x,reflection.z)/3.14159,.355+asin(clamp(reflection.y,-1.,1.))*.93);
+  vec3 skyLight=textureLod(uHorizon,env,4.).rgb;
+  float metal=1.-smoothstep(.22,.8,paint.r);
+  col=col*(.86-.08*metal)+(.085+.18*gloss+.13*metal)*skyLight*(1.-emi);
+  #endif
   col = mix(col, uFlashCol, uFlash);
   col = applyFog(col, vW, mix(uFogAmt, uFogAmt * 0.55, emi));
   gl_FragColor = vec4(col, inkA(vW, uInk));
@@ -257,7 +296,7 @@ export function particleMaterial(): THREE.ShaderMaterial {
 // valley centreline and floor for Koran's shallow stream.
 export function terrainMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared },
+    uniforms: { ...shared, uRelief:{value:reliefTexture()} },
     vertexShader: `
       varying vec3 vN,vW;
       varying vec2 vBank;
@@ -270,6 +309,7 @@ export function terrainMaterial(): THREE.ShaderMaterial {
     fragmentShader: `
       ${COMMON}
       uniform vec3 uRamp[6]; uniform float uStyle;
+      uniform sampler2D uRelief;
       varying vec3 vN,vW;
       varying vec2 vBank;
       void main(){
@@ -282,6 +322,16 @@ export function terrainMaterial(): THREE.ShaderMaterial {
         float bed=vnoise(wall*vec2(.018,.105));
         float dust=.65*broad+.23*grain+.12*fine;
         float topMix=smoothstep(.46,.91,n.y+.21*(dust-.5));
+        // Project into both cliff planes, blending toward the ground on ledges.
+        vec3 weights=n*n; weights*=weights; weights/=dot(weights,vec3(1.));
+        vec4 rockX=texture2D(uRelief,vW.zy*vec2(.009,.018));
+        vec4 rockZ=texture2D(uRelief,vW.xy*vec2(.009,.018));
+        vec4 flatMap=texture2D(uRelief,q*.016);
+        vec4 field=rockX*weights.x+rockZ*weights.z+flatMap*weights.y;
+        float chip=field.r-.5;
+        vec3 bump=weights.x*vec3(0.,rockX.b-.5,rockX.g-.5)
+                 +weights.z*vec3(rockZ.g-.5,rockZ.b-.5,0.)
+                 +weights.y*vec3(flatMap.g-.5,0.,flatMap.b-.5);
         float emi=0.;
         vec3 base;
         if(uStyle<.5){
@@ -289,13 +339,33 @@ export function terrainMaterial(): THREE.ShaderMaterial {
           vec3 sandstone=mix(vec3(.18,.074,.063),vec3(.95,.5,.27),smoothstep(.1,.87,layer));
           sandstone*=.89+.13*smoothstep(.1,.65,bed)+.045*sin(wall.y*1.4)+.12*vnoise(wall*.92);
           vec3 sand=mix(vec3(.55,.235,.15),vec3(1.,.735,.49),dust);
+          // Tapered beds and bands of dark varnish across eroded rock.
+          float layerY=wall.y+chip*1.36;
+          float band=texture2D(uRelief,vec2(wall.x*.0018,layerY*.019)).r;
+          float seam=1.-smoothstep(.015,.085,abs(fract(layerY*.087+.18*bed)-.46));
+          float cuts=texture2D(uRelief,vec2(wall.x*.043,layerY*.0032)).r;
+          sandstone*=.78+.41*band+.39*chip-.18*seam+.15*cuts;
+          sandstone+=vec3(.136,.081,.043)*smoothstep(.71,.85,band);
+          float grit=texture2D(uRelief,q*.072+flatMap.gb*.036).r;
+          float wind=sin(vW.z*1.7+vW.x*.46+flatMap.r*7.+grain*.9);
+          sand*=.71+.27*flatMap.r+.29*grit+.047*wind*(1.-smoothstep(60.,310.,distance(vW,cameraPosition)));
           base=mix(sandstone,sand,topMix);
+          if(vBank.y<18.){
+            float bank=abs(vBank.x+6.*sin(vW.z*.027)+3.*grain)-(25.+13.*broad);
+            base*=mix(vec3(.60,.66,.65),vec3(1.),smoothstep(-1.,8.,bank+chip*4.));
+          }
         }else if(uStyle<1.5){
           float moss=smoothstep(.35,.76,n.y+.63*(broad-.5)+.35*(fine-.5));
-          base=mix(mix(uRamp[0],uRamp[2],dust),mix(uRamp[3],uRamp[5],dust),moss);
+          float canopy=texture2D(uRelief,q*.005).r;
+          moss=smoothstep(.12,.85,moss+chip*.9);
+          base=mix(mix(uRamp[0],uRamp[2],dust),mix(vec3(.045,.22,.154),uRamp[5],clamp(dust+chip*.31,0.,1.)),moss);
+          base*=.69+.47*canopy+.21*chip;
+          base+=vec3(.22,.25,.04)*smoothstep(.66,.91,field.r)*moss;
         }else if(uStyle<2.5){
           base=mix(uRamp[0],uRamp[3],dust*(.55+.45*topMix));
-          float crack=abs(vnoise(vec2(wall.x,vW.y+vW.z)*.047+grain*.09)-.5);
+          base*=.7+.65*field.r;
+          float crack=abs(vnoise(vec2(wall.x,vW.y+vW.z)*.047+grain*.09+chip*.074)-.5);
+          base+=vec3(.28,.044,.01)*(1.-smoothstep(.01,.085,crack));
           emi=(1.-smoothstep(.004,.032,crack))*smoothstep(.27,.74,broad);
           base=mix(base,mix(uRamp[4],uRamp[5],emi),sqrt(emi));
         }else if(uStyle<3.5){
@@ -305,22 +375,41 @@ export function terrainMaterial(): THREE.ShaderMaterial {
           base=mix(uRamp[1],uRamp[3],seed)*(.7+.3*topMix);
           base*=1.-.48*smoothstep(.456,.49,max(edge.x,edge.y));
           emi=step(.81,seed)*(1.-smoothstep(.03,.07,edge.y))*(1.-smoothstep(.23,.29,edge.x));
+          // Machined deck edges, recessed cooling grates and runway strobes.
+          float trim=1.-smoothstep(.005,.026,abs(edge.x-.383));
+          float grate=(1.-smoothstep(.18,.23,edge.x))*(1.-smoothstep(.18,.25,edge.y))*step(seed,.21);
+          base*=1.+.14*chip+.42*trim-grate*(.42+.26*sin(panel.x*141.));
+          vec2 lane=abs(fract(q/vec2(116.,32.))-.5);
+          float strobe=(1.-smoothstep(.005,.014,lane.x))*(1.-smoothstep(.27,.33,lane.y))*topMix;
+          emi=max(emi,strobe);
           base=mix(base,seed>.94?uRamp[4]:uRamp[5],emi);
         }else{
-          base=mix(mix(uRamp[0],uRamp[3],.6*bed+.4*dust),mix(uRamp[4],uRamp[5],dust),topMix);
+          float frost=smoothstep(.23,.83,topMix+.55*chip);
+          base=mix(mix(uRamp[0],uRamp[3],.6*bed+.4*dust+.48*chip),mix(uRamp[4],uRamp[5],dust),frost);
+          float vein=1.-smoothstep(.003,.028,abs(texture2D(uRelief,q*.004+field.gb*.006).r-.39));
+          base+=vec3(.26,.37,.51)*vein*(1.-.86*frost);
+          base*=.91+.16*field.r;
         }
+        float nearby=1.-smoothstep(220.,870.,distance(vW,cameraPosition));
+        float relief=uStyle>2.5&&uStyle<3.5?.04:mix(.57,.24,topMix);
+        n=normalize(n+bump*nearby*relief);
         vec3 col=shadeVox(base,n,vW,emi,1.);
+        if(uStyle>3.5) col+=vec3(.5,.75,1.)*nearby*pow(max(0.,dot(n,normalize(uLight+normalize(cameraPosition-vW)))),48.);
+        if(uStyle<2.5 || uStyle>3.5) col*=.94+.12*field.r;
         if(uStyle<.5 && vW.z>80. && vW.z<7800.){
           float bank=abs(vBank.x+6.*sin(vW.z*.027)+3.*grain)-(25.+13.*broad);
           float water=(1.-smoothstep(-.4,1.4,bank))*(1.-smoothstep(14.,24.,vBank.y))*topMix;
           water*=smoothstep(80.,230.,vW.z)*(1.-smoothstep(7550.,7800.,vW.z));
           vec3 view=normalize(cameraPosition-vW);
-          float wave=vnoise(q*vec2(.23,.86)+vec2(.2,-.75)*uTime);
+          vec4 eddy=texture2D(uRelief,q*vec2(.012,.048)+vec2(.003,-.062)*uTime);
+          float wave=mix(eddy.r,vnoise(q*vec2(.23,.86)+vec2(.2,-.75)*uTime),.66);
           float ripple=vnoise(q*vec2(.07,.35)-vec2(.23,.65)*uTime);
           float shine=pow(max(0.,1.-abs(view.x-.15+.26*(ripple-.5))),6.);
           vec3 current=mix(vec3(.015,.22,.28),vec3(.13,.67,.69),.46*ripple+.28*wave+.26*smoothstep(-26.,0.,bank));
           current+=vec3(1.,.84,.52)*shine*(.15+1.2*smoothstep(.56,.83,.6*wave+.4*ripple));
-          current+=vec3(.38,.53,.49)*smoothstep(-4.,.4,bank)*wave;
+          current+=vec3(.38,.53,.49)*smoothstep(-4.,.4,bank+eddy.r*2.)*wave;
+          current*=.69+.43*eddy.r+.2*flatMap.r;
+          current+=vec3(.76,.92,.93)*smoothstep(.76,.93,eddy.b)*nearby*shine;
           col=mix(col,current,water);
         }
         vec3 gl=glow(vW,n); col+=base*gl+gl*.1;

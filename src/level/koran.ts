@@ -308,9 +308,20 @@ export class Koran extends Scenery {
   // Refinery on the rim: tanks, a pipe run and a stack with a flame that flickers.
   private refinery(m: VoxModel, z: number, side: number): void {
     const x0 = this.wallX(z, side, 205) + side * 40, y = this.g(x0, z);
-    for (const [dx, dz, r, h, col] of [[0, 0, 11, 26, C.steel], [side * 26, 10, 9, 20, C.rust2], [side * 10, -24, 8, 32, C.desert2]] as [number, number, number, number, number][]) {
-      const x = x0 + dx; m.box(x, y + h / 2, z + dz, r * 2, h, r * 1.4, col, false, false); m.box(x, y + h / 2, z + dz, r * 1.4, h, r * 2, col, false, false);
-      m.box(x, y + h * 0.7, z + dz, r * 2 + 0.6, 2, r * 1.4 + 0.6, C.orange, false, false);
+    // A steel platform carries all three drums, including on a sloped rim.
+    m.box(x0+side*17,y-1.5,z-6,66,4,60,C.graphite,false,false);
+    for(const dx of [-11,14,45])for(const dz of [-30,17]){
+      const x=x0+side*dx, base=Math.min(y-6,this.g(x,z+dz)-12);
+      m.box(x,(y+base)/2,z+dz,3,y-base,3,C.gunmetal,false,false);
+    }
+    for(const [dx,dz,r,h,col] of [[0,0,11,26,C.steel],[side*26,10,9,20,C.rust2],[side*10,-24,8,32,C.desert2]]){
+      const x=x0+dx;
+      m.shape(new THREE.CylinderGeometry(r,r,h,20).translate(x,y+h*.5,0),z+dz,col);
+      for(const k of [.18,.73,.94]){
+        m.shape(new THREE.CylinderGeometry(r+.42,r+.42,1.5,20).translate(x,y+h*k,0),z+dz,k===.73?C.orange:C.graphite);
+      }
+      m.shape(new THREE.CylinderGeometry(.6*r,.93*r,2,20).translate(x,y+h+1,0),z+dz,C.pale);
+      m.box(x,y+h+3,z+dz,2,2,2,C.amber,true,false);
     }
     const sx = x0 + side * 44;
     m.box(sx, y + 35, z - 8, 5, 70, 5, C.graphite, false, false); m.box(sx, y + 71, z - 8, 7, 2, 7, C.rust, false, false);

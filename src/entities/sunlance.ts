@@ -1,3 +1,4 @@
+import {livery} from './livery';
 import {airframe,exhaust,nozzleLight} from './airframe';
 import * as THREE from 'three';
 import { C } from '../palette';
@@ -549,6 +550,8 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
   root.add(tilt);
   const shellParts = airframe(s,P);
   mat.side = THREE.DoubleSide;
+  mat.defines.SUNLANCE=1;
+  mat.uniforms.uLivery={value:livery()};
   tilt.add(new THREE.Mesh(shellParts.body, mat));
   const hide = <T extends THREE.Object3D>(o: T): T => { o.visible = false; return o; };
   // wings: a pivot at each root, the left-hand parts mirrored for the right
@@ -593,14 +596,14 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
   const glassMat = new THREE.ShaderMaterial({
     transparent:true, depthWrite:false,
     uniforms:{uDither:{value:.3},tint:{value:new THREE.Color(glassCol(paint))}},
-    vertexShader:`varying vec3 vN,vEye;
+    vertexShader:`varying vec3 vN,vEye,vShell;
       void main(){
-        vN=normalMatrix*normal;
+        vN=normalMatrix*normal; vShell=normal;
         vec4 eye=modelViewMatrix*vec4(position,1.);
         vEye=-eye.xyz;
         gl_Position=projectionMatrix*eye;
       }`,
-    fragmentShader:`varying vec3 vN,vEye;
+    fragmentShader:`varying vec3 vN,vEye,vShell;
       uniform float uDither; uniform vec3 tint;
       layout(location=1) out highp vec4 gGlow;
       void main(){
@@ -609,7 +612,12 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
         vec3 c=mix(vec3(.045,.09,.15),tint,.47*smoothstep(.15,.94,r.y));
         c+=vec3(.6,.78,.98)*(.48*rim+.37*exp(-abs(r.y-.27)*21.));
         c+=vec3(1.,.94,.8)*pow(max(0.,dot(r,normalize(vec3(.49,.65,.63)))),53.);
-        gl_FragColor=vec4(c,min(1.,uDither*2.83+rim*.35));
+        vec3 shell=normalize(vShell);
+        float hoop=1.-smoothstep(.025,.05,abs(shell.z+.46));
+        float frame=max(hoop,1.-smoothstep(.12,.18,shell.y));
+        c+=vec3(.22,.37,.54)*smoothstep(.6,.86,r.y);
+        c=mix(c,vec3(.06,.105,.16)+.25*rim,frame);
+        gl_FragColor=vec4(c,min(1.,uDither*2.83+rim*.35+frame));
         gGlow=vec4(0.);
       }`
   });
