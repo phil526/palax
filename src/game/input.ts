@@ -2,6 +2,7 @@ import { Settings, keyName } from '../settings';
 import { XBOX } from '../xbox';
 
 export interface Controls {
+  choice?: 1 | 2;
   pitch: number; yaw: number; roll: number; throttle: number;
   boost: boolean; fire: boolean; lock: boolean; missile: boolean; bomb: boolean; dodge: number;
   alt?: boolean; order?: boolean; bombHeld?: boolean; // 0.25: the second weapon and the wing drones' orders (one press each); the bomb button still held
@@ -10,6 +11,7 @@ export interface Controls {
 export interface TouchBtn { id: string; x: number; y: number; r: number; label: string; down: boolean }
 
 export class Input {
+  choosing = false;
   private keys = new Set<string>();
   private pressed = new Set<string>();
   cursor = { x: 0, y: 0 }; // virtual stick from the mouse, -1..1, +y is up
@@ -121,7 +123,11 @@ export class Input {
       e.preventDefault();
       this.touchUsed = true; this.device = 'touch';
       this.click = true;
-      const { w } = this.dims();
+      const { w, h } = this.dims();
+      if (this.choosing && Math.abs(g.x - w / 2) < 87 && g.y > h - 65 && g.y < h - 33) {
+        this.pressed.add(g.x < w / 2 ? 'choice1' : 'choice2');
+        return;
+      }
       for (const b of this.buttons) {
         if (Math.hypot(g.x - b.x, g.y - b.y) < b.r + 5) {
           b.down = true; this.touchIds.set(e.pointerId, b.id); this.pressed.add('touch:' + b.id);
@@ -289,8 +295,11 @@ export class Input {
       missile: this.hit('missile') || this.padHit(0) || this.pressed.has('touch:missile'),
       bomb: this.hit('bomb') || this.padHit(3) || this.pressed.has('touch:bomb'),
       bombHeld: this.held('bomb') || !!this.padNow[3] || this.tb('bomb'),
-      alt: this.hit('alt') || (this.padHit(11) && !this.padNow[10]) || this.mouseMidHit() || this.pressed.has('touch:alt'),
-      order: this.hit('order') || (this.padHit(10) && !this.padNow[11]) || this.pressed.has('touch:order'),
+      alt: this.hit('alt') || (!this.choosing && this.padHit(11) && !this.padNow[10]) || this.mouseMidHit() || this.pressed.has('touch:alt'),
+      order: this.hit('order') || (!this.choosing && this.padHit(10) && !this.padNow[11]) || this.pressed.has('touch:order'),
+      choice: !this.choosing ? undefined
+        : this.keyHit('Digit1') || this.padHit(10) || this.pressed.has('choice1') ? 1
+        : this.keyHit('Digit2') || this.padHit(11) || this.pressed.has('choice2') ? 2 : undefined,
       dodge,
     };
   }

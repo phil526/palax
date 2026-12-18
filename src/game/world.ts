@@ -14,6 +14,7 @@ import { Wingman } from './wingman';
 import { Levels, level } from './upgrades';
 import { AABB, CHECKPOINT, EnemyKind, LevelDef, LevelId, START, STORM, TRIG_Z, WARP_Z, Wave, ZONE_Z } from '../level/level';
 import { KORAN, LEVELS, SCENES } from '../level/levels';
+import { KoranCombat } from './koranCombat';
 import { KoranLife } from '../level/koranLife';
 import { Scenery } from '../level/scene';
 import { LANE, PILLARS, routeAt, setTerrain } from '../level/terrain';
@@ -58,6 +59,7 @@ export class World {
   scene = new THREE.Scene();
   def: LevelDef = KORAN;
   level!: Scenery;
+  combat: KoranCombat | null = null;
   life: KoranLife | null = null;
   onPalette: (p: number[]) => void = () => {}; // the renderer swaps its palette when the world changes
   flight = new Flight();
@@ -174,6 +176,9 @@ export class World {
     shared.uStorm.value = 0; shared.uFogNear.value = t.fogNear; shared.uFogFar.value = t.fogFar; shared.uFogCol.value.copy(FOG_CLEAR);
     this.onPalette(t.palette);
     this.level = SCENES[def.id]!();
+    this.combat = def.id === 'koran' ? new KoranCombat(this) : null;
+    this.flight.agile = !!this.combat;
+    if (this.combat) this.level.group.add(this.combat.fx.group);
     this.life = def.id === 'koran' ? new KoranLife(this) : null;
     if (this.life) this.level.group.add(this.life.group);
     this.scene.add(this.level.group);
@@ -191,7 +196,7 @@ export class World {
     for (const e of this.enemies) this.scene.remove(e.group);
     this.enemies = []; this.targets.length = 0; this.lockTarget = null; this.locked = false;
     this.scene.remove(this.level.group, this.boss.group, this.boss.field, ...this.boss.extras, this.arena.group, this.props.group);
-    this.life?.dispose(); this.level.dispose(); this.boss.dispose(); this.arena.dispose(); this.props.dispose();
+    this.combat?.fx.dispose(); this.life?.dispose(); this.level.dispose(); this.boss.dispose(); this.arena.dispose(); this.props.dispose();
     this.build(def);
     this.fx.snapGrade();
     this.storm = 0;
@@ -287,7 +292,7 @@ export class World {
     this.enemies = [];
     for (const b of this.bolts) b.active = false;
     for (const m of this.missiles) m.active = false;
-    this.particles.clear(); this.fx.reset(); this.amb.reset(); this.life?.reset(); this.arenaPart = -1;
+    this.particles.clear(); this.fx.reset(); this.amb.reset(); this.life?.reset(); this.combat?.reset(); this.arenaPart = -1;
     this.look.reset(); this.refit();
     const keep = fromCheckpoint && this.checkpoint;
     const labels = this.def.labels, trig = TRIG_Z, WAVES = this.waveList;
@@ -402,6 +407,8 @@ export class World {
       const e = new Enemy(kind, enc.zone, this);
       e.slot = this.enemies.length; e.slots = wave.k.length;
       this.enemies.push(e); enc.enemies.push(e); this.scene.add(e.group); this.stats.sent++;
+      // One fighter comes over the shoulder after the introductory patrol.
+      e.flyby = !!this.combat && enc.zone > 0 && i === 0 && (kind === 'razorwing' || kind === 'drone' || kind === 'sandsting');
       e.beginRail(slotI, sx, sy, row, entry, side, how);
       e.enterT = -i * 0.22; // one after another, not all at once
       made.push(e);
@@ -669,6 +676,7 @@ export class World {
     if (this.seat) { this.stepSeat(dt, c); return; }
     if (this.launch) { this.stepLaunch(dt, c); return; }
     if (this.cine) { this.stepIntro(dt, c); return; }
+    this.combat?.before(dt, c);
     if (this.playerAlive && this.freezePlayer) {
       if (this.complete) this.victoryLap(dt); // results screen: the Sunlance circles the wreck
     } else if (this.playerAlive) {
@@ -704,10 +712,12 @@ export class World {
     for (const d of this.arena.devices) if (d.alive && d.targetable) this.targets.push(d);
     this.props.update(dt);
     for (const p of this.props.list) if (p.alive && p.targetable) this.targets.push(p);
+    this.combat?.defences.targets();
     this.chainClock(dt);
     this.updateLock(dt, c);
     this.updateMarks(dt, c);
     this.updateBolts(dt);
+    this.combat?.update(dt, c);
     this.updateBomb(dt, c);
     this.arms.update(dt);
     this.specials();
@@ -777,6 +787,7 @@ export class World {
     dmg *= [0.6, 1, 1.35][this.difficulty] ?? 1;
     this.look.hurt();
     this.hp -= dmg; this.stats.damage += dmg; this.hurtFlash = 1; if (this.fight.on) this.fight.hurt += dmg;
+    this.combat?.hurt();
     this.chainEnd(true);
     if (from) {
       const fl = this.flight, dx = from.x - fl.pos.x, dy = from.y - fl.pos.y, dz = from.z - fl.pos.z;
@@ -968,14 +979,14 @@ export class World {
     if (owner === 1 && this.rails && z < this.flight.pos.z + 12) return; // nothing fires from behind on the rails
     for (const b of this.bolts) {
       if (b.active) continue;
-      b.active = true; b.tgt = null; b.x = x; b.y = y; b.z = z; b.vx = dir.x * speed; b.vy = dir.y * speed; b.vz = dir.z * speed;
+      b.active = true; b.grazed = false; b.tgt = null; b.x = x; b.y = y; b.z = z; b.vx = dir.x * speed; b.vy = dir.y * speed; b.vz = dir.z * speed;
       b.life = life > 0 ? life : owner === 0 || owner === 2 ? WEAPON.boltLife : owner === 3 ? 1.1 : ENEMY_BOLT_LIFE; b.dmg = dmg; b.owner = owner; b.col = col; b.len = len; b.wid = wid;
       b.life0 = b.life; b.kind = o?.kind ?? 0; b.pierce = o?.pierce ?? 0; b.mod = o?.mod ?? 0; b.share = o?.share ?? 1; b.last = null;
       return;
     }
   }
 
-  private spawnMissile(pos: THREE.Vector3, dir: THREE.Vector3, owner: number, target: Target | null, speed: number, turn: number, dmg: number, life: number, drop = 0): Missile | null {
+  spawnMissile(pos: THREE.Vector3, dir: THREE.Vector3, owner: number, target: Target | null, speed: number, turn: number, dmg: number, life: number, drop = 0): Missile | null {
     for (const m of this.missiles) {
       if (m.active) continue;
       m.active = true; m.pos.copy(pos); m.dir.copy(dir).normalize(); m.owner = owner; m.target = target; m.speed = speed; m.turn = turn; m.dmg = dmg; m.life = life; m.smokeT = 0; m.tracking = true; m.drop = drop; m.torp = false;
@@ -1037,6 +1048,7 @@ export class World {
     t.hit(dmg * this.arms.grow(arm) * weak, vh);
     this.arm = prev;
     const killed = was && !t.alive;
+    this.combat?.impact(vh, weak > 1 || t === this.boss.core || t === this.boss.weak, t.hp === hp);
     this.arms.landed(t, weak > 1, killed, killed || t.hp < hp, dmg * weak, vh);
     return killed;
   }
@@ -1166,12 +1178,21 @@ export class World {
   vs(arm: Arm, t: Target): number { return this.weakTo(t) === arm ? 2 : 1; }
   // 0.20 (B4): in a boss fight a shot the ship rolls through flies back at the nearest part of the boss that can be hurt, three times as hard.
   private sendBack(b: Bolt): boolean {
+    const perfect = this.combat?.parry();
+    if (perfect && this.rails) {
+      const target = this.combat?.destination();
+      if (!target) return false;
+      b.active = true; b.owner = 4; b.tgt = target; b.life = 2.3; b.dmg = Math.max(28, b.dmg * 4);
+      v1.set(target.pos.x - b.x, target.pos.y - b.y, target.pos.z - b.z).normalize().multiplyScalar(535);
+      b.vx = v1.x; b.vy = v1.y; b.vz = v1.z; b.col = C.cyan; b.wid = 3; b.len = 12;
+      return true;
+    }
     const bs = this.boss; if (this.rails || !bs.active) return false;
     let best: Target | null = null, bd = 1e9;
     for (const t of [...bs.nodes, ...bs.more, bs.core]) { if (!t.alive || !t.targetable) continue; const d = Math.hypot(t.pos.x - b.x, t.pos.y - b.y, t.pos.z - b.z); if (d < bd) { bd = d; best = t; } }
     if (!best || bd > 900) return false;
     const sp = 300; v1.set(best.pos.x - b.x, best.pos.y - b.y, best.pos.z - b.z).multiplyScalar(1 / (bd || 1));
-    b.active = true; b.owner = 4; b.tgt = best; b.vx = v1.x * sp; b.vy = v1.y * sp; b.vz = v1.z * sp; b.life = bd / sp + 0.6; b.dmg *= 3; b.col = C.cyan; b.wid = Math.max(b.wid, 3); b.len = Math.max(b.len, 7);
+    b.active = true; b.owner = 4; b.tgt = best; b.vx = v1.x * sp; b.vy = v1.y * sp; b.vz = v1.z * sp; b.life = bd / sp + 0.6; b.dmg *= perfect ? 4 : 3; b.col = C.cyan; b.wid = Math.max(b.wid, 3); b.len = Math.max(b.len, 7);
     this.fight.returned++; this.stats.score += 25;
     return true;
   }
@@ -1291,11 +1312,17 @@ export class World {
           if (m.active && m.owner === 1 && near(m.pos, 4)) { m.active = false; this.particles.explosion(m.pos.x, m.pos.y, m.pos.z, 4, [C.graphite, C.red]); this.audio.explosion(false, m.pos); done = true; break; }
         }
         if (done) { b.active = false; continue; }
-      } else if (this.playerAlive && near(fl.pos, PLAYER.radius * (fl.deflecting ? 2.2 : 1) + b.wid * 0.5)) {
+      } else if (this.playerAlive && near(fl.pos, PLAYER.radius * (this.combat?.perfect ? 4.6 : fl.deflecting ? 2.2 : 1) + b.wid * 0.5)) {
         b.active = false;
-        if (fl.deflecting) { this.particles.sparks(v4.x, v4.y, v4.z, C.cyan, 8, 60); this.audio.deflect(); this.deflects++; const back = this.sendBack(b); if (this.noticeT < 0.3) this.say(back ? 'SENT BACK' : 'DEFLECTED', C.cyan, 0.7); }
+        if (fl.deflecting) { this.particles.sparks(v4.x, v4.y, v4.z, C.cyan, 8, 60); this.audio.deflect(); this.deflects++; const back = this.sendBack(b); if (!this.combat?.perfect && this.noticeT < 0.3) this.say(back ? 'SENT BACK' : 'DEFLECTED', C.cyan, 0.7); }
         else { this.particles.sparks(v4.x, v4.y, v4.z, C.red, 6, 40); this.damagePlayer(b.dmg, v3.set(px - b.vx, py - b.vy, pz - b.vz)); }
         continue;
+      }
+      // A shot only earns a near miss after passing its closest point.
+      if (this.combat && b.owner === 1 && !b.grazed && near(fl.pos, PLAYER.radius + 6) &&
+          (b.x - fl.pos.x) * (b.vx - fl.vel.x) + (b.y - fl.pos.y) * (b.vy - fl.vel.y) +
+          (b.z - fl.pos.z) * (b.vz - fl.vel.z) >= 0) {
+        b.grazed = true; this.combat.graze();
       }
       // an enemy shot on the rails drifts slowly through the world while the ship flies into it:
       // draw it along the line it is seen to travel
@@ -1304,7 +1331,8 @@ export class World {
       else v1.set(b.vx / sp, b.vy / sp, b.vz / sp);
       // 0.25 (W2, W6): each of the ship's guns has its own shape of bolt
       const kd = b.owner === 0 ? b.kind ?? 0 : 0;
-      R.add(b.x, b.y, b.z, v1, b.len, b.wid, b.col);
+      const bright = this.combat && b.owner === 0;
+      R.add(b.x, b.y, b.z, v1, b.len * (bright ? 1.48 : 1), b.wid * (bright ? 1.46 : 1), b.col);
       if (kd === 1) R.add(b.x + v1.x * b.len * 0.38, b.y + v1.y * b.len * 0.38, b.z + v1.z * b.len * 0.38, v1, b.len * 0.3, b.wid * 2.3, C.pale); // dart: a broad head
       else if (kd === 2) { R.add(b.x, b.y, b.z, v1, b.len * 0.55, b.wid * 0.5, C.cyan); R.add(b.x - v1.x * b.len * 0.42, b.y - v1.y * b.len * 0.42, b.z - v1.z * b.len * 0.42, v1, b.len * 0.22, b.wid * 1.7, C.blue); } // slug: a collar behind it
       else if (kd === 3) R.add(b.x, b.y, b.z, v1, b.len * 0.5, b.wid * 0.5, C.white); // pellet
@@ -1336,6 +1364,7 @@ export class World {
         continue;
       }
       m.life -= dt;
+      if (m.owner === 1 && this.combat?.perfect && m.pos.distanceToSquared(fl.pos) < 19 * 19 && this.combat.returnMissile(m)) continue;
       const tp = m.owner === 0 ? (m.target && m.target.alive ? m.target.pos : null) : (this.playerAlive && m.tracking ? fl.pos : null);
       if (tp) {
         const d = tp.distanceTo(m.pos);
@@ -1433,8 +1462,8 @@ export class World {
     const ch = this.chain;
     ch.sum += ch.mult; ch.kills++; ch.bonus += score * (ch.mult - 1); this.stats.score += score * ch.mult;
     ch.n++; ch.t = this.fight.on ? CHAIN.bossWindow : CHAIN.window;
-    const m = Math.min(CHAIN.max, 1 + Math.floor(ch.n / CHAIN.per));
-    if (m > ch.mult) { ch.mult = m; ch.pop = 1; ch.best = Math.max(ch.best, m); this.audio.ring(m * 2); if (this.playerAlive) this.say('KILL CHAIN X' + m, C.yellow, 1.6); }
+    const m = Math.min(this.combat ? 10 : CHAIN.max, 1 + Math.floor(ch.n / CHAIN.per));
+    if (m > ch.mult) { ch.mult = m; ch.pop = 1; ch.best = Math.max(ch.best, m); this.audio.ring(this.combat ? Math.min(12, m + 3) : m * 2); if (this.playerAlive) this.say('KILL CHAIN X' + m, C.yellow, 1.6); }
     this.stats.bestChain = ch.best; this.stats.chain = clamp((ch.sum / ch.kills - 1) / (CHAIN.full - 1), 0, 1);
   }
   private chainEnd(hit: boolean): void {
@@ -1457,7 +1486,7 @@ export class World {
 
   onCloseUp: ((x: number, y: number, z: number) => void) | null = null;
   onEnemyKilled(e: Enemy): void {
-    this.stats.kills++; this.chainKill(e.stats.score);
+    this.stats.kills++; this.combat?.kill(e); this.chainKill(e.stats.score);
     if (this.arm) this.arms.credit(this.arm); // 0.25 (W10): the weapon that made the kill
     // 0.22 (C2): the leader shot down before any of its wing: the rest break formation and hold their fire
     if (e.leader) {
@@ -1745,7 +1774,7 @@ export class World {
     this.particles.update(dt);
   }
   // Clear the board for the menu scene.
-  menuReset(): void { this.particles.clear(); this.fx.reset(); this.amb.reset(); this.life?.reset(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.amb.begin(); this.amb.dull.end(); this.menuPose(); }
+  menuReset(): void { this.particles.clear(); this.fx.reset(); this.amb.reset(); this.life?.reset(); this.combat?.reset(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.amb.begin(); this.amb.dull.end(); this.menuPose(); }
 
   // ---- mission intro: the story, the briefing, a look at the world, and the drop onto the rail ----
   brief: Briefing | null = null;

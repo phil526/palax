@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { targetDiamond, combatHud } from './combatHud';
 import { XBOX } from '../xbox';
 import { ALT, BOMBAIM, CHAIN, FEEL, MOD, MULTI, POWER, TORPEDO, TUNE, WEAPON } from '../config';
 import { PICKUP_INFO } from '../entities/pickups';
@@ -168,7 +169,9 @@ export class Hud {
       const on = p.front && p.x > 4 && p.x < W - 4 && p.y > 4 && p.y < H - 4;
       if (!on) { if (d < 700 && e.role !== 'device') edge.push(e); continue; }
       const s = Math.max(5, Math.min(34, (e.radius / d) * focal + 3));
-      if (e === w.lockTarget && w.locked) {
+      if(w.combat && (!e.role || e===w.lockTarget || e===w.boss.weak) && e.role!=='charge'){
+        targetDiamond(this,w,e,p.x,p.y,s,t);
+      }else if (e === w.lockTarget && w.locked) {
         // locked: the brackets pulse and four ticks circle the target
         this.brackets(p.x, p.y, s + 1 + (Math.floor(t * 8) % 2), COL.amber, 4);
         for (let k = 0; k < 4; k++) { const a = t * 3.4 + (k * Math.PI) / 2; this.rect(p.x + Math.cos(a) * (s + 7) - 1, p.y + Math.sin(a) * (s + 7) - 1, 2, 2, k % 2 ? COL.white : COL.amber); }
@@ -202,7 +205,7 @@ export class Hud {
         this.brackets(p.x, p.y, s + (hot ? 2 : 0), hot ? COL.white : COL.orange, 2);
         this.rect(p.x - 1, p.y - s - 3, 3, 1, COL.orange); this.rect(p.x, p.y - s - 4, 1, 3, COL.orange);
         if (near > 0) this.text('NOW X' + near, p.x, p.y + s + 3, blink ? COL.white : COL.yellow, 1);
-        else if (d < 520) this.text(e.name, p.x, p.y + s + 3, COL.orange, 1);
+        else if (d < (w.combat?310:520)) this.text(e.name, p.x, p.y + s + 3, COL.orange, 1);
       } else if (e.role === 'weapon') {
         this.brackets(p.x, p.y, s, COL.orange, 2);
         if (d < 420) { this.rect(p.x - 9, p.y + s + 3, 18, 3, COL.navy); this.rect(p.x - 8, p.y + s + 4, Math.round(16 * Math.max(0, e.hp) / e.maxHp), 1, COL.orange); }
@@ -274,6 +277,7 @@ export class Hud {
     const cx = Math.round(ch.x), cy = Math.round(ch.y);
     const cc = w.locked ? COL.amber : COL.cyan;
     g.save();g.translate(cx,cy);g.lineCap='round';
+    if(w.combat)g.scale(.79,.79);
     const reticle=new Path2D();
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2;
@@ -330,7 +334,7 @@ export class Hud {
     // 0.22: the kill chain beside the score: the multiplier, the kills toward the next step, and under the score the time left to make one
     const kc = w.chain, kx = W / 2 + 40;
     if (kc.n > 0 && !w.complete) {
-      const top = kc.mult >= CHAIN.max, win = w.fight.on ? CHAIN.bossWindow : CHAIN.window;
+      const top = kc.mult >= (w.combat?10:CHAIN.max), win = w.fight.on ? CHAIN.bossWindow : CHAIN.window;
       let x = kx;
       if (kc.mult > 1) { this.text('X' + kc.mult, x, 5, kc.pop > 0.4 ? COL.white : COL.yellow); x += 15; }
       if (!top) for (let i = 0; i < CHAIN.per; i++) { this.rect(x + i * 5, 6, 4, 4, COL.navy); if (i < kc.n % CHAIN.per) this.rect(x + i * 5 + 1, 7, 2, 2, COL.yellow); }
@@ -353,7 +357,8 @@ export class Hud {
     // 0.22: a volley being marked: its own line under the notices, where nothing else is written
     if (w.marks.length > 0 && w.playerAlive) this.text('VOLLEY ' + w.marks.length + ' / ' + MULTI.max + '  LET GO TO FIRE', W / 2, 132, blink ? COL.white : COL.amber, 1);
     this.plate(W - 106, 3, 99, 11, UI.edge, 1);
-    this.label('OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 15, 5, UI.pale, 2);
+    const wave=w.encounters[w.zone];
+    this.label(w.combat&&w.rails&&wave ? 'WAVE '+String(Math.max(1,wave.wave)).padStart(2,'0')+'   /   AREA 0'+(w.zone+1) : 'OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 15, 5, UI.pale, 2);
     const left = w.objectiveLeft;
     this.text(w.objectiveText + (left > 0 && w.zone < 5 && !w.encounters[w.zone].cleared && w.encounters[w.zone].active ? '  ' + left + ' LEFT' : ''), W - 10, 16, COL.pale, 2);
     if (w.lockTarget && (w.locked || w.lockProgress > 0)) {
@@ -390,7 +395,9 @@ export class Hud {
     arc(20,1,UI.back,1.7);arc(20,rollK,rollK>=1?'#92ffff':COL.blue,1.7);
     arc(16,1,UI.back,1);arc(16,fl.speed/top,stalled?COL.red:COL.cyan,1.4);
     if(!rails)arc(16,TUNE.stall/TUNE.boostSpeed,COL.red,.7);
-    this.label('ROLL',0,-3.6,rollK>=1?COL.white:COL.steel,1);
+    if(w.combat)arc(12,od?1:fl.boost/TUNE.boostMax,od?COL.amber:'#44cfff',1.35);
+    if(w.combat)this.text('PARRY',0,-2.8,w.combat.perfect?COL.yellow:rollK>=1?COL.white:COL.steel,1,.78);
+    else this.label('ROLL',0,-3.6,rollK>=1?COL.white:COL.steel,1);
     g.restore();
     this.label((fl.braking?'BRAKE  ':'')+Math.round(fl.speed)+' M/S',60,by-14,stalled?COL.red:COL.white);
     this.label(od?'OVERDRIVE':'BOOST',60,by-2,fl.boostLock?COL.red:COL.cyan);
@@ -423,7 +430,7 @@ export class Hud {
     this.radioBox(w, t, touch ? 96 : 72);
     this.stillBox(w, t, touch ? W - 137 : 6, touch ? 30 : 122);
     if (w.warn && blink) this.text(w.warn, W / 2, 74, COL.red, 1);
-    if (w.noticeT > 0) {
+    if (w.noticeT > 0 && !(w.combat && (/^(MISSILE INBOUND|KILL CHAIN|FLIGHT LEADER)/.test(w.notice)))) {
       this.text(w.notice, W / 2, 122, css(w.noticeCol), 1);
       // just collected: its icon in a box beside the message
       if (w.got.t > 0) { const ix = Math.round(W / 2 - w.notice.length * 3 - 16), col = css(PICKUP_INFO[w.got.kind].col); this.rect(ix - 2, 119, 11, 11, COL.navy); this.frame(ix - 2, 119, 11, 11, w.got.t > 1.2 && blink ? COL.white : col); this.icon(w.got.kind, ix, 121, col, false); }
@@ -450,8 +457,9 @@ export class Hud {
     if (pw.shieldFlash > 0.5) { this.frame(0, 0, W, H, COL.cyan); this.frame(1, 1, W - 2, H - 2, COL.cyan); }
     if (w.hurtFlash > 0.4 || (lowHp && blink && w.playerAlive)) { this.frame(0, 0, W, H, COL.red); this.frame(1, 1, W - 2, H - 2, COL.red); if (w.hurtFlash > 0.7) this.frame(2, 2, W - 4, H - 4, COL.darkred); }
 
+    if (w.combat) combatHud(this, w, cam, inp);
     if (touch) this.touch(inp);
-    else if(w.stats.time>11) this.text(inp.device === 'pad' ? (XBOX ? 'MENU OR BOTH STICKS: PAUSE' : 'START: PAUSE') : 'ESC MENU', W / 2, H - 10, COL.steel, 1);
+    else if(w.stats.time>11 && !w.combat?.offer && !w.combat?.active) this.text(inp.device === 'pad' ? (XBOX ? 'MENU OR BOTH STICKS: PAUSE' : 'START: PAUSE') : 'ESC MENU', W / 2, H - 10, COL.steel, 1);
     void g;
   }
 

@@ -303,6 +303,27 @@ export function moving(part: string, s = 1) {
       m.pad(red, 0, 11, 0, 35, 3, 10);
       for (const z of sides) m.oval(heat, 0, 11, z * 5.5, 9, 1.6, 1);
       break;
+    case 'exposed': {
+      // Actuator ribs, heat exchangers and live conduits under each sacrificial panel.
+      if (s < 2) {
+        const x = s ? -69 : 69;
+        m.oval(black, x, 42, 42, 6, 14, 20);
+        for (let j = -2; j <= 2; j++) {
+          m.pipe(j % 2 ? brass : heat, x*1.08, 42, 42 + j*6, 1.65, 19);
+          m.pipe(iron, x*1.08, 48, 42 + j*6, 2.1, 3);
+        }
+      } else if (s===2) {
+        m.pad(black,0,53,100,36,22,6);
+        for (const x of [-9,9]) {
+          m.ring(brass,x,53,104,7,1.5);
+          m.pipe(heat,x,53,104,5,2,Math.PI/2);
+        }
+      } else {
+        m.pad(black,0,75,-82,26,6,22,-.23);
+        for(let j=-2;j<=2;j++)m.pad(j%2?brass:heat,j*5,77,-83,2.8,4,20,-.23);
+      }
+      break;
+    }
     case 'plate':
       if (s < 2) m.oval(ivory, s === 0 ? 63 : -63, 42, 42, 12, 16, 23);
       else if (s === 2) m.oval(red, 0, 53, 93, 23, 15, 11);

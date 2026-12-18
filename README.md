@@ -14,13 +14,17 @@ Fly Nero’s Sunlance across five worlds in search of the missing Resistance squ
 
 ## Canyon Run
 
-Skim the river for spray and a wake, then follow the ore line under the rock arches. The centre span of the bridge falls away before you reach it. Watch for the cyan guide lights as the storm closes in. The trains, wildlife, transports and falling debris are scenery. The flight path, original obstacles and hidden life are unchanged.
+Skim the river for spray and a wake, then follow the ore line under the rock arches. The centre span of the bridge falls away before you reach it. Watch for the cyan guide lights as the storm closes in. Watch the amber warnings for steam vents, rockfalls, closing doors and sweeping lasers. Fly around the purple grid or shoot its orange relay. A fuel line can destroy nearby fighters if you hit it as they pass.
+
+Keep firing while you pick a temporary weapon. Choose **1** or **2** on the keyboard, click the left or right stick, or tap a card. After six seconds the left weapon activates automatically. Each lasts 18 seconds and works with normal fire. The five offers pair extra wing guns, chain lightning, a plasma beam, scatter shots, homing salvos and double fire rate.
+
+A roll just before impact can send a shot or missile back at an enemy. A perfect parry awards 250 points and restores a fifth of the boost tank. Near misses, rapid kills and streaks without damage earn extra points. Every three kills raise the multiplier by one, up to **10×**. Taking hull damage breaks the chain.
 
 ## Koran boss practice
 
 [Start a practice fight](https://www.trocaderoarcade.com/palax-2.0/?practice=koran) or append `?practice=koran` to your local game URL. Select **Boss Practice** to start. Practice uses your current controls, difficulty and equipment. It leaves campaign saves unchanged. **Exit to Menu** returns to normal play.
 
-Shoot both shoulder turrets on Rixa’s Scrap-Hauler. The four lift fans unfold and the rig takes off. Target the radar to stop guided missiles, then fly above the rig to hit the fans. Each damaged side loses lift. Once the fans and radar are gone, aim for the exposed command core on top of the hull.
+Shoot both shoulder turrets on Rixa’s Scrap-Hauler. The four lift fans unfold and the rig takes off. When the orange beams appear, change altitude before the sweep. Target the radar to stop guided missile salvos, then fly above the rig to hit the fans. Each damaged side loses lift. Once the fans and radar are gone, aim for the exposed command core on top of the hull.
 
 ## Run locally
 
@@ -49,6 +53,7 @@ For a release build, run `npm run build` and serve the complete `dist/` director
 | Second weapon: rail shot, chain lightning or flak burst | H or N, or middle click | Click the right stick | ALT |
 | Wing drones: attack or guard | G | Click the left stick | DRN |
 | Barrel roll (deflects fire) | Q / E, or double-tap A / D or the left / right arrows | X (left) / B (right) | One tap on <ROLL or ROLL> |
+| Choose a temporary Koran weapon | 1 / 2 | Click left / right stick | Tap a card |
 | Pause | Esc or P | Start (the Menu button), or click both sticks together | Pause button |
 | Restart | Hold R | Pause menu | Pause menu |
 
@@ -73,6 +78,7 @@ With a Chromium executable and Playwright available, run the checks against a lo
 npm install --no-save --package-lock=false playwright
 export CHROMIUM_PATH=/usr/bin/chromium
 node scripts/e2e.mjs http://localhost:4173/
+node scripts/e2e-koran-combat.mjs http://localhost:4173/
 node scripts/e2e-koran-life.mjs http://localhost:4173/
 node scripts/e2e-practice.mjs http://localhost:4173/
 node scripts/e2e-campaign.mjs http://localhost:4173/

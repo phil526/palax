@@ -73,6 +73,8 @@ export class Enemy implements Target {
   head: THREE.Mesh | null = null;
   headDir = new THREE.Vector3(0, 0, -1);
   colours: number[];
+  flyby = false;
+  private retreatT = 0;
   slot = 0; slots = 1;
   dk = 1; // how far the station has closed up to stay on screen round a bend
   holdZ = -1e9; // on the rails an enemy never comes back along the route past this point
@@ -207,6 +209,7 @@ export class Enemy implements Target {
   hit(dmg: number, at: THREE.Vector3): void {
     if (!this.alive) return;
     if (this.shielded) { this.shieldFlash = 1; this.w.onShieldHit(this, at); return; } // nothing gets through until the shield drone is gone
+    if (this.w.combat && this.hp >= this.maxHp * .34 && this.hp - dmg < this.maxHp * .34) this.retreatT = 2.25;
     this.hp -= dmg; this.flash = 1;
     // sparks thrown back toward whoever fired
     v1.copy(at).sub(this.w.flight.pos).normalize();
@@ -234,6 +237,8 @@ export class Enemy implements Target {
     const falls = huge || k === 'scythe' || ((k === 'razorwing' || k === 'sandsting' || k === 'drone' || k === 'shielder') && Math.random() < 0.6);
     if (falls) {
       this.wreck = huge ? 2.7 : 1.7; this.wt = 0; this.wSide = Math.random() < 0.5 ? -1 : 1;
+      // A stricken fighter loses thrust, even if it was pulling up in an evasive climb.
+      if (this.w.combat && !huge) this.vel.y = Math.min(this.vel.y, 24);
       this.ahead = this.pos.z - this.w.flight.pos.z;
       if (this.stage < 2) { this.stage = 2; this.body.geometry = geo(this.gk + 2, () => damaged(this.gb(), 2), this.gs).geo; }
       (this.mat.uniforms.uFlashCol.value as THREE.Color).setHex(C.orange);
@@ -384,7 +389,7 @@ export class Enemy implements Target {
   }
 
   // ---- On the rails: every enemy holds a place ahead of the player, inside the canyon and in
-  // view. It arrives there already in front, flying away; turns round to face the player; takes
+  // view. Koran also allows a non-firing flyby on entry. Each turns to face the player, takes
   // an attack posture; and only then shoots. Its distance ahead is set directly and is never
   // allowed to shrink faster than a crawl, so nothing ever flies at the player. It stays there,
   // from one part of the canyon into the next, until it is destroyed.
@@ -447,6 +452,19 @@ export class Enemy implements Target {
     // its leader went down first: it breaks away to the side and a little further off, weaving, until its nerve comes back
     const sh = this.shaken > 0 ? Math.min(1, this.shaken / 0.6, (LEADER.shake - this.shaken) / 0.35 + 0.15) : 0;
     if (this.shaken > 0) { this.shaken = Math.max(0, this.shaken - dt); wx += this.shakeDir * 0.3 * sh + Math.sin(ph * 6.1) * 0.07 * sh; wy += Math.cos(ph * 4.7) * 12 * sh; D += 26 * sh; }
+    const fighter=k==='sandsting'||k==='razorwing'||k==='drone';
+    const retreat = fighter && this.retreatT > 0 && !hunt && !leaving;
+    if (retreat && this.settled) this.retreatT = Math.max(0, this.retreatT - dt);
+    if(w.combat&&fighter&&this.settled&&!hunt&&!leaving){
+      const phase=w.time*1.32+this.enc, side=this.sx>0?1:-1;
+      wx+=side*.155*Math.sin(phase);
+      wy+=13*Math.cos(phase+side*.88);
+      if (retreat) {
+        const arc = Math.sin(Math.PI * this.retreatT / 2.25);
+        D += 94 * arc; wy += 34 * arc; wx += side * .22 * arc;
+        this.fireT = Math.max(this.fireT, .55);
+      }
+    }
     const hx = fl.heading.x, hz = fl.heading.z;
     const lat = (r: RailPoint) => { const fw = Math.min(r.hw, 120 * ROOM); return clamp((this.sx + wx) * fw + fl.offX * (skiff ? 0.2 : 0.4), -fw, fw); }; // the formation drifts part of the way with the player
     // round a bend the canyon ahead swings off to one side: close up a little, slowly, so the
@@ -503,6 +521,14 @@ export class Enemy implements Target {
       const g = w.ground(x, z) + (big ? 40 : 14); if (y < g) y = g;
     }
     this.pos.set(x, y, z);
+    if(this.flyby&&this.state==='enter'){
+      // Come in over the shoulder, cross at a safe lateral offset, then join the wing.
+      const u=es,s=this.eSide||1;
+      this.pos.x=P.x+s*(23+24*Math.sin(e*Math.PI))*(1-u)+(x-P.x)*u;
+      this.pos.y=P.y+(21+30*Math.sin(e*Math.PI))*(1-u)+(y-P.y)*u;
+      this.pos.z=P.z-45+(this.ahead+45)*e;
+      this.pos.y=Math.max(this.pos.y,w.ground(this.pos.x,this.pos.z)+15)
+    }
     if (this.fresh) { this.last.copy(this.pos); this.vel.set(0, 0, fl.vel.z); this.fresh = false; }
     else if (dt > 0) { this.vel.copy(this.pos).sub(this.last).divideScalar(dt); this.last.copy(this.pos); }
     // which way it points: along its flight on the way in, then round to the player
@@ -527,7 +553,8 @@ export class Enemy implements Target {
       this.fwd.lerp(v2, s * s).normalize();
       roll = -this.eSide * Math.sin(Math.PI * s) * (big ? 0.35 : 1.0);
     } else {
-      turnToward(this.fwd, v2, (big ? 90 : 300) * D2R * dt);
+      if (retreat && this.retreatT > .6) turnToward(this.fwd, des.copy(this.vel).normalize(), 375 * D2R * dt);
+      else turnToward(this.fwd, v2, (big ? 90 : 300) * D2R * dt);
       const lv = this.vel.x - ((r2.x - r.x) / 12) * fl.vel.z;
       roll = clamp(lv * 0.012, -0.6, 0.6) * (big ? 0.3 : 1);
     }
@@ -641,7 +668,7 @@ export class Enemy implements Target {
     // the formation shares its fire: only so many volleys a second, however many are on screen
     if (this.fireT <= 0 && this.vol <= 0) {
       if (w.volleyT > 0) this.fireT = rand(0.1, 0.35);
-      else { w.volleyT = w.volleyGap * w.fireScale; this.vol = k === 'gunship' ? 3 : k === 'drone' ? 1 : 2; }
+      else { if(k==='razorwing'||k==='sandsting'||k==='drone')w.combat?.crossfire(this); w.volleyT = w.volleyGap * w.fireScale; this.vol = k === 'gunship' ? 3 : k === 'drone' ? 1 : 2; }
     }
     if (this.fireT <= 0) {
       this.vol--;

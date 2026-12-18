@@ -162,7 +162,7 @@ for (const id of WORLDS) {
     const late = await ev(() => { const P = window.__palax, w = P.world; w.warp(1); P.sim(0.1, {}); T.clear(); const fl = T.flight(1); if (!fl) return { none: true }; const { L } = fl, wing = L.wing.slice();
       wing[0].hit(9999, wing[0].pos); P.sim(0.02, {}); const s0 = w.stats.score, l0 = w.stats.leaders ?? 0, m = w.chain.mult; L.hit(9999, L.pos); P.sim(0.02, {});
       return { shaken: wing.filter((q) => q.alive && q.shaken > 0).length, leaders: (w.stats.leaders ?? 0) - l0, paid: w.stats.score - s0, worth: L.stats.score * m, crest: !!(L.crest && L.crest.visible) }; });
-    check('koran C2: a leader shot after one of its wing breaks nothing and pays no bonus', !late.none && late.shaken === 0 && late.leaders === 0 && late.paid === late.worth && !late.crest, J(late));
+    check('koran C2: a leader shot after a wingman earns a double kill but no leader bonus', !late.none && late.shaken === 0 && late.leaders === 0 && late.paid === late.worth + 125 && !late.crest, J(late));
     const worth = await ev(() => { const P = window.__palax, w = P.world; w.warp(2); P.sim(0.1, {}); T.clear(); const fl = T.flight(2); if (!fl) return { none: true }; const same = fl.L.wing.find((q) => q.kind === fl.L.kind); return { L: fl.L.stats.score, wing: same ? same.stats.score : 0 }; });
     check('koran C2: a leader is worth half as much again as its wing', !worth.none && worth.wing > 0 && Math.abs(worth.L - worth.wing * 1.5) <= 1, J(worth));
   }
@@ -171,12 +171,12 @@ for (const id of WORLDS) {
   if (id === 'koran') {
     await fresh();
     const ch = await ev(() => { const P = window.__palax, w = P.world, c = w.chain; w.warp(1); P.sim(0.1, {}); T.clear();
-      const kill = () => { let e = w.enemies.find((q) => q.alive && !q.leader && !q.shielded && T.FIGHTERS.includes(q.kind)); for (let i = 0; i < 12 && !e; i++) { for (const z of [1, 2, 3, 0, 4]) { w.debugWave(z); e = w.enemies.find((q) => q.alive && !q.leader && !q.shielded && T.FIGHTERS.includes(q.kind)); if (e) break; } } const s0 = w.stats.score, m = c.mult, v = e.stats.score; e.hit(9999, e.pos); return { paid: w.stats.score - s0, m, v }; };
+      const kill = () => { let e = w.enemies.find((q) => q.alive && !q.leader && !q.shielded && T.FIGHTERS.includes(q.kind)); for (let i = 0; i < 12 && !e; i++) { for (const z of [1, 2, 3, 0, 4]) { w.debugWave(z); e = w.enemies.find((q) => q.alive && !q.leader && !q.shielded && T.FIGHTERS.includes(q.kind)); if (e) break; } } const s0 = w.stats.score, bonus = w.combat.bonus, m = c.mult, v = e.stats.score; e.hit(9999, e.pos); return { paid: w.stats.score - s0 - (w.combat.bonus - bonus), m, v }; };
       const o = { steps: [], pay: [] };
       for (let i = 1; i <= 14; i++) { const k = kill(); o.pay.push(k.paid === k.v * k.m); o.steps.push(c.mult); P.sim(0.05, {}); }
       o.best = w.stats.bestChain; o.grade = w.stats.chain; o.bonus = c.bonus; o.t = c.t;
       return o; });
-    check('koran C1: quick kills step the chain up at 3, 6, 9 and 12 kills, to X5 and no further', ch.steps.join('') === '11222333444555'.slice(0, 14) || ch.steps.join('') === '11222333444555', J(ch.steps));
+    check('koran C1: quick kills step the chain up at 3, 6, 9 and 12 kills, reaching X5 after twelve', ch.steps.join('') === '11222333444555'.slice(0, 14) || ch.steps.join('') === '11222333444555', J(ch.steps));
     check('koran C1: each kill is paid at the multiplier already earned', ch.pay.every(Boolean) && ch.bonus > 0 && ch.best === 5, J(ch));
     const clock = await ev(() => { const P = window.__palax, w = P.world, c = w.chain; const o = { m0: c.mult };
       // nothing to shoot: the clock stands still

@@ -114,7 +114,7 @@ export class Powers {
     const lvl = this.cannon, gun = this.gun, heavy = gun === 0 && lvl >= 3;
     const sc = gun === 1 ? GUNS.scatter[lvl - 1] : null, ln = gun === 2 ? GUNS.lance[lvl - 1] : null;
     // carry the remainder over, so the rate is exact whatever the frame rate
-    this.fireT = Math.max(this.fireT, -dt) + 1 / ((sc ? sc.rate : ln ? ln.rate : heavy ? POWER.heavyRate : WEAPON.boltRate) * (1 + 0.08 * level(w.up, 'cooling')) * (this.rapidT > 0 ? 2 : 1));
+    this.fireT = Math.max(this.fireT, -dt) + 1 / ((sc ? sc.rate : ln ? ln.rate : heavy ? POWER.heavyRate : WEAPON.boltRate) * (1 + 0.08 * level(w.up, 'cooling')) * (this.rapidT > 0 || w.combat?.active==='rapid' ? 2 : 1));
     this.gunSide = -this.gunSide;
     const sp = (ln ? ln.speed : WEAPON.boltSpeed) + fl.speed;
     // where the cannons converge, with gentle aim assist and lead on anything close to the crosshair
@@ -173,6 +173,7 @@ export class Powers {
     // the wing drones fire with the ship, unless they have been set to guard it (W9)
     if (this.wingT > 0 && this.wingInit && !this.guard) for (const p of this.wingPos) { shot(p, 0, POWER.wingDamage, C.pale, 5, 0.7); }
     w.stats.shots += Math.round(n);
+    w.combat?.volley(v1,v4,aim,sp);
     w.look.shot(both ? 0 : this.gunSide); // 0.24 (S2): the barrels kick
   }
 

@@ -555,6 +555,8 @@ class Game {
         ['LEFT STICK MOVE AND AIM  <ROLL ROLL> BARREL ROLL  FIRE MSL BMB BST BRK LCK  CAM', COL.white],
         ['ALT SECOND WEAPON  DRN DRONE ORDERS', COL.white],
         ['FLYING', COL.cyan],
+        ['KORAN   ROLL JUST BEFORE IMPACT TO RETURN FIRE AND RESTORE BOOST', COL.white],
+        ['CHOOSE A WEAPON   1 / 2, CLICK A STICK OR TAP A CARD', COL.white],
         ['THE CANYON IS ON RAILS: MOVE TO DODGE AND AIM, BRAKE TO LINE UP.', COL.pale],
         ['AT THE RIG YOU FLY FREE. LEAVE THE ARENA AND THE SHIP ROLLS BACK.', COL.pale],
         ['CHARGE PICK-UP: HOLD FIRE, A BLAST CHARGES, LET GO. LOST WHEN ARMOUR IS RED.', COL.pale],
@@ -819,6 +821,7 @@ class Game {
         else if (inp.viewHit() && !w.brief && !this.frozen) this.setView(this.settings.view + 1);
         else if (!this.frozen) {
           if (inp.restartHeld() && !w.complete && !w.brief) { this.restartHold += dt; if (this.restartHold > 0.7) { this.startMission(false); } } else this.restartHold = 0;
+          inp.choosing = !!w.combat?.offer;
           let c = w.complete || w.failed ? ZERO : inp.controls();
           if (w.brief && inp.click && inp.device === 'touch') c = { ...c, fire: true }; // a tap anywhere moves the intro on
           w.step(dt, c);
@@ -1022,10 +1025,10 @@ class Game {
         else if (w.launch || w.seat) h.launch(w, this.input, this.t); else if (w.cine) h.intro(w, this.input, this.t); else { if (this.cockpit) h.cockpit(w.flight); h.flight(w, this.cam, this.input, this.t); }
         if (this.restartHold > 0.1) h.text('HOLD TO RESTART', h.w / 2, h.h / 2 + 60, COL.white, 1);
         // first seconds of a mission: remind the player of the basics
-        if (w.stats.time < 11 && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch && !w.seat && !w.brief) {
+        if (!w.combat?.offer && !w.combat?.active && w.stats.time < (w.combat ? 6 : 11) && w.stats.retries === 0 && !this.menu && !w.cine && !w.launch && !w.seat && !w.brief) {
           const d = this.input.device;
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']
-            : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT RED BRACKETS   TAP ROLL TO BARREL ROLL']
+            : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT RED TARGETS   TAP ROLL TO BARREL ROLL']
             : ['MOUSE OR ARROWS MOVE AND AIM   S BRAKE   SHIFT BOOST', 'CLICK OR J FIRE   SPACE MISSILE   ' + this.input.keyLabel('dodgeL') + ' / ' + this.input.keyLabel('dodgeR') + ' BARREL ROLL'];
           const y = d==='touch' ? h.h-56 : h.h-26;
           const span = Math.min(h.w-10, Math.max(l[0].length,l[1].length)*5+12, d==='touch'?280:h.w-244);
@@ -1065,7 +1068,7 @@ function boot(): void {
         sound: { spoken, REC },
         sheet: (names: string[], size?: number) => game.showSheet(names, size),
         // run the simulation without waiting for frames
-        sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.missile = false; cc.bomb = false; cc.dodge = 0; cc.alt = false; cc.order = false; } },
+        sim(seconds: number, c: Partial<Controls> = {}) { const cc = { ...ZERO, ...c }; const n = Math.round(seconds * 60); for (let i = 0; i < n; i++) { game.world.step(1 / 60, cc); cc.choice = undefined; cc.missile = false; cc.bomb = false; cc.dodge = 0; cc.alt = false; cc.order = false; } },
       };
     }
   } catch (e) {

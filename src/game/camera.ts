@@ -76,7 +76,7 @@ export class ChaseCamera {
     r.crossVectors(f, u);
     const speedK = Math.max(0, Math.min(1, (fl.speed - TUNE.cruise) / (TUNE.maxSpeed - TUNE.cruise)));
     const cockpit = this.view === 2, far = this.view === 1;
-    const dist = (TUNE.camDist + (TUNE.camDistBoost - TUNE.camDist + (this.moves ? CAM_MOVES.boostBack : 0)) * this.boostK + speedK * 1.5 - 1.6 * this.brakeK) * (far ? VIEW.far.dist : 1);
+    const dist = (TUNE.camDist + (TUNE.camDistBoost - TUNE.camDist + (this.moves ? CAM_MOVES.boostBack + (fl.agile ? 3.3 : 0) : 0)) * this.boostK + speedK * 1.5 - 1.6 * this.brakeK) * (far ? VIEW.far.dist : 1);
     const p = this.cam.position;
     if (cockpit) p.copy(fl.pos).addScaledVector(f, VIEW.cockpit.fwd).addScaledVector(u, VIEW.cockpit.up); // with the ship itself, not trailing it
     else p.copy(fl.pos).add(fl.viewRel).addScaledVector(f, -dist).addScaledVector(u, (TUNE.camHeight + this.boostK * 2.5 - this.brakeK * 0.5) * (far ? VIEW.far.height : 1));

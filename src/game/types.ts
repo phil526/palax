@@ -20,6 +20,7 @@ export type Arm = 'missile' | 'bomb' | 'blast';
 export interface BoltOpt { kind?: number; pierce?: number; mod?: number; share?: number }
 
 export interface Bolt {
+  grazed?: boolean;
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   life: number; dmg: number; owner: number; col: number; len: number; wid: number; active: boolean;
   tgt?: Target | null; // 0.20: what a shot sent back at the boss is flying at

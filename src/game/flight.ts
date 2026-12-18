@@ -29,6 +29,7 @@ export class Flight {
   right = new THREE.Vector3(-1, 0, 0);
   velDir = new THREE.Vector3(0, 0, 1);
   vel = new THREE.Vector3();
+  agile = false;
   speed = TUNE.speed0;
   pitchRate = 0; yawRate = 0; rollRate = 0; // deg/s
   boost = TUNE.boostMax;
@@ -114,6 +115,10 @@ export class Flight {
     this.right.crossVectors(this.fwd, this.up);
   }
 
+  private get rollSpeed(): number {
+    return this.agile ? 52 + 61 * this.barrel / TUNE.barrelTime : 62;
+  }
+
   get deflecting(): boolean { return this.barrel > 0 || this.autoT > 0; }
   get rollAngle(): number { return Math.atan2(-this.right.y, this.up.y); }
 
@@ -184,7 +189,7 @@ export class Flight {
     this.braking = !this.boosting && thr < -0.3;
     this.throttleIn = thr;
     const want = this.boosting ? T.railBoost : this.braking ? T.railBrake : T.railCruise * (thr > 0.3 ? 1.2 : 1);
-    this.speed += (want - this.speed) * ease(dt, this.braking ? 0.22 : this.boosting ? 0.27 : 0.39);
+    this.speed += (want - this.speed) * ease(dt, this.braking ? 0.22 : this.boosting ? (this.agile ? .155 : .27) : (this.agile ? .31 : .39));
 
     // carried along the route by distance, so bends do not change the speed
     const a = this.rail(this.railZ), b = this.rail(this.railZ + 10);
@@ -195,10 +200,13 @@ export class Flight {
     this.heading.set(sx, sy, 1).divideScalar(len);
 
     // the stick moves the ship inside the window
-    this.offVX = steer(this.offVX, yaw * T.railMoveX + roll * T.railStrafe, dt);
+    const lateral = yaw * T.railMoveX + roll * T.railStrafe;
+    // Retain a little lateral momentum on reversal. Snap back to a stable centre on release.
+    const response = lateral * this.offVX < 0 ? .085 : lateral === 0 ? .105 : .054;
+    this.offVX = this.agile ? this.offVX + (lateral - this.offVX) * ease(dt, response) : steer(this.offVX, lateral, dt);
     this.offVY = steer(this.offVY, pitch * T.railMoveY, dt);
     this.offX += this.offVX * dt; this.offY += this.offVY * dt;
-    if (this.barrel > 0) { this.offX += this.barrelDir * 62 * Math.min(dt, this.barrel); this.barrel = Math.max(0, this.barrel - dt); }
+    if (this.barrel > 0) { this.offX += this.barrelDir * this.rollSpeed * Math.min(dt, this.barrel); this.barrel = Math.max(0, this.barrel - dt); }
     this.barrelCd = Math.max(0, this.barrelCd - dt);
     if (this.offX > p.hw) { this.offX = p.hw; this.offVX = Math.min(0, this.offVX); }
     if (this.offX < -p.hw) { this.offX = -p.hw; this.offVX = Math.max(0, this.offVX); }
@@ -208,7 +216,7 @@ export class Flight {
     // and swings the nose, which is where the guns point
     this.aimYaw = steer(this.aimYaw, yaw * T.railAimYaw * D2R, dt);
     this.aimPitch = steer(this.aimPitch, pitch * T.railAimPitch * D2R, dt);
-    const bankT = clamp(yaw * 0.48 + (this.offVX / T.railMoveX) * 0.18 + roll * 1.2, -1.45, 1.45);
+    const bankT = clamp(yaw * (this.agile ? .61 : .48) + (this.offVX / T.railMoveX) * 0.18 + roll * 1.2, -1.45, 1.45);
     this.bank = steer(this.bank, bankT, dt);
     this.pitchRate = pitch * T.pitch; this.yawRate = yaw * T.yaw; this.rollRate = roll * T.roll;
 
@@ -286,9 +294,9 @@ export class Flight {
     if (Math.abs(c.roll) > 0.05) this.noRollT = 0; else this.noRollT += dt;
     if (this.barrel > 0) {
       rollTarget = 0;
-      this.pos.addScaledVector(this.right, this.barrelDir * 62 * Math.min(dt, this.barrel));
+      this.pos.addScaledVector(this.right, this.barrelDir * this.rollSpeed * Math.min(dt, this.barrel));
       this.barrel = Math.max(0, this.barrel - dt);
-    } else if (this.autoLevel && this.noRollT > 0.3 && Math.abs(this.fwd.y) < 0.9) {
+    } else if (this.autoLevel && this.noRollT > (this.agile ? .22 : .3) && Math.abs(this.fwd.y) < 0.9) {
       rollTarget = clamp(-this.rollAngle * 3.4 / D2R, -170, 170);
     }
     this.barrelCd = Math.max(0, this.barrelCd - dt);
@@ -315,7 +323,7 @@ export class Flight {
     }
 
     // --- visual bank into yaw turns
-    const bankTarget = clamp(this.yawRate / T.yaw, -1, 1) * 0.6;
+    const bankTarget = clamp(this.yawRate / T.yaw, -1, 1) * (this.agile ? .72 : .6);
     this.bank += (bankTarget - this.bank) * ease(dt, 0.052);
 
     // --- thrust, gravity-like dive gain, climb and turn penalties

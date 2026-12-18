@@ -78,6 +78,8 @@ export class ScrapHauler {
   eyesRage: THREE.Mesh[] = [];
   eyeDead = [false, false];
   plates: THREE.Mesh[] = [];
+  private internals: THREE.Mesh[] = [];
+  private sweepT = 6;
   plateOn = [true, true, true, true];
   private plateCols: number[][] = [];
   arms: Arm[] = [];
@@ -310,6 +312,7 @@ export class ScrapHauler {
       if (i < 2) this.sponsonMats.push(mat);
       this.plateCols.push(this.colours);
       this.plates.push(mount(moving('plate', i).mesh(mat)));
+      this.internals.push(mount(moving('exposed', i).mesh(metal)));
     }
     const glow = (this.glowMat = alloy());
     this.lights = mount(lampSet('lights').mesh(glow));
@@ -747,6 +750,8 @@ export class ScrapHauler {
     this.fireOn.fill(false);
     this.plateOn = [true, true, true, true];
     for (const p of this.plates) p.visible = true;
+    this.sweepT = 6;
+    for (const p of this.internals) p.visible = false;
     this.jawFall.on = false;
     this.jawFall.vy = 0;
     this.jawFall.landed = false;
@@ -984,6 +989,7 @@ export class ScrapHauler {
     }
     this.breathing = 0;
     this.charging = false;
+    if (!this.quiet) w.combat?.startSweep(true);
     if (w.playerAlive) w.banner('LAST STAND', 'THE RIG IS THROWING EVERYTHING IT HAS', 3);
     w.audio.bossWarning();
     this.roar(1.6);
@@ -1131,6 +1137,7 @@ export class ScrapHauler {
     if (!this.plateOn[i]) return;
     this.plateOn[i] = false;
     this.plates[i].visible = false;
+    this.internals[i].visible = true;
     const w = this.w,
       p = RIG.plates[i];
     this.wp(p.x, p.y, p.z);
@@ -1911,6 +1918,18 @@ export class ScrapHauler {
       } else t.update(dt);
     }
     const dist = P.distanceTo(this.core.pos);
+    if (w.combat && !this.quiet && alive && this.seen && this.fighting && !stun && dist < 910) {
+      this.sweepT -= dt;
+      if (this.sweepT <= 0 && !this.pat.busy && this.breathing <= 0 && w.combat.sweep < 0 && !w.arena.live) {
+        this.sweepT = this.rage ? 7 : 12;
+        w.combat.startSweep(false);
+      }
+      const weak = this.weak ?? (this.core.targetable ? this.core : null);
+      if (weak) {
+        const p = weak.pos;
+        w.fx.light(p.x, p.y+8, p.z, C.amber, 53, 0, 1.4 + Math.sin(w.time*8)*.55);
+      }
+    }
     this.breathe(dt, dist);
     this.fires(dt, this.state === 'dead' ? 0.6 : 1);
     this.flash = Math.max(0, this.flash - dt * 7);
@@ -2003,7 +2022,7 @@ export class ScrapHauler {
           if (this.missileT <= 0) {
             this.missileT = 4.6;
             this.wp(rand(-8, 8), RIG.rack.y, RIG.rack.z);
-            w.spawnEnemyMissile(v1, UP);
+            this.barrage(v1);
           }
         }
         if (this.systems.every((q) => !q.alive)) {
@@ -2057,7 +2076,7 @@ export class ScrapHauler {
             if (this.missileT <= 0) {
               this.missileT = this.rage ? 3.6 : low ? 5 : 7;
               this.wp(rand(-8, 8), RIG.rack.y, RIG.rack.z);
-              w.spawnEnemyMissile(v1, UP);
+              this.barrage(v1);
             }
           }
           this.breath(dt, dist);
@@ -2198,6 +2217,7 @@ export class ScrapHauler {
       if (e < 3.6) this.wp(side * rand(18, 64), rand(26, 84), 95 - k * 205 + rand(-12, 12));
       else this.wp(rand(-60, 60), rand(20, 90), rand(-105, 90));
       w.particles.explosion(v1.x, v1.y, v1.z, rand(8, 15), this.colours);
+      if (e > 2) w.combat?.fx.wave(v1, 46 + 10 * e, C.orange);
       w.audio.explosion(Math.random() < 0.3, v1);
       w.shake(0.35);
     }
@@ -2285,6 +2305,7 @@ export class ScrapHauler {
     if (this.t > 0) return;
     // final blast
     w.life?.blast(o);
+    w.combat?.fx.wave(this.core.pos, 290, 0xffce70);
     this.state = 'dead';
     for (let i = 0; i < 14; i++) {
       this.wp(rand(-62, 62), rand(24, 96), rand(-112, 92));
@@ -2369,6 +2390,15 @@ export class ScrapHauler {
       .normalize();
     w.spawnBolt(v1.x, v1.y, v1.z, v2, sp, BOSS.shellDamage, 1, C.amber, 5, 3.2);
     w.audio.enemyLaser(v1);
+  }
+
+  private barrage(p: THREE.Vector3): void {
+    const w=this.w;
+    for (const s of [-1,0,1]) {
+      v2.set(s*.81,1,s*.36).normalize();
+      v3.copy(p).addScaledVector(v2,12);
+      w.spawnEnemyMissile(v3,v2);
+    }
   }
 
   // Fan of bolts from the core, telegraphed by the charge-up.

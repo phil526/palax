@@ -133,10 +133,11 @@ export class Arms {
   }
 
   // Chain lightning: the nearest thing to the crosshair, then on to up to four more close by.
-  private chain(): boolean {
+  chain(scale=1): boolean {
     const w = this.w, A = ALT.chain;
     let cur = this.aim(A.range, A.cone);
     if (!cur) return false;
+    if(scale!==1)w.stats.shots++;
     const seen: Target[] = [];
     v3.copy(o);
     for (let i = 0; i < A.dmg.length && cur; i++) {
@@ -145,7 +146,7 @@ export class Arms {
       this.beam(v3, at, C.cyan, 2.6, 0.26, 1); this.beam(v3, at, C.white, 1.1, 0.2, 1);
       w.particles.sparks(at.x, at.y, at.z, C.pale, 8, 60);
       w.fx.light(at.x, at.y, at.z, C.cyan, 70, 0.2, 1.2);
-      w.strike(cur, A.dmg[i], at, 'alt');
+      w.strike(cur, A.dmg[i]*scale, at, 'alt');
       v3.copy(at);
       let next: Target | null = null, nd = 1e9;
       for (const t of w.targets) {
