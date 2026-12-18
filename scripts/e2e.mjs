@@ -196,7 +196,7 @@ check('arena: wider than before, and leaving the edge triggers an automatic barr
 // 12 death and game over
 await fresh();
 await ev(() => { const P = window.__palax, w = P.world; w.damagePlayer(150); P.sim(3, {}); P.game.frozen = false; });
-await p.waitForTimeout(500);
+await frames(2);
 const over = await ev(() => ({ title: window.__palax.game.menu?.title, items: window.__palax.game.menu?.items.map((i) => i.label()) }));
 check('destruction leads to the MISSION FAILED screen', over.title === 'MISSION FAILED', JSON.stringify(over));
 await p.keyboard.press('Enter'); await frames(3);
@@ -287,7 +287,7 @@ const rig = await ev(() => { const P = window.__palax, w = P.world, f = w.flight
   const d0 = B.drive, skull = (dz) => !!w.solidHit(o.x, o.y + 92, o.z - 82 + dz, 0.5); r.solid0 = skull(0);
   let toward = 0, vmax = 0; const leg = (sgn) => { const z0 = o.z; let lo = B.drive, hi = B.drive, n = 0; hold(o.x, o.y + 200, z0 + sgn * 420, 7, () => { lo = Math.min(lo, B.drive); hi = Math.max(hi, B.drive); vmax = Math.max(vmax, Math.abs(B.driveV)); if (++n > 45 && B.driveV * sgn > 0.5) toward++; gait(); }); return hi - lo; };
   r.settle = (hold(o.x, o.y + 200, o.z + 420, 12), +B.drive.toFixed(0)); r.moved = +leg(-1).toFixed(1); r.solid1 = skull(0); r.moved2 = +leg(1).toFixed(1); r.toward = toward; r.crushed = B.crushed; r.speed = +vmax.toFixed(1); r.steps = B.steps; r.up = G.up; r.slide = +G.slide.toFixed(2); r.bone = +G.bone.toFixed(2); r.legs = B.legs.length;
-  r.legSolid = B.legs.every((l) => B.solidAt(o.x + l.sx * 90 * RS, o.y + 20, o.z + (l.zc + l.local) * RS, 0.5)); r.treads = !!B.cleats; hold(o.x, o.y + 200, o.z - 420, 3);
+  r.legSolid = B.legs.every((l) => B.solidAt(o.x + l.sx * 102 * RS, o.y + 20, o.z + (l.zc + l.local) * RS, 0.5)); r.treads = !!B.cleats; hold(o.x, o.y + 200, o.z - 420, 3);
   // grinder arm: reaches for a ship on its side, smashes the ground and hurts whatever is under it
   const a = B.arms[0]; let tip = null, phases = new Set(); const side = a.sx; const idle = () => { let n = 0; while (a.phase !== 0 && n++ < 200) hold(o.x, o.y + 220, o.z - 420, 0.1); a.cd = 0; }; idle();
   hold(a.shoulder.x + side * 85, o.y + 40, a.shoulder.z - 45, 3.2, () => { phases.add(a.phase); if (a.phase === 3 && !tip) tip = a.tip.clone(); });
@@ -305,15 +305,18 @@ const rig2 = await ev(() => { const P = window.__palax, w = P.world, f = w.fligh
   const hold = (x, y, z, t, fn) => { for (let i = 0; i < t * 30; i++) { f.pos.set(x, y, z); f.q.set(0, 0, 0, 1); f.vel.set(0, 0, 0); P.sim(1 / 30, {}); if (fn) fn(); } };
   const front = (t, fn) => hold(o.x, o.y + 150, o.z - 400, t, fn);
   r.plates0 = B.plateOn.join(); for (const t of B.turrets) t.hit(999, t.pos); front(2.6); r.state = B.state; r.plates1 = B.plateOn.join(); r.fires1 = B.fireOn.filter(Boolean).length;
-  // 0.16: the systems stage: the radar mast and both vent stacks have to go before the shutters fail
+  // 0.16: the systems stage: the radar mast and all four lift fans have to go before the shutters fail
   { const S = B.systems, fires = () => B.fireOn.filter(Boolean).length, sm = w.spawnEnemyMissile.bind(w); let shots = 0; w.spawnEnemyMissile = (at, d) => { if (d.y > 0.99) shots++; return sm(at, d); }; // (the rack fires straight up; drones fire forward)
     const y = { names: S.map((q) => q.name).join(), open: S.every((q) => q.targetable), obj: B.objective, coreShut: !B.core.targetable, pips: B.nodes.length, score0: w.stats.score };
     const c0 = B.core.hp; B.core.hit(50, B.core.pos); y.coreHurt = c0 - B.core.hp;
+    y.airborne = B.altitude > 75 && B.crane.visible && S.slice(1).every(q => q.mesh.getWorldPosition(q.pos.clone()).distanceTo(q.pos) < .01);
     S[1].hit(40, S[1].pos); P.sim(1 / 60, {}); y.flash = S[1].mat.uniforms.uFlash.value === 1 && S[2].mat.uniforms.uFlash.value === 0;
     shots = 0; front(5.2); y.guided = shots;
     S[0].hit(999, S[0].pos); front(0.2); y.radar = { gone: !S[0].mesh.visible, fires: fires(), state: B.state }; shots = 0; front(5.2); y.unguided = shots;
     S[1].hit(999, S[1].pos); front(0.2); y.stack = { gone: !S[1].mesh.visible, stub: S[1].stub.visible, fires: fires(), state: B.state };
-    S[2].hit(999, S[2].pos); front(0.2); y.all = { fires: fires(), state: B.state, obj: B.objective, score: w.stats.score - y.score0 }; front(2.4); y.end = B.state; y.coreOpen = B.core.targetable;
+    front(.8); y.list = B.group.rotation.z;
+    for (const q of S.slice(2)) q.hit(999, q.pos);
+    front(.2); y.all = { fires: fires(), state: B.state, obj: B.objective, score: w.stats.score - y.score0 }; front(2.4); y.landed=B.altitude===0 && !B.crane.visible; y.end = B.state; y.coreOpen = B.core.targetable;
     w.spawnEnemyMissile = sm; r.sys = y; }
   // fire breath: jaw gapes and roars first, then a stream of fire
   const made = []; const sb = w.spawnBolt.bind(w); w.spawnBolt = (x, y, z, d, sp, dmg, ...rest) => { made.push({ dmg, t: w.time, vz: d.z, jaw: B.jawOpen }); return sb(x, y, z, d, sp, dmg, ...rest); };
@@ -335,10 +338,10 @@ const rig2 = await ev(() => { const P = window.__palax, w = P.world, f = w.fligh
   C0.hit(99999, C0.pos); front(0.1); r.d0 = B.state; front(3.6); r.d1 = { state: B.state, plates: B.plateOn.join(), jawY: +B.jaw.position.y.toFixed(1), complete: w.complete, ct: w.completeT }; front(2.8);
   r.d2 = { state: B.state, drones: w.enemies.filter((e) => e.alive && e.enc === 5).length, eyes: B.eyes.some((m) => m.visible) || B.eyesRage.some((m) => m.visible), furnace: B.furnace.visible, obj: w.stats.objectives }; front(4); r.d3 = w.complete; return r; });
 check('rig: losing a turret blows the flank plate off and starts a fire there', rig2.plates0 === 'true,true,true,true' && rig2.plates1 === 'false,false,true,true' && rig2.fires1 === 2 && rig2.state === 'systems', JSON.stringify({ plates: rig2.plates1, fires: rig2.fires1, state: rig2.state }));
-check('0.16 rig: with the turrets gone the radar mast and both vent stacks are the targets, and the core stays shut', rig2.sys.names === 'RADAR MAST,LEFT VENT STACK,RIGHT VENT STACK' && rig2.sys.open && rig2.sys.coreShut && rig2.sys.coreHurt === 0 && rig2.sys.pips === 5 && /RADAR/.test(rig2.sys.obj) && rig2.sys.flash, JSON.stringify(rig2.sys));
-check('0.16 rig: the radar guides the missile rack (none once it is down), a stack breaks to a burning stub, and the shutters fail when all three are gone', rig2.sys.guided >= 1 && rig2.sys.unguided === 0 && rig2.sys.radar.gone && rig2.sys.radar.fires === 3 && rig2.sys.radar.state === 'systems' && rig2.sys.stack.gone && rig2.sys.stack.stub && rig2.sys.stack.fires === 4 && rig2.sys.all.fires === 5 && rig2.sys.all.state === 'opening' && rig2.sys.all.score === 450 && rig2.sys.end === 'core' && rig2.sys.coreOpen, JSON.stringify(rig2.sys));
+check('0.16 rig: with the turrets gone the radar mast and all four lift fans are the targets, and the core stays shut', rig2.sys.names === 'RADAR MAST,LEFT FORE FAN,RIGHT FORE FAN,LEFT AFT FAN,RIGHT AFT FAN' && rig2.sys.open && rig2.sys.coreShut && rig2.sys.coreHurt === 0 && rig2.sys.pips === 7 && /RADAR/.test(rig2.sys.obj) && rig2.sys.flash, JSON.stringify(rig2.sys));
+check('0.16 rig: the radar guides the missile rack (none once it is down), fan damage tilts the rig and it lands when all four fail', rig2.sys.guided >= 1 && rig2.sys.unguided === 0 && rig2.sys.radar.gone && rig2.sys.radar.fires === 3 && rig2.sys.radar.state === 'systems' && rig2.sys.stack.gone && rig2.sys.stack.stub && rig2.sys.airborne && rig2.sys.list < -.03 && rig2.sys.landed && rig2.sys.all.state === 'opening' && rig2.sys.all.score === 750 && rig2.sys.end === 'core' && rig2.sys.coreOpen, JSON.stringify(rig2.sys));
 check('rig: fire breath is announced by a roar and a gaping jaw, then a stream of fire leaves the mouth toward the ship', rig2.breath.roared && rig2.breath.warn >= 0.8 && rig2.breath.jaw > 0.8 && rig2.breath.n >= 8 && rig2.breath.fwd && rig2.breath.miss < 14, JSON.stringify(rig2.breath));
-check('rig: it comes apart as the core is shot down (stern plate, then the forehead plate and one eye, then more fires)', rig2.s1.plates === 'false,false,false,true' && rig2.s1.fires === 5 && rig2.s2.plates === 'false,false,false,false' && rig2.s2.eyeDead === 'true,false' && !rig2.s2.eye0 && rig2.s2.eye1 && rig2.s3.fires === 7 && !rig2.s3.rage, JSON.stringify({ s1: rig2.s1, s2: rig2.s2, s3: rig2.s3 }));
+check('rig: it comes apart as the core is shot down (stern plate, then the forehead plate and one eye, then more fires)', rig2.s1.plates === 'false,false,false,true' && rig2.s1.fires === 4 && rig2.s2.plates === 'false,false,false,false' && rig2.s2.eyeDead === 'true,false' && !rig2.s2.eye0 && rig2.s2.eye1 && rig2.s3.fires === 6 && !rig2.s3.rage, JSON.stringify({ s1: rig2.s1, s2: rig2.s2, s3: rig2.s3 }));
 check('rig: rage below 35 percent: red-hot hull, red eye, faster treads and more fire', rig2.s4.rage && rig2.s4.fires === 8 && rig2.s4.glow > 0.15 && rig2.s4.rageEye && !rig2.s4.calmEye && !rig2.s4.deadEye && rig2.rage.v > rig2.calm.v + 4 && rig2.rage.bolts > rig2.calm.bolts * 1.3, JSON.stringify({ s4: rig2.s4, calm: rig2.calm, rage: rig2.rage }));
 check('rig: a death sequence: it burns for six seconds, the jaw drops off, then the final blast takes the drones with it', rig2.d0 === 'dying' && rig2.d1.state === 'dying' && rig2.d1.plates === 'false,false,false,false' && rig2.d1.jawY < 10 && !rig2.d1.complete && rig2.d2.state === 'dead' && rig2.d2.drones === 0 && !rig2.d2.eyes && !rig2.d2.furnace && rig2.d2.obj >= 1 && rig2.d3, JSON.stringify({ d0: rig2.d0, d1: rig2.d1, d2: rig2.d2, d3: rig2.d3 }));
 // 14 boss: turrets, core, completion
@@ -354,7 +357,7 @@ const win = await ev(() => { const P = window.__palax, w = P.world, f = w.flight
 check('cannon fire into the exposed core destroys the rig', win.dead && win.complete, JSON.stringify(win));
 const waves = await ev(() => { const w = window.__palax.world; return { part: w.arenaPart, rose: w.enemies.filter((e) => e.rose).length, left: w.enemies.filter((e) => e.alive && e.enc === 5).length }; });
 check('0.18 arena: the rig running hot brings the last wave (four ground turrets in all), and the final blast takes every escort with it', waves.part === 3 && waves.rose === 4 && waves.left === 0, JSON.stringify(waves));
-await ev(() => { window.__palax.game.frozen = false; }); await p.waitForTimeout(600);
+await ev(() => { window.__palax.game.frozen = false; }); await frames(2);
 const done = await ev(() => ({ title: window.__palax.game.menu?.title, lines: window.__palax.game.menu?.o.lines().map((l) => l[0]) }));
 check('MISSION COMPLETE is shown with results', done.title === 'MISSION COMPLETE' && done.lines.some((l) => /ENEMIES DESTROYED/.test(l)) && done.lines.some((l) => /TIME TAKEN/.test(l)), JSON.stringify(done));
 await p.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/complete.png' : 'complete.png' });
@@ -378,12 +381,13 @@ await fresh();
 const an = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, r = w.rig; w.god = true; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); P.sim(1, {});
   P.sim(0.5, { yaw: 1 }); const right = { head: r.head.rotation.y, bank: r.tilt.rotation.z }; P.sim(0.8, {}); P.sim(0.5, { yaw: -1 }); const left = { head: r.head.rotation.y, bank: r.tilt.rotation.z };
   P.sim(0.8, {}); P.sim(0.4, { pitch: 1 }); const up = { nose: r.tilt.rotation.x, head: r.head.rotation.x }; P.sim(0.8, {}); P.sim(0.4, { pitch: -1 }); const down = { nose: r.tilt.rotation.x };
-  // spring bank: let go of the stick and the wings run a touch past level before they settle
-  P.sim(1, {}); P.sim(0.6, { yaw: 1 }); let past = 0; const s0 = Math.sign(r.tilt.rotation.z); for (let i = 0; i < 90; i++) { P.sim(1 / 60, {}); if (Math.sign(r.tilt.rotation.z) === -s0) past = Math.max(past, Math.abs(r.tilt.rotation.z)); }
+  // The wing loads fast, then returns to level without bouncing through centre.
+  P.sim(1, {}); P.sim(0.1, { yaw: 1 }); const onset = r.tilt.rotation.z; P.sim(.5, {yaw:1}); let past = 0; const s0 = Math.sign(r.tilt.rotation.z); for (let i = 0; i < 90; i++) { P.sim(1 / 60, {}); if (Math.sign(r.tilt.rotation.z) === -s0) past = Math.max(past, Math.abs(r.tilt.rotation.z)); }
+  const settled = r.tilt.rotation.z;
   // barrel roll: white ribbons off both wing tips
   let ribbons = 0; const sp = w.particles.spawn.bind(w.particles); w.particles.spawn = (o) => { if (o.c0 === 0xdde5e8 && o.s0 === 0.3 && o.life === 0.6) ribbons++; return sp(o); }; const before = ribbons; P.sim(1, {}); const idle = ribbons - before;
-  P.sim(1 / 60, { dodge: 1 }); P.sim(0.4, {}); w.particles.spawn = sp; return { right, left, up, down, past, ribbons, idle, white: 0xdde5e8 }; });
-check('Sunlance: banks on a spring, the nose leads a climb or dive and Nero turns his head with the stick', Math.abs(an.right.bank) > 0.25 && Math.sign(an.right.bank) === -Math.sign(an.left.bank) && Math.sign(an.right.head) === -Math.sign(an.left.head) && Math.abs(an.right.head) > 0.3 && Math.sign(an.up.nose) === -Math.sign(an.down.nose) && Math.abs(an.up.nose) > 0.04 && an.past > 0.003, JSON.stringify(an));
+  P.sim(1 / 60, { dodge: 1 }); P.sim(0.4, {}); w.particles.spawn = sp; return { right, left, up, down, past, onset, settled, ribbons, idle, white: 0xdde5e8 }; });
+check('Sunlance: banks promptly and settles cleanly, the nose leads a climb or dive and Nero turns his head with the stick', Math.abs(an.right.bank) > 0.25 && Math.sign(an.right.bank) === -Math.sign(an.left.bank) && Math.sign(an.right.head) === -Math.sign(an.left.head) && Math.abs(an.right.head) > 0.3 && Math.sign(an.up.nose) === -Math.sign(an.down.nose) && Math.abs(an.up.nose) > 0.04 && an.onset > .35 && an.past < .003 && Math.abs(an.settled) < .001, JSON.stringify(an));
 check('Sunlance: a barrel roll draws ribbons off both wing tips', an.ribbons > 20 && an.idle === 0, JSON.stringify({ ribbons: an.ribbons, idle: an.idle }));
 await fresh();
 const hp9 = await ev(() => { const P = window.__palax, w = P.world, f = w.flight, r = w.rig; w.god = true; for (const e of w.enemies) e.escape(); w.encounters.forEach((e) => { e.wave = 99; }); P.sim(0.5, {});
@@ -421,7 +425,7 @@ check('Sunlance: navigation lamps blink and the spine strobe flashes', pw9.blink
 const pt = await ev(async () => { const P = window.__palax, g = P.game, w = P.world; g.settings.paints = ['white']; g.settings.paint = 'white'; g.frozen = false; g.openMain();
   const item = g.menu.items.find((i) => i.label().startsWith('PAINT')); const l0 = item.label(); item.right(); const l1 = item.label(), shown = w.rig.paint, kept = g.settings.paint;
   const tint = (() => { const c = w.rig.tilt.children[0].geometry.attributes.color; let s = 0; for (let i = 0; i < c.count; i++) s += c.getX(i) + c.getY(i) + c.getZ(i); return s / c.count; })();
-  const t0 = w.turntable.rotation.y; await new Promise((r) => setTimeout(r, 1200)); await window.afterFrames(8); const turned = w.turntable.rotation.y - t0, pad = w.level.padPos, onPad = w.flight.pos.distanceTo(pad) < 8, shipTurns = Math.abs(w.rig.root.rotation.y) >= 0, nero = w.neroMesh.visible && !w.rig.head.visible, camD = g.cam.position.distanceTo(pad), neroD = w.neroMesh.position.distanceTo(pad);
+  const t0 = w.turntable.rotation.y; await new Promise((r) => setTimeout(r, 1200)); await window.afterFrames(12); const turned = w.turntable.rotation.y - t0, pad = w.level.padPos, onPad = w.flight.pos.distanceTo(pad) < 8, shipTurns = Math.abs(w.rig.root.rotation.y) >= 0, nero = w.neroMesh.visible && !w.rig.head.visible, camD = g.cam.position.distanceTo(pad), neroD = w.neroMesh.position.distanceTo(pad);
   g.startMission(false); g.frozen = true; const flown = w.rig.paint, aboard = !w.neroMesh.visible && w.rig.head.visible;
   // earning them
   w.complete = true; w.stats.score = 100; w.stats.kills = 3; const win = g.earnPaints().join(); w.stats.score = 9000; const gold = g.earnPaints().join(); w.stats.kills = 60; const camo = g.earnPaints().join(), again = g.earnPaints().join(); w.complete = false;
@@ -644,7 +648,10 @@ const camc = await ev(() => {
   ch.moves = true; ch.closeUp(fl.pos.x + 200, fl.pos.y + 40, fl.pos.z + 300); o.close = span(0.8, {});
   // free flight, high up: turns, a held roll and both barrel rolls
   w.debugFree(fl.pos.x, w.ground(fl.pos.x, fl.pos.z) + 170, fl.pos.z); span(1.5, {}); ch.snap(fl);
-  o.fYaw = span(1, { yaw: 1 }); o.fRoll = span(1, { roll: 1 }); o.fRollGo = span(1.2, {}); o.fBarL = span(0.6, { dodge: -1 }); span(0.8, {}); o.fBarR = span(0.6, { dodge: 1 }); o.fEnd = span(0.8, {});
+  o.fYaw = span(1, { yaw: 1 }); o.fRoll = span(1, { roll: 1 }); o.fRollGo = span(1.2, {}); w.debugFree(0,w.ground(0,fl.pos.z)+190,fl.pos.z); ch.snap(fl);
+  const xStart=fl.pos.x;
+  o.fBarL = span(0.6, { dodge: -1 });
+  o.dodgeX=fl.pos.x-xStart; o.level=fl.up.y; span(0.8, {}); o.fBarR = span(0.6, { dodge: 1 }); o.fEnd = span(0.8, {});
   ch.update = cu;
   return o;
 });
@@ -653,6 +660,7 @@ check('camera: on the rails the ship stays in the middle of the picture right ou
 check('camera: a barrel roll either way, and a slide, leave the ship in the middle', mid(camc.rollL, 0.05) && mid(camc.rollR, 0.05) && home(camc.rollLGo) && home(camc.rollRGo) && mid(camc.slide, 0.12) && home(camc.slideGo), JSON.stringify([camc.rollL, camc.rollLGo, camc.rollR, camc.rollRGo, camc.slide, camc.slideGo]));
 check('camera: climbing and diving, the ship keeps its height in the picture and comes back to it', [camc.up, camc.down].every((v) => v[0] <= 0.05 && Math.abs(v[2] - camc.rest[4]) < 0.14 && Math.abs(v[3] - camc.rest[4]) < 0.14) && Math.abs(camc.upGo[4] - camc.rest[4]) < 0.02, JSON.stringify([camc.rest, camc.up, camc.upGo, camc.down, camc.downGo]));
 check('camera: the close-up on the last enemy of a wave does not turn the picture off the ship', mid(camc.close, 0.02), JSON.stringify(camc.close));
+check('arena dodge travels sideways and finishes level',camc.dodgeX>25 && camc.dodgeX<27 && camc.level>.99,JSON.stringify([camc.dodgeX,camc.level]));
 check('camera: in free flight a turn, a held roll and a barrel roll either way leave the ship in the middle', [camc.fYaw, camc.fRoll, camc.fRollGo, camc.fBarL, camc.fBarR, camc.fEnd].every((v) => mid(v, 0.02)), JSON.stringify([camc.fYaw, camc.fRoll, camc.fRollGo, camc.fBarL, camc.fBarR, camc.fEnd]));
 
 check('no runtime errors during the run', errors.length === 0, errors.join(' | '));

@@ -394,7 +394,7 @@ export class AnimeUI {
 
     // the card
     if (card) this.fill(card, screen);
-    this.press.textContent = screen === 'title' ? (f.device === 'touch' ? 'TAP TO START' : XBOX ? 'PRESS A' : 'PRESS START') : '';
+    this.press.textContent = screen === 'title' ? m.title === 'BOSS PRACTICE' ? 'BOSS PRACTICE' : (f.device === 'touch' ? 'TAP TO START' : XBOX ? 'PRESS A' : 'PRESS START') : '';
 
     // the strip along the bottom
     this.footInfo.textContent = f.info;

@@ -19,7 +19,7 @@ import { CAMPAIGN, LevelId } from './level/level';
 import { LEVELS, built, nextLevel } from './level/levels';
 import { C, KORAN_PALETTE, css } from './palette';
 import { PixelRenderer } from './render/pixel';
-import { ACTION_LABELS, DEFAULT_KEYS, Settings, hasSaved, keyName, loadSettings, saveSettings } from './settings';
+import { BOSS_PRACTICE, ACTION_LABELS, DEFAULT_KEYS, Settings, hasSaved, keyName, loadSettings, saveSettings } from './settings';
 import { drawText } from './ui/font';
 import { ARCHIVE, Entry, MOMENTS, PROLOGUE, STORY, Shelf, WINGMEN } from './story';
 import { drawBrief } from './ui/briefhud';
@@ -113,7 +113,8 @@ class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.running) this.pause(); });
     this.openMain();
     const lv = params.get('level') as LevelId | null;
-    if (lv && built(lv)) { this.level = lv; this.startMission(false, true); }
+    if (BOSS_PRACTICE) { this.level='koran'; this.openTitle(); }
+    else if (lv && built(lv)) { this.level = lv; this.startMission(false, true); }
     else if (params.has('autostart')) { this.level = 'koran'; this.startMission(false, true); }
     else if (this.ui.on && (!TEST || params.has('title'))) this.openTitle(); // tests start on the main menu unless they ask for the title
     requestAnimationFrame(() => this.loop());
@@ -212,7 +213,7 @@ class Game {
   private openTitle(): void {
     const main = this.menu;
     preload('title', 'hangar');
-    this.menu = new Menu('', [{ label: () => (XBOX ? 'PRESS A' : 'PRESS START'), act: () => { this.menu = main; } }], { screen: 'title', plain: true, x: 22, y: 200, w: 130, info: () => 'VERSION ' + VERSION });
+    this.menu = new Menu(BOSS_PRACTICE ? 'BOSS PRACTICE' : '', [{ label: () => (XBOX ? 'PRESS A' : 'PRESS START'), act: () => { if (BOSS_PRACTICE) this.startMission(false); else this.menu = main; } }], { screen: 'title', plain: true, x: 22, y: 200, w: 130, info: () => 'VERSION ' + VERSION });
   }
 
   level: LevelId = 'koran'; // the mission PLAY starts
@@ -662,7 +663,7 @@ class Game {
       { label: () => 'RESTART', act: () => this.startMission(false) },
       { label: () => 'CONTROLS', act: () => this.open(this.controlsMenu()) },
       { label: () => 'SETTINGS', act: () => this.open(this.settingsMenu()) },
-      { label: () => 'EXIT TO MENU', act: () => this.openMain() },
+      { label: () => 'EXIT TO MENU', act: () => BOSS_PRACTICE ? location.replace('./') : this.openMain() },
       ...(ARCADE ? [{ label: () => 'BACK TO ARCADE', act: () => goToArcade() }] : []),
     ], { w: 150, back: () => this.resume(), screen: 'pause', info: () => 'PALAX / ' + this.world.def.name + ' \u2014 ' + MISSION_TITLE[this.world.def.id as LevelId] });
   }
@@ -702,17 +703,17 @@ class Game {
 
   private endMenu(won: boolean): Menu {
     const items = [];
-    const next = won ? nextLevel(this.level) : null;
+    const next = won && !BOSS_PRACTICE ? nextLevel(this.level) : null;
     if (next && this.isOpen(next)) items.push({ label: () => 'NEXT MISSION  ' + LEVELS[next]!.name, act: () => { this.level = next; this.startMission(false, true); } });
-    if (!won && this.world.checkpoint) items.push({ label: () => 'RETRY FROM CHECKPOINT', act: () => this.startMission(true) });
+    if (!won && !BOSS_PRACTICE && this.world.checkpoint) items.push({ label: () => 'RETRY FROM CHECKPOINT', act: () => this.startMission(true) });
     items.push({ label: () => (won ? 'PLAY AGAIN' : 'RETRY MISSION'), act: () => this.startMission(false) });
-    items.push({ label: () => 'EXIT TO MENU', act: () => this.openMain() });
+    items.push({ label: () => 'EXIT TO MENU', act: () => BOSS_PRACTICE ? location.replace('./') : this.openMain() });
     // the ending: the last mission won with every other one already flown
     const done = won && !nextLevel(this.level) && CAMPAIGN.every((id) => this.settings.cleared.includes(id));
     const total = CAMPAIGN.reduce((n, id) => n + (this.settings.best[id] ?? 0), 0);
     const debrief: [string, string][] = won ? STORY[this.level].debrief.map((l): [string, string] => [l, COL.cyan]) : []; // what is found afterwards
     const ending: [string, string][] = done ? [['ALL FIVE FLOWN. WELCOME HOME.', COL.cyan], ['CAMPAIGN SCORE      ' + total, COL.amber]] : [];
-    return new Menu(done ? 'CAMPAIGN COMPLETE' : won ? 'MISSION COMPLETE' : 'MISSION FAILED', items, {
+    return new Menu(BOSS_PRACTICE ? (won ? 'BOSS DEFEATED' : 'PRACTICE OVER') : done ? 'CAMPAIGN COMPLETE' : won ? 'MISSION COMPLETE' : 'MISSION FAILED', items, {
       w: won ? 232 : 220, x: won ? 10 : undefined, border: won ? COL.amber : COL.red, titleCol: won ? COL.amber : COL.red, screen: won ? 'won' : 'failed',
       card: (): Card => {
         const st = this.world.stats, g = won ? this.lastGrade : null;
@@ -753,7 +754,8 @@ class Game {
     // so only the fly-over of the world (and the drop onto it) is left of the old intro
     const s = this.settings, first = this.level === 'koran' && !s.prologueSeen && !this.ui.on;
     const only: Phase[] | undefined = this.ui.on ? ['tour', ...(onPad ? [] : ['drop' as Phase])] : undefined;
-    if (intro && !fromCheckpoint && s.intros && this.world.startBrief({ prologue: first, drop: !onPad, only }, launch)) {
+    if (BOSS_PRACTICE) this.world.warp(5);
+    else if (intro && !fromCheckpoint && s.intros && this.world.startBrief({ prologue: first, drop: !onPad, only }, launch)) {
       if (first) { s.prologueSeen = true; saveSettings(s); }
     } else launch();
     this.chase.snap(this.world.flight);
@@ -827,11 +829,11 @@ class Game {
       } else if (this.menu && inp.keyHit(this.settings.keys.restart?.[0] ?? 'KeyR') && !inp.capture) this.startMission(false);
       if (!this.endShown && (w.complete || w.failed) && !this.menu) {
         this.endShown = true; w.freezePlayer = true;
-        this.newPaints = this.earnPaints();
+        this.newPaints = BOSS_PRACTICE ? [] : this.earnPaints();
         this.settings.kills += w.stats.kills;
         for (const arm of RANKS.arms) this.settings.arms[arm] = w.arms.total(arm); // 0.25 (W10): and toward the rank of the weapon that made it
         w.arms.got = {}; saveSettings(this.settings); // 0.24 (S9): every kill counts toward the marks under the canopy
-        if (w.complete) this.record();
+        if (w.complete && !BOSS_PRACTICE) this.record();
         this.open(this.endMenu(w.complete), false);
       }
       this.placeCamera(dt);

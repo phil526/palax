@@ -126,7 +126,7 @@ export class World {
   private trailL = new THREE.Vector3(); private trailR = new THREE.Vector3(); trailInit = false;
   private dustT = 0; private wasBoost = false; private msgZone = -1;
   // the ship's looks
-  private bankVis = 0; private bankV = 0; private noseVis = 0; private sweepVis = 0; private flameLen = 1; boostFlare = 0;
+  private noseVis = 0; private sweepVis = 0; private flameLen = 1; boostFlare = 0;
   private headYaw = 0; private headPitch = 0;
   private tipL = new THREE.Vector3(); private tipR = new THREE.Vector3(); private tipInit = false;
   // menu turntable, launch from the pad, victory lap
@@ -1619,14 +1619,12 @@ export class World {
     const fl = this.flight, r = this.rig, pw = this.pw, s = SUNLANCE_SCALE, t = this.time;
     const e = (tau: number) => (dt > 0 ? 1 - Math.exp(-dt / tau) : 1);
     r.root.position.copy(fl.pos); r.root.quaternion.copy(fl.q);
-    // bank on a soft spring: the ship leans in, runs a touch past and settles
-    if (dt > 0) { const h = Math.min(dt, 0.033); this.bankV += ((fl.bank - this.bankVis) * 110 - this.bankV * 9) * h; this.bankVis += this.bankV * h; }
-    else { this.bankVis = fl.bank; this.bankV = 0; }
+    // Flight already eases the bank. A second spring delays quick reversals.
     const pi = fl.pitchRate / TUNE.pitch, yi = fl.yawRate / TUNE.yaw, ri = fl.rollRate / TUNE.roll;
     // the nose leads a climb or dive, lifts on the brake and tucks down under boost
     const moving = fl.speed > 1;
     this.noseVis += ((moving ? -pi * 0.09 + (fl.braking ? -0.1 : fl.boosting ? 0.045 : 0) : 0) - this.noseVis) * e(0.14);
-    r.tilt.rotation.set(this.noseVis, 0, this.bankVis);
+    r.tilt.rotation.set(this.noseVis, 0, fl.bank);
     // variable wings: swept back at speed and under boost, spread forward on the brake
     const k = clamp((fl.speed - TUNE.cruise) / (TUNE.boostSpeed - TUNE.cruise), 0, 1);
     this.sweepVis += ((fl.boosting ? 0.36 : fl.braking && moving ? -0.17 : k * 0.22) - this.sweepVis) * e(0.16);

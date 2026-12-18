@@ -152,6 +152,9 @@ vec3 applyFog(vec3 c, vec3 wp, float amount){
 `;
 
 const VOX_VERT = /* glsl */ `
+#ifdef SALVAGE
+varying vec3 vPlate;
+#endif
 attribute float aEmi;
 varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi; varying vec2 vEdge;
 void main(){
@@ -169,6 +172,9 @@ void main(){
   #endif
   wp = modelMatrix * wp;
   vN = normalize(mat3(modelMatrix) * n);
+  #ifdef SALVAGE
+  vPlate=position;
+  #endif
   vW = wp.xyz; vCol = c; vEmi = aEmi; vEdge = uv;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
@@ -177,7 +183,13 @@ const VOX_FRAG = /* glsl */ `
 ${COMMON}
 #ifdef SUNLANCE
 uniform sampler2D uLivery;
+#endif
+#if defined(SUNLANCE) || defined(SALVAGE)
 uniform sampler2D uHorizon;
+#endif
+#ifdef SALVAGE
+varying vec3 vPlate;
+uniform sampler2D uWear;
 #endif
 #ifdef LANDSCAPE
 uniform sampler2D uRelief;
@@ -192,6 +204,21 @@ void main(){
   if(dot(n,cameraPosition-vW)<0.)n=-n;
   float emi = max(vEmi, uUnlit);
   vec3 paint=vCol;
+  #ifdef SALVAGE
+  // Lines of fasteners, windblown grit and chips, locked to each moving part.
+  vec2 p = vPlate.xy + vec2(.66,.39)*vPlate.z;
+  vec4 wear = texture2D(uWear,p*.038);
+  float stains=texture2D(uWear,p*vec2(.008,.05)).r;
+  vec2 uv = vEdge*vec2(10.,5.);
+  vec2 d=abs(fract(uv)-.5);
+  vec2 fw=max(fwidth(uv),vec2(.001));
+  float seam=max(smoothstep(.497-fw.x,.50,d.x)*.015/fw.x,smoothstep(.497-fw.y,.50,d.y)*.014/fw.y);
+  float rivet=1.-smoothstep(.012,.02+fw.y,length(d-vec2(.445)));
+  paint*=clamp(.68+.34*wear.r+.28*stains,.58,1.1);
+  paint*=1.-(1.-emi)*(.45*min(1.,seam)+.66*rivet);
+  paint=mix(paint,vec3(.42,.34,.25),smoothstep(.77,.94,wear.r)*.46*(1.-emi));
+  n=normalize(n+vec3(wear.gb-.5,wear.a-.5)*.09);
+  #endif
   #ifdef SUNLANCE
   vec4 detail=texture2D(uLivery,vec2(vEdge.x-2.,vEdge.y));
   paint=mix(paint,detail.rgb,step(1.5,vEdge.x)*detail.a);
@@ -227,11 +254,16 @@ void main(){
   #ifndef LANDSCAPE
   col += (1.-emi)*(.13*gloss+vec3(.05,.07,.11)*sky);
   #endif
-  #ifdef SUNLANCE
+  #if defined(SUNLANCE) || defined(SALVAGE)
   vec2 env=vec2(.5-atan(reflection.x,reflection.z)/3.14159,.355+asin(clamp(reflection.y,-1.,1.))*.93);
   vec3 skyLight=textureLod(uHorizon,env,4.).rgb;
   float metal=1.-smoothstep(.22,.8,paint.r);
   col=col*(.86-.08*metal)+(.085+.18*gloss+.13*metal)*skyLight*(1.-emi);
+  #endif
+  #ifdef SALVAGE
+  col*=mix(.78,1.,smoothstep(-.12,.65,n.y)+emi*.22);
+  float spec = max(0., dot(reflection,uLight));
+  col += (1.-emi)*(vec3(1.,.81,.52)*(.21*pow(spec,12.)+.78*pow(spec,82.)) + skyLight*.15*gloss);
   #endif
   col = mix(col, uFlashCol, uFlash);
   col = applyFog(col, vW, mix(uFogAmt, uFogAmt * 0.55, emi));

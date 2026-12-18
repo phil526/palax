@@ -132,7 +132,7 @@ export class PixelRenderer {
     scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined, u = m && !Array.isArray(m) ? m.uniforms : undefined;
       if (!u || !u.uInk) return;
-      if (m?.defines.LANDSCAPE || (u.uInk.value > 0.5 && u.uDither.value > 0.6)) { o.layers.enable(CAST); n++; } else o.layers.disable(CAST);
+      if (m?.defines.LANDSCAPE || m?.defines.SALVAGE || (u.uInk.value > 0.5 && u.uDither.value > 0.6)) { o.layers.enable(CAST); n++; } else o.layers.disable(CAST);
     });
     this.passes.casters = n;
   }

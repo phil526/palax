@@ -40,6 +40,8 @@ export const ACTION_LABELS: [string, string][] = [
   ['yawL', 'YAW LEFT'], ['yawR', 'YAW RIGHT'], ['view', 'CAMERA VIEW'],
 ];
 
+// A direct practice run reads the pilot's controls and paint but is never saved.
+export const BOSS_PRACTICE = new URLSearchParams(location.search).get('practice') === 'koran';
 const KEY = 'palax2-settings-v1';
 export function hasSaved(): boolean { try { return !!localStorage.getItem(KEY); } catch { return false; } }
 
@@ -93,6 +95,7 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(s: Settings): void {
+  if (BOSS_PRACTICE) return;
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ }
 }
 

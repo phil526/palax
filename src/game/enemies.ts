@@ -145,7 +145,7 @@ export class Enemy implements Target {
     const f = this.hp / this.maxHp, st = f < 0.3 ? 2 : f < 0.6 ? 1 : 0;
     if (st <= this.stage) return;
     this.stage = st;
-    this.body.geometry = geo(this.gk + st, () => damaged(this.gb(), st), this.gs).geo;
+    if (!this.body.userData.castArmour) this.body.geometry = geo(this.gk + st, () => damaged(this.gb(), st), this.gs).geo;
     const P = this.w.particles, p = this.pos, r = this.radius;
     for (let i = 0; i < 5 + st * 2; i++) {
       P.spawn({ x: p.x + rand(-r, r) * 0.6, y: p.y + rand(-r, r) * 0.4, z: p.z + rand(-r, r) * 0.6, vx: this.vel.x * 0.7 + rand(-34, 34), vy: this.vel.y * 0.7 + rand(-6, 30), vz: this.vel.z * 0.7 + rand(-34, 34), life: rand(0.8, 1.5), s0: rand(0.9, 1.3 + r * 0.16), s1: 0.5, c0: this.colours[i % this.colours.length], grav: 60, drag: 0.5, spin: rand(4, 13) });

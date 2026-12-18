@@ -12,6 +12,12 @@ Fly Nero’s Sunlance across five worlds in search of the missing Resistance squ
 | Nexus | Ringfall Assault | Obsidian Dreadnought |
 | Lyria | Icebound Signal | Signal Core |
 
+## Koran boss practice
+
+[Start a practice fight](https://www.trocaderoarcade.com/palax-2.0/?practice=koran) or append `?practice=koran` to your local game URL. Select **Boss Practice** to start. Practice uses your current controls, difficulty and equipment. It leaves campaign saves unchanged. **Exit to Menu** returns to normal play.
+
+Shoot both shoulder turrets on Rixa’s Scrap-Hauler. The four lift fans unfold and the rig takes off. Target the radar to stop guided missiles, then fly above the rig to hit the fans. Each damaged side loses lift. Once the fans and radar are gone, aim for the exposed command core on top of the hull.
+
 ## Run locally
 
 Use Node 22 or newer and a browser with WebGL 2.
@@ -51,7 +57,7 @@ Controls and Settings support remapping, inverted axes, touch, controllers and c
 
 ![Velta gameplay](docs/screenshots/velta.jpg)
 
-This branch builds on the original campaign at [2ea8de0](https://github.com/phil526/palax/commit/2ea8de06253c94810056c0768752e7ce8e740fe4). It carries over the campaign simulation, encounters, cutscenes, recordings, collision maps, progression and boss logic. The playable flight model uses a newly panelled Sunlance with swept wings, twin turbines and animated exhaust on the existing rig. Artwork in `public/assets/palax/hd/` includes the generated title background and five sky paintings. The renderer draws continuous terrain over the original collision map, with curved root and ice tunnels, bevelled vehicles, luminous pickup rings and a vector flight HUD. The shallow stream in Koran is a visual landmark alongside the ore railway. Wing hatches and stencils follow the curved flight surfaces, and the hull reflects each world’s sky. Sandstone shelves, fern clusters, basalt vents, docking beacons and glacial spires are generated in batches along the routes, outside the collision system. Crew portraits, story illustrations and the underlying enemy and boss assemblies carry over from First Flight. The HUD uses Barlow Condensed under the [SIL Open Font License](public/assets/palax/hd/Barlow-OFL.txt).
+This branch builds on the original campaign at [2ea8de0](https://github.com/phil526/palax/commit/2ea8de06253c94810056c0768752e7ce8e740fe4). It carries over the campaign simulation, encounters, cutscenes, recordings, collision maps, progression and the five boss encounters. The Sunlance now banks as the stick moves and levels as it returns to centre. In free flight a dodge moves sideways while the chase camera stays on course. The playable flight model uses a newly panelled Sunlance with swept wings, twin turbines and animated exhaust on the existing rig. Artwork in `public/assets/palax/hd/` includes the generated title background and five sky paintings. The renderer draws continuous terrain over the original collision map, with curved root and ice tunnels, bevelled vehicles, luminous pickup rings and a vector flight HUD. The shallow stream in Koran is a visual landmark alongside the ore railway. Wing hatches and stencils follow the curved flight surfaces, and the hull reflects each world’s sky. Sandstone shelves, fern clusters, basalt vents, docking beacons and glacial spires are generated in batches along the routes, outside the collision system. Crew portraits, story illustrations and the other four boss assemblies carry over from First Flight. The HUD uses Barlow Condensed under the [SIL Open Font License](public/assets/palax/hd/Barlow-OFL.txt).
 
 The default 1216 × 660 image uses a 608 × 330 logical HUD and input grid. Settings also include 1520 × 824, 912 × 496 and 608 × 332. Auto Graphics can reduce reflection, shadow, glow or resolution costs.
 
@@ -63,6 +69,7 @@ With a Chromium executable and Playwright available, run the checks against a lo
 npm install --no-save --package-lock=false playwright
 export CHROMIUM_PATH=/usr/bin/chromium
 node scripts/e2e.mjs http://localhost:4173/
+node scripts/e2e-practice.mjs http://localhost:4173/
 node scripts/e2e-campaign.mjs http://localhost:4173/
 ```
 
