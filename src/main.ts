@@ -38,7 +38,7 @@ const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
 const AUTO_GFX = !TEST || params.has('autogfx'); // the tests' software renderer is slow by nature, so they ask for this
 const OPEN = (TEST && !params.has('locked')) || params.has('unlock'); // every mission open (tests, and for looking round)
-export const VERSION = '0.34';
+export const VERSION = '2.0';
 const DIFF = ['EASY', 'NORMAL', 'HARD'];
 const MENU_CAM = { a: 2.5, r: 21, h: 7.5, look: 1.9, side: -2.5, fov: 46 };
 export const PAINT_GOALS = { score: 8000, kills: 50 };
@@ -1025,7 +1025,15 @@ class Game {
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']
             : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT RED BRACKETS   TAP ROLL TO BARREL ROLL']
             : ['MOUSE OR ARROWS MOVE AND AIM   S BRAKE   SHIFT BOOST', 'CLICK OR J FIRE   SPACE MISSILE   ' + this.input.keyLabel('dodgeL') + ' / ' + this.input.keyLabel('dodgeR') + ' BARREL ROLL'];
-          h.text(l[0], h.w / 2, h.h - 92, COL.white, 1); h.text(l[1], h.w / 2, h.h - 82, COL.pale, 1);
+          const y = d==='touch' ? h.h-56 : h.h-37;
+          const span = Math.min(h.w-10, Math.max(l[0].length,l[1].length)*5+12, d==='touch'?280:h.w-244);
+          if(span>150){
+            h.rect((h.w-span)/2,y-4,span,25,'rgba(3,14,27,.79)');
+            h.g.save(); h.g.translate(h.w/2,y);
+            h.g.scale(Math.min(1,(span-9)/(Math.max(l[0].length,l[1].length)*6)),1);
+            h.text(l[0],0,0,COL.white,1); h.text(l[1],0,10,COL.cyan,1);
+            h.g.restore();
+          } else h.text(l[1], h.w / 2, h.h - 68, COL.white, 1);
         }
         if (this.debug) h.debug(w, this.fps, this.tris);
         if (this.menu && !dom) h.dither();

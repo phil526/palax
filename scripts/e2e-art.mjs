@@ -33,8 +33,8 @@ const title = await p.evaluate(() => {
     press: pr.textContent, pressY: (r.top + r.height / 2 - st.top) / st.height, pressVisible: getComputedStyle(pr).display !== 'none', items: document.querySelectorAll('#anime .panel .item').length, panelShown: getComputedStyle(document.querySelector('#anime .panel')).display !== 'none', logoText: /PALAX/.test(document.querySelector('#anime .stage').textContent) };
 });
 const natA = title.nat[0] / title.nat[1], shownA = title.shown[0] / title.shown[1];
-check('the title screen shows the full-size title painting at 16:9, not stretched', title.screen === 'title' && /menus\/title\.webp$/.test(title.src) && title.nat[0] === 1672 && Math.abs(natA - shownA) < 0.01 && title.fit === 'cover', JSON.stringify(title));
-check('PRESS START stands in the dark strip at the bottom, and no second logo is drawn over the painting', title.press === 'PRESS START' && title.pressVisible && title.pressY > 0.86 && !title.panelShown && !title.logoText, JSON.stringify(title));
+check('the title screen shows the full-size title painting at 16:9, not stretched', title.screen === 'title' && /hd\/flight\.webp$/.test(title.src) && title.nat[0] === 1672 && Math.abs(natA - shownA) < 0.01 && title.fit === 'cover', JSON.stringify(title));
+check('PRESS START appears under the flight logo, and no second logo is drawn over the painting', title.press === 'PRESS START' && title.pressVisible && title.pressY > 0.60 && title.pressY < 0.74 && !title.panelShown && !title.logoText, JSON.stringify(title));
 await key(p, 'Enter'); let s = await state(p);
 check('Enter on the title goes to the main menu', s.screen === 'main', JSON.stringify(s));
 await p.close(); p = await open('?test&title');
@@ -52,7 +52,7 @@ check('a click on the title goes to the main menu', s.screen === 'main', JSON.st
 // ---- main menu -----------------------------------------------------------------------------
 const main = await p.evaluate(() => { const st = document.querySelector('#anime .stage'), im = document.querySelector('#anime .bg.show'), sel = document.querySelector('#anime .item.sel');
   return { names: [...document.querySelectorAll('#anime .item .nm')].map((e) => e.textContent).join('|'), bg: im?.getAttribute('src'), sel: sel?.textContent, arrow: sel ? getComputedStyle(sel.querySelector('.arrow')).display : '', vals: [...document.querySelectorAll('#anime .item .val')].filter((e) => getComputedStyle(e).display !== 'none').length, keys: document.querySelector('#anime .foot .keys').textContent, cls: st.className }; });
-check('the main menu has exactly PLAY, MISSION SELECT, PAINT, HANGAR, ARCHIVE, CONTROLS and SETTINGS on the hangar painting', main.names === 'PLAY|MISSION SELECT|PAINT|HANGAR|ARCHIVE|CONTROLS|SETTINGS' && /menus\/hangar\.webp$/.test(main.bg) && main.vals === 0, JSON.stringify(main));
+check('the main menu has exactly PLAY, MISSION SELECT, PAINT, HANGAR, ARCHIVE, CONTROLS and SETTINGS on the flight painting', main.names === 'PLAY|MISSION SELECT|PAINT|HANGAR|ARCHIVE|CONTROLS|SETTINGS' && /hd\/flight\.webp$/.test(main.bg) && main.vals === 0, JSON.stringify(main));
 check('the chosen item is marked with the orange bar and its arrow', /^PLAY/.test(main.sel) && main.arrow === 'block', JSON.stringify(main));
 await key(p, 'ArrowDown', 2); s = await state(p); const sel2 = s.sel; await key(p, 'ArrowUp', 2);
 const box = await p.evaluate(() => { const r = document.querySelectorAll('#anime .item')[4].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });

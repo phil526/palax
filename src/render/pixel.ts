@@ -7,8 +7,7 @@ const CAST = 2; // the layer of everything that casts a shadow
 const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3(), m4 = new THREE.Matrix4();
 const BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
-// Renders the scene into a small target, snaps it to the palette and shows it
-// through a canvas that CSS scales with hard square pixels.
+// Game-space sizes remain independent of the GPU backing resolution.
 const BLANK = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); BLANK.needsUpdate = true;
 
 export class PixelRenderer {
@@ -64,12 +63,12 @@ export class PixelRenderer {
   }
 
   private makeTarget(w: number, h: number, count = 1): THREE.WebGLRenderTarget {
-    return new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, stencilBuffer: false, generateMipmaps: false, count });
+    return new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false, generateMipmaps: false, count });
   }
   // Glow on or off: with it off the second picture is not drawn at all.
   setGlow(on: boolean): void {
     if (on === this.glow && this.rt.textures.length === (on ? 2 : 1)) return;
-    this.glow = on; this.rt.dispose(); this.rt = this.makeTarget(this.w, this.h, on ? 2 : 1);
+    this.glow = on; this.rt.dispose(); this.rt = this.makeTarget(this.canvas.width, this.canvas.height, on ? 2 : 1);
   }
 
   get skyMesh(): THREE.Mesh { return this.sky; }
@@ -83,11 +82,14 @@ export class PixelRenderer {
   setResolution(w: number, h: number): void {
     this.w = w; this.h = h;
     this.rt.dispose();
-    this.rt = this.makeTarget(w, h, this.glow ? 2 : 1);
+    // Keep original logical units for reticles, controller navigation and touch hit boxes.
+    const factor = w >= 608 ? 2 : 1;
+    this.rt = this.makeTarget(w * factor, h * factor, this.glow ? 2 : 1);
     this.refl.dispose(); this.refl = this.makeTarget(Math.round(w / 2), Math.round(h / 2)); shared.uRefl.value = this.refl.texture;
-    shared.uRes.value.set(w, h); this.post.uniforms.uAspect.value = w / h;
-    this.renderer.setSize(w, h, false);
-    this.hud.width = w; this.hud.height = h;
+    shared.uRes.value.set(w * factor, h * factor); this.post.uniforms.uAspect.value = w / h;
+    this.renderer.setSize(w * factor, h * factor, false);
+    this.hud.dataset.factor = String(factor);
+    this.hud.width = w * factor; this.hud.height = h * factor;
     (this.post.uniforms.uPx.value as THREE.Vector2).set(1 / w, 1 / h);
     this.layout();
   }
@@ -104,7 +106,7 @@ export class PixelRenderer {
     const fit = Math.min(vw / this.w, vh / this.h);
     let s = fit;
     const int = Math.floor(fit);
-    if (int >= 1 && (this.integer || int / fit > 0.86)) s = int;
+    if (int >= 1 && this.integer) s = int;
     this.scale = s;
     this.view.style.width = Math.round(this.w * s) + 'px';
     this.view.style.height = Math.round(this.h * s) + 'px';

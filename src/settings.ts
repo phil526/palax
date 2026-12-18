@@ -40,7 +40,7 @@ export const ACTION_LABELS: [string, string][] = [
   ['yawL', 'YAW LEFT'], ['yawR', 'YAW RIGHT'], ['view', 'CAMERA VIEW'],
 ];
 
-const KEY = 'palax-settings-v1';
+const KEY = 'palax2-settings-v1';
 export function hasSaved(): boolean { try { return !!localStorage.getItem(KEY); } catch { return false; } }
 
 export function defaults(): Settings {

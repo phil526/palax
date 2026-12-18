@@ -3,7 +3,14 @@ import { VOX } from '../config';
 import { C, hexToRgb } from '../palette';
 
 // Uniforms shared by every material so fog, light and shadows stay in step.
+// Screen-space sky light is sampled by direction so rolls and arena turns remain continuous.
+const skies = ['koran','velta','draxis','nexus','lyria'].map(name => {
+  const sky = new THREE.TextureLoader().load('./assets/palax/hd/' + name + '.webp');
+  sky.wrapS = THREE.MirroredRepeatWrapping;
+  return sky;
+});
 export const shared = {
+  uHorizon: { value: skies[0] },
   uLight: { value: new THREE.Vector3(0.78, 0.6, -0.2).normalize() }, // a low sun over the pilot's left shoulder: long shadows across the canyon, and what faces the ship is lit
   uFogCol: { value: new THREE.Color(C.sandHi) },
   uFogNear: { value: 260 },
@@ -40,7 +47,7 @@ export function setTheme(t: { ramp: number[]; style: number; sky: number[]; skyS
   t.sky.forEach((h, i) => put(shared.uSky.value[i], h));
   t.far.forEach((h, i) => put(shared.uFar.value[i], h));
   put(shared.uSun.value, t.sun); put(shared.uHalo.value, t.halo); put(shared.uCloud.value, t.cloud);
-  shared.uStyle.value = t.style; shared.uSkyStyle.value = t.skyStyle;
+  shared.uHorizon.value = skies[t.skyStyle]; shared.uStyle.value = t.style; shared.uSkyStyle.value = t.skyStyle;
   shared.uLight.value.set(t.light[0], t.light[1], t.light[2]).normalize();
 }
 
@@ -104,9 +111,12 @@ vec3 shadeVox(vec3 col, vec3 n, vec3 wp, float emi, float recvShip){
     else if (recvShip > 0.5) s = max(s, shipShadow(wp));
     lit = 1.0 - s;
   }
-  float lv = lit > 0.5 ? (ndl > 0.55 ? 1.0 : 0.84) : (n.y < -0.5 ? 0.46 : 0.6);
+  float lv = .47 + .16 * n.y + lit * (.11 + .48 * max(ndl,0.));
   vec3 c = col * lv;
-  if (lit < 0.5) c *= vec3(0.9, 0.9, 1.1);
+  c *= mix(vec3(.77,.89,1.14),vec3(1.08,1.0,.92),lit);
+  vec3 eye = normalize(cameraPosition-wp);
+  float spec = pow(max(dot(n, normalize(eye+uLight)),0.),28.);
+  c += vec3(1.,.91,.77)*spec*lit*mix(.32,.065,recvShip);
   return mix(c, col, emi);
 }
 // Light thrown on a surface by explosions, bolts and the bomb.
@@ -122,19 +132,19 @@ vec3 glow(vec3 wp, vec3 n){
 }
 vec3 applyFog(vec3 c, vec3 wp, float amount){
   float d = distance(wp, cameraPosition);
-  float f = clamp((d - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
+  float f = clamp((d - .57*uFogNear) / (uFogFar - .57*uFogNear), 0.0, 1.0);
   if (uStorm > 0.01) {
     float n = vnoise(wp.xz * 0.012 + vec2(uTime * 0.35, uTime * 0.12)) + 0.5 * vnoise(wp.xy * 0.03 - vec2(uTime * 0.6, 0.0));
     f = clamp(f + uStorm * (n - 0.7) * 0.45 * smoothstep(20.0, 160.0, d), 0.0, 1.0);
   }
-  f = floor(f * 7.0 + bayer4(gl_FragCoord.xy)) / 7.0;
+  f = mix(f,smoothstep(0.0,1.0,f),.55);
   return mix(c, mix(uFogCol, vec3(0.95, 0.94, 0.87), uBolt), clamp(f * amount, 0.0, 1.0));
 }
 `;
 
 const VOX_VERT = /* glsl */ `
 attribute float aEmi;
-varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi;
+varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi; varying vec2 vEdge;
 void main(){
   vec3 c = vec3(1.0);
   #ifdef USE_COLOR
@@ -150,18 +160,19 @@ void main(){
   #endif
   wp = modelMatrix * wp;
   vN = normalize(mat3(modelMatrix) * n);
-  vW = wp.xyz; vCol = c; vEmi = aEmi;
+  vW = wp.xyz; vCol = c; vEmi = aEmi; vEdge = uv;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
 const VOX_FRAG = /* glsl */ `
 ${COMMON}
 uniform float uFlash; uniform vec3 uFlashCol; uniform float uUnlit; uniform float uDither; uniform float uFogAmt; uniform float uRim; uniform float uInk; uniform float uGlowAmt; uniform float uHeat; uniform vec4 uUnder;
-varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi;
+varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi; varying vec2 vEdge;
 void main(){
   if (uDither < 0.999 && bayer4(gl_FragCoord.xy) > uDither) discard;
   if (vW.y < uClipY) discard;
   vec3 n = normalize(vN);
+  if(!gl_FrontFacing)n=-n;
   float emi = max(vEmi, uUnlit);
   vec3 col = shadeVox(vCol, n, vW, emi, 0.0);
   // rim light: faces seen edge-on catch the low sun
@@ -171,6 +182,11 @@ void main(){
   col += vCol * glow(vW, n) * (1.0 - emi) + glow(vW, n) * 0.12 * (1.0 - emi);
   // 0.24 (S5): faces turned to the ground pick up its light (lava, ice, a lit deck)
   col += uUnder.rgb * uUnder.a * (max(-n.y, 0.0) + (1.0 - abs(n.y)) * 0.22) * (1.0 - emi);
+  vec2 seam = min(vEdge,1.-vEdge);
+  vec2 fw = max(fwidth(vEdge),vec2(.00001));
+  float bevel = 1.-smoothstep(.0,1.15,min(seam.x/fw.x,seam.y/fw.y));
+  float gloss = pow(1.-abs(dot(n,vd)),3.);
+  col += (1.-emi)*(.14*gloss + .13*bevel*(1.-smoothstep(.04,.22,max(fw.x,fw.y))));
   col = mix(col, uFlashCol, uFlash);
   col = applyFog(col, vW, mix(uFogAmt, uFogAmt * 0.55, emi));
   gl_FragColor = vec4(col, inkA(vW, uInk));
@@ -201,26 +217,31 @@ export function voxMaterial(o: VoxMatOpts = {}): THREE.ShaderMaterial {
   });
 }
 
-// Instanced cubes with per-instance colour and ordered-dither alpha.
+// Camera-facing particles keep the simulation's per-instance lifetimes and trajectories.
 export function particleMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared },
+    uniforms: { ...shared }, transparent:true, depthWrite:false,
     vertexShader: /* glsl */ `
       attribute float aAlpha; attribute float aGlow;
-      varying vec3 vCol; varying vec3 vW; varying float vA; varying float vG;
+      varying vec3 vCol; varying vec3 vW; varying float vA; varying float vG; varying vec2 vDisk;
       void main(){
-        vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vec4 wp = modelMatrix * instanceMatrix[3];
         vW = wp.xyz; vCol = instanceColor.rgb; vA = aAlpha; vG = aGlow;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vDisk = position.xy*2.;
+        vec4 eye = viewMatrix * wp;
+        eye.xy += position.xy*length(instanceMatrix[0].xyz)*(1.68+1.2*aGlow);
+        gl_Position = projectionMatrix * eye;
       }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      varying vec3 vCol; varying vec3 vW; varying float vA; varying float vG;
+      varying vec3 vCol; varying vec3 vW; varying float vA; varying float vG; varying vec2 vDisk;
       void main(){
-        if (vA < 0.999 && bayer4(gl_FragCoord.xy) > vA) discard;
-        if (vW.y < uClipY) discard;
-        gl_FragColor = vec4(applyFog(vCol, vW, 0.5), inkA(vW, 0.0));
-        gGlow = vec4(vCol * vG * vA * glowFar(vW), vG * vA * 0.5); // (a spark that is fading loses its halo with it)
+        float r = dot(vDisk,vDisk);
+        if (r>=1. || vW.y < uClipY) discard;
+        float alpha=pow(1.-r,2.6)*vA;
+        vec3 c=applyFog(vCol,vW,.55);
+        gl_FragColor = vec4(c+vG*.39*pow(1.-r,9.),alpha);
+        gGlow=vec4(c*vG*glowFar(vW),alpha*.78);
       }`,
   });
 }
@@ -232,7 +253,15 @@ export function terrainMaterial(): THREE.ShaderMaterial {
     uniforms: { ...shared },
     vertexShader: /* glsl */ `
       varying vec3 vN; varying vec3 vW;
-      void main(){ vN = normal; vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      uniform float uStyle;
+      void main(){ vN = normal;
+        vec3 pt = position;
+        if(uStyle<2.5 || uStyle>3.5){
+          pt.x += 1.95*sin(pt.y*.16+pt.z*.077)+.91*sin(pt.z*.45);
+          pt.z += 2.15*cos(pt.x*.052-pt.y*.19);
+          pt.y += 1.04*cos(pt.x*.22+pt.z*.21);
+        }
+        vec4 wp = modelMatrix * vec4(pt, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
       uniform vec3 uRamp[6]; uniform float uStyle;
@@ -243,7 +272,7 @@ export function terrainMaterial(): THREE.ShaderMaterial {
       }
       void main(){
         if (vW.y < uClipY) discard;
-        vec3 n = normalize(vN);
+        vec3 n = normalize(cross(dFdx(vW),dFdy(vW)));
         vec3 v = floor((vW - n * 0.2) / ${VOX.toFixed(1)});
         float h = hash3(v);
         float emi = 0.0;
@@ -333,6 +362,18 @@ export function terrainMaterial(): THREE.ShaderMaterial {
           }
         }
         vec3 base = rampCol(idx);
+        vec2 bedUV = vec2(vW.x + .61*vW.z,vW.y);
+        float strata = bedUV.y + 5.0*vnoise(bedUV*.025) + .38*sin(bedUV.x*.45);
+        float grain = vnoise(bedUV*vec2(.48,1.32))-.5;
+        float sand = vnoise(vW.xz*.028)*.6+vnoise(vW.xz*.18)*.3+vnoise(vW.xz*.94)*.1;
+        if(uStyle<.5){
+          float ridge = .48+.25*sin(strata*.37)+.15*sin(strata*1.79)+grain*.26;
+          base=mix(vec3(.42,.16,.12),vec3(.99,.57,.31),ridge);
+          base*=.84+.19*vnoise(bedUV*vec2(.37,.043))+.1*sin(strata*4.);
+          if(top) base=mix(vec3(.62,.31,.19),vec3(1.,.71,.41),sand);
+        } else if(uStyle<1.5) base=mix(base,mix(uRamp[1],uRamp[5],sand),.5);
+        else if(uStyle>3.5) base=mix(base,mix(uRamp[1],uRamp[5],sand),.52);
+        if(uStyle<2.5||uStyle>3.5) base*=.84+.27*sand+.12*grain;
         vec3 col = shadeVox(base, n, vW, emi, 1.0);
         vec3 gl = glow(vW, n); col += base * gl + gl * 0.1;
         // 0.23 (G4): flat ground at the mirror's height shows the mirror picture (the Nexus deck, the frozen lake of the Lyria crater)
@@ -362,10 +403,11 @@ export function liquidMaterial(a: number, b: number, glow: number): THREE.Shader
       varying vec3 vW;
       void main(){
         if (vW.y < uClipY) discard;
-        vec2 q = floor(vW.xz / 3.0);
+        vec2 q = vW.xz / 3.0;
         float f = vnoise(vec2(q.x * 0.21, q.y * 0.07 - uTime * 0.5)) + 0.5 * vnoise(vec2(q.x * 0.5 + 4.0, q.y * 0.19 - uTime * 0.9));
-        vec3 col = f > 0.86 ? uB : uA;
-        if (f > 1.18) col = mix(uB, vec3(1.0), 0.45);
+        vec3 col = mix(uA,uB,smoothstep(.44,1.15,f));
+        float ripples=vnoise(vW.xz*vec2(.44,1.72)+vec2(.15,.86)*uTime);
+        col+=vec3(1.,.86,.59)*smoothstep(1.13,1.52,f+.35*ripples)*.53;
         if (uGlow < 0.5) { col = shadeVox(col, vec3(0.0, 1.0, 0.0), vW, 0.0, 1.0); vec3 gl = glow(vW, vec3(0.0, 1.0, 0.0)); col += col * gl + gl * 0.15; }
         // 0.23 (G4): still water and ice mirror what is above them, broken a little by the ripples
         if (uReflOn > 0.5 && uGlow < 0.5 && abs(vW.y - uReflY) < 14.0) {
@@ -399,7 +441,7 @@ export function skyMaterial(): THREE.ShaderMaterial {
       }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      uniform vec3 uSky[3]; uniform float uSkyStyle; uniform vec3 uSun; uniform vec3 uHalo; uniform vec3 uCloud; uniform vec3 uFar[2]; uniform float uSkyFar;
+      uniform sampler2D uHorizon; uniform vec3 uSky[3]; uniform float uSkyStyle; uniform vec3 uSun; uniform vec3 uHalo; uniform vec3 uCloud; uniform vec3 uFar[2]; uniform float uSkyFar;
       varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir);
@@ -506,10 +548,14 @@ export function skyMaterial(): THREE.ShaderMaterial {
           if (d.y < mh2) col = mix(uFar[1], uFogCol, 0.35);
           if (d.y < 0.0) col = uFogCol;
         }
-        col = mix(col, uFogCol, clamp(uStorm * 1.1 - b * 0.25, 0.0, 1.0));
+        vec2 skyUV = vec2(.5 - az0 / 3.141593, .355 + asin(clamp(d.y,-1.,1.)) * .93);
+        vec3 panorama = texture2D(uHorizon, skyUV).rgb;
+        panorama = mix(panorama,zen,smoothstep(.88,1.1,skyUV.y));
+        col = mix(uFogCol, panorama, smoothstep(-.19,.048,d.y));
+        col = mix(col, uFogCol, clamp(uStorm * .9, 0.0, 1.0));
         col = mix(col, vec3(0.95, 0.94, 0.87), uBolt * (0.5 + 0.5 * b));
         gl_FragColor = vec4(col, 1.0);
-        gGlow = vec4(s > 0.9972 ? uSun * (1.0 - uStorm) : vec3(0.0), 0.0);
+        gGlow = vec4(max(col - .90, 0.), 0.0);
       }`,
   });
 }
@@ -565,7 +611,7 @@ export function postMaterial(palette: number[]): THREE.ShaderMaterial {
         return (m[x + y * 4] + 0.5) / 16.0;
       }
       // the glow picture, read in blocks of two pixels
-      vec3 glowAt(vec2 uv, vec2 o){ return texture2D(tGlow, (floor((uv + o * uPx) / (2.0 * uPx)) + 0.5) * 2.0 * uPx).rgb; }
+      vec3 glowAt(vec2 uv, vec2 o){ return texture2D(tGlow, uv + o * uPx * 1.12).rgb; }
       void main(){
         vec2 uv = vUv; float ring = 0.0;
         // G3: a ring pushed outward through the picture by a big blast bends what is behind it
@@ -606,7 +652,7 @@ export function postMaterial(palette: number[]): THREE.ShaderMaterial {
         if (uInk > 0.5) {
           float dP = floor(floor(s.a * 255.0 + 0.5) * 0.5);
           float k = max(max(inkFrom(vec2(1.0, 0.0), dP), inkFrom(vec2(-1.0, 0.0), dP)), max(inkFrom(vec2(0.0, 1.0), dP), inkFrom(vec2(0.0, -1.0), dP)));
-          if (k > by) c = uInkCol;
+          c = mix(c,uInkCol,.32*k);
         }
         c = mix(c, uTint.rgb, uTint.a);
         // G8: an impact frame: for an instant the picture is two flat tones, light for dark, with lines bursting from the hit; then the lines alone, thinning out
@@ -618,14 +664,14 @@ export function postMaterial(palette: number[]): THREE.ShaderMaterial {
           if (uImp.z > 1.5) { float lm = dot(c, vec3(0.3, 0.5, 0.2)); c = lm > 0.4 ? uInkCol : vec3(0.97, 0.96, 0.9); if (line) c = vec3(0.97, 0.96, 0.9); }
           else if (line && by < uImp.z * 1.3) c = vec3(0.97, 0.96, 0.9);
         }
-        if (uRaw > 0.5) { gl_FragColor = vec4(c, 1.0); return; }
-        c += (by - 0.5) * uSpread;
-        float best = 1e9; vec3 o = c;
-        for (int i = 0; i < ${n}; i++) {
-          vec3 d = c - uPal[i]; float e = dot(d * d, vec3(0.3, 0.5, 0.2));
-          if (e < best) { best = e; o = uPal[i]; }
+        if (uRaw < 0.5) {
+          vec2 edge = (vUv-.5)*2.;
+          float vignette = 1.-.21*pow(dot(edge,edge)*.5,1.45);
+          c = (c-.44)*1.085+.44;
+          c += vec3(.008,.018,.04)*max(0.,1.-lum*2.);
+          gl_FragColor = vec4(c*vignette,1.); return;
         }
-        gl_FragColor = vec4(o, 1.0);
+        gl_FragColor = vec4(c,1.);
       }`,
   });
 }

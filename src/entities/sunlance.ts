@@ -1,3 +1,4 @@
+import {airframe,exhaust} from './airframe';
 import * as THREE from 'three';
 import { C } from '../palette';
 import { VoxModel } from '../render/voxel';
@@ -546,10 +547,12 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
   const P = (m: VoxModel) => paintModel(m, paint);
   const root = new THREE.Group(), tilt = new THREE.Group();
   root.add(tilt);
-  tilt.add(P(sunlanceBody(fit.art)).mesh(mat, s));
+  const shellParts = airframe(s,P);
+  mat.side = THREE.DoubleSide;
+  tilt.add(new THREE.Mesh(shellParts.body, mat));
   const hide = <T extends THREE.Object3D>(o: T): T => { o.visible = false; return o; };
   // wings: a pivot at each root, the left-hand parts mirrored for the right
-  const wg = P(sunlanceWing()).geometry(s), tg = P(sunlanceTip()).geometry(s);
+  const wg = shellParts.wing, tg = shellParts.tip;
   const mkWing = (sx: number) => {
     const g = new THREE.Group();
     g.position.set(sx * WING.rootX * s, -0.4 * s, WING.rootZ * s);
@@ -633,9 +636,9 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
   const power = hide(nosePower().mesh(powerMat, s)); tilt.add(power);
   // exhaust: outer flame and bright core per engine, scaled along -Z
   const emat = voxMaterial({ unlit: true, fogAmt: 0.3, heat: 0.6 });
-  const flameGeo = new VoxModel().box(0, 0, -0.5, 1, 1, 1, C.cyan, true).geometry(1);
-  const coreGeo = new VoxModel().box(0, 0, -0.5, 1, 1, 1, C.pale, true).geometry(1);
-  const mk = (g: THREE.BufferGeometry, x: number) => { const f = new THREE.Mesh(g, emat); f.position.set(x * s, 0, -12.3 * s); tilt.add(f); return f; };
+  const flame=exhaust(false), core=exhaust(true);
+  const flameGeo=flame.geometry, coreGeo=core.geometry;
+  const mk = (g: THREE.BufferGeometry, x: number) => { const f = new THREE.Mesh(g, g === flameGeo ? flame.material : g===coreGeo ? core.material : emat); f.position.set(x * s, 0, -12.3 * s); tilt.add(f); return f; };
   const flameL = mk(flameGeo, 2.7), flameR = mk(flameGeo, -2.7), coreL = mk(coreGeo, 2.7), coreR = mk(coreGeo, -2.7);
   const burnGeo = burnerCone().geometry(1);
   const burnL = hide(mk(burnGeo, 2.7)), burnR = hide(mk(burnGeo, -2.7));

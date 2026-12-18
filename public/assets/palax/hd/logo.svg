@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 525 105" aria-label="Palax" role="img">
+            <defs>
+              <linearGradient id="metal" x2="0" y2="1">
+                <stop stop-color="white" />
+                <stop offset=".53" stop-color="#fff" />
+                <stop offset=".54" stop-color="#d2dfeb" />
+                <stop offset="1" stop-color="#f3faff" />
+              </linearGradient>
+            </defs>
+            <g transform="translate(35 4) skewX(-19)" fill="url(#metal)" fill-rule="evenodd">
+              <path d="M0 95V0H91Q106 0 106 16V48Q106 64 91 64H30V95ZM30 22V42H75V22Z" />
+              <path id="a" d="M80 95L126 0H171L195 95H163L159 78H121L113 95ZM131 56H155L148 20Z" />
+              <path d="M202 0H233V71H292L280 95H202Z" />
+              <use href="#a" x="207" />
+              <path d="M380 0H419L490 95H451Z" />
+              <path fill="#ff761a" d="M390 95L458 0H495L427 95Z" />
+            </g>
+          </svg>

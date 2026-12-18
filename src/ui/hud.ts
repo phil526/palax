@@ -50,7 +50,9 @@ export class Hud {
     this.g = canvas.getContext('2d')!;
     this.resize();
   }
-  resize(): void { this.w = this.canvas.width; this.h = this.canvas.height; this.g.imageSmoothingEnabled = false; this.dim = null; }
+  resize(): void { const k = Number(this.canvas.dataset.factor || 1);
+    this.w = this.canvas.width / k; this.h = this.canvas.height / k;
+    this.g.setTransform(k, 0, 0, k, 0, 0); this.g.imageSmoothingEnabled = true; this.dim = null; }
   clear(): void { this.g.clearRect(0, 0, this.w, this.h); }
 
   rect(x: number, y: number, w: number, h: number, col: string): void { this.g.fillStyle = col; this.g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
@@ -63,27 +65,19 @@ export class Hud {
 
   // A slanted plate: navy, a thin line round it, and an orange mark at one end (-1 left, 1 right, 0 none).
   plate(x: number, y: number, w: number, h: number, edge: string = UI.edge, mark = -1): void {
-    x = Math.round(x); y = Math.round(y); w = Math.round(w);
-    const g = this.g;
-    for (let r = 0; r < h; r++) {
-      const o = x + lean(h, r);
-      if (r === 0 || r === h - 1) { g.fillStyle = edge; g.fillRect(o, y + r, w, 1); continue; }
-      g.fillStyle = UI.plate; g.fillRect(o + 1, y + r, w - 2, 1);
-      g.fillStyle = edge; g.fillRect(o, y + r, 1, 1); g.fillRect(o + w - 1, y + r, 1, 1);
-      if (mark && r > 1 && r < h - 2) { g.fillStyle = UI.orange; g.fillRect(mark < 0 ? o + 2 : o + w - 4, y + r, 2, 1); }
-    }
+    const g=this.g;
+    g.save();g.translate(x,y);g.transform(1,0,-.29,1,h*.29,0);
+    g.fillStyle='rgba(4,19,36,.84)';g.fillRect(0,0,w,h);
+    g.strokeStyle=edge;g.globalAlpha=.62;g.lineWidth=.45;g.strokeRect(0,0,w,h);
+    if(mark){g.fillStyle=UI.orange;g.globalAlpha=1;g.fillRect(mark<0?0:w-2,0,2,h)}
+    g.restore();
   }
 
-  // A segmented bar on the same slant.
   sbar(x: number, y: number, w: number, h: number, frac: number, col: string, back: string = UI.back): void {
-    x = Math.round(x); y = Math.round(y);
-    const g = this.g, segs = Math.floor(w / 4), on = Math.round(segs * Math.max(0, Math.min(1, frac)));
-    for (let r = 0; r < h; r++) {
-      const o = x + lean(h, r);
-      g.fillStyle = UI.solid; g.fillRect(o - 1, y + r, segs * 4 + 1, 1);
-      if (on > 0) { g.fillStyle = col; for (let i = 0; i < on; i++) g.fillRect(o + i * 4, y + r, 3, 1); }
-      if (on < segs) { g.fillStyle = back; for (let i = on; i < segs; i++) g.fillRect(o + i * 4, y + r, 3, 1); }
-    }
+    const g=this.g, segs=Math.floor(w/4), on=Math.round(segs*clamp(frac,0,1));
+    g.save();g.translate(x,y);g.transform(1,0,-.29,1,h*.29,0);
+    for(let i=0;i<segs;i++){g.fillStyle=i<on?col:back;g.fillRect(i*4,1,3.35,h-2)}
+    g.restore();
   }
 
   // Segmented bar: hard blocks, no gradients.

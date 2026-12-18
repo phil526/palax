@@ -8,6 +8,13 @@ p.on('pageerror', (e) => errors.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error' && !/404|AudioContext/.test(m.text())) errors.push(m.text()); });
 // the route has been lengthened since most of these places were written: F() says where an old place is now
 await p.addInitScript(() => { window.F = (z) => window.__palax.far.far(z); window.INS = (i, d) => window.__palax.far.ins(i, d); });
+// A software GPU can take longer than a short press to present the next frame.
+await p.addInitScript(() => {
+  window.afterFrames = async (count) => {
+    for(let i=0;i<count;i++) await new Promise(resolve=>requestAnimationFrame(resolve));
+  };
+});
+const frames = count => p.evaluate(n=>window.afterFrames(n),count);
 await p.goto(URL);
 await p.waitForFunction('window.__palax', null, { timeout: 60000 });
 await p.waitForTimeout(600);
@@ -19,14 +26,14 @@ const ev = (f, a) => p.evaluate(f, a);
 const boot = await ev(() => { const c = document.getElementById('gl'), h = document.getElementById('hud'); const g = h.getContext('2d').getImageData(0, 0, h.width, h.height).data; let n = 0; for (let i = 3; i < g.length; i += 4) if (g[i]) n++; return { w: c.width, h: c.height, css: getComputedStyle(c).imageRendering, hudPixels: n, menu: !!window.__palax.game.menu, cw: c.getBoundingClientRect().width }; });
 const painted = await ev(() => [...document.querySelectorAll('#anime.on .stage.s-main .item .nm')].map((e) => e.textContent).join('|'));
 check('launches to the menu with no errors', boot.menu && painted === 'PLAY|MISSION SELECT|PAINT|HANGAR|ARCHIVE|CONTROLS|SETTINGS' && errors.length === 0, JSON.stringify(boot) + ' ' + painted + ' ' + errors.join('|'));
-check('renders at 456x248 and upscales with hard pixels', boot.w === 456 && boot.h === 248 && /pixelated|crisp/.test(boot.css) && boot.cw > 456, `${boot.w}x${boot.h} ${boot.css} shown ${boot.cw}px wide`);
+check('renders the test preset at 456x248 with smooth scaling', boot.w === 456 && boot.h === 248 && boot.css === 'auto' && boot.cw > 456, `${boot.w}x${boot.h} ${boot.css} shown ${boot.cw}px wide`);
 
 // menu: PLAY with the keyboard opens the briefing, and LAUNCH there starts the mission
 await p.keyboard.press('Enter');
-await p.waitForTimeout(300);
+await frames(3);
 check('PLAY opens the mission briefing', await ev(() => window.__palax.game.menu?.title === 'MISSION BRIEFING' && !!document.querySelector('#anime.on .stage.s-brief')));
 await p.keyboard.press('Enter');
-await p.waitForTimeout(300);
+await frames(3);
 check('PLAY starts the mission', await ev(() => window.__palax.game.mode === 'play' && !window.__palax.game.menu));
 await ev(() => { window.__palax.game.frozen = true; });
 const fresh = () => ev(() => { const P = window.__palax; P.game.startMission(false); P.game.frozen = true; P.world.god = false; });
@@ -192,7 +199,7 @@ await ev(() => { const P = window.__palax, w = P.world; w.damagePlayer(150); P.s
 await p.waitForTimeout(500);
 const over = await ev(() => ({ title: window.__palax.game.menu?.title, items: window.__palax.game.menu?.items.map((i) => i.label()) }));
 check('destruction leads to the MISSION FAILED screen', over.title === 'MISSION FAILED', JSON.stringify(over));
-await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+await p.keyboard.press('Enter'); await frames(3);
 const re = await ev(() => { const w = window.__palax.world; return { hp: w.hp, alive: w.playerAlive, z: w.flight.pos.z, menu: !!window.__palax.game.menu }; });
 check('restart gives a fresh ship at the start', re.hp === 100 && re.alive && re.z < 100 && !re.menu, JSON.stringify(re));
 // 12b checkpoint retry keeps the power-ups
@@ -200,10 +207,10 @@ const cp = await ev(() => { const P = window.__palax, w = P.world; P.game.frozen
 check('retry from the checkpoint starts before the arena with the power-ups kept', cp.reached && cp.mode === 'rail' && cp.z > cp.z0 && cp.z < cp.z1 && cp.lvl === 3 && cp.bombs === 2 && cp.hp === 100, JSON.stringify(cp));
 
 // 13 pause menu
-await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+await p.keyboard.press('Escape'); await frames(3);
 const pz = await ev(() => ({ title: window.__palax.game.menu?.title, items: window.__palax.game.menu?.items.map((i) => i.label()) }));
 check('Esc opens the pause menu', pz.title === 'PAUSED' && pz.items.includes('RESUME') && pz.items.includes('EXIT TO MENU'), JSON.stringify(pz));
-await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+await p.keyboard.press('Escape'); await frames(3);
 check('Esc again resumes', await ev(() => window.__palax.game.running));
 
 // 12c shield drones and sand skiffs
@@ -414,11 +421,11 @@ check('Sunlance: navigation lamps blink and the spine strobe flashes', pw9.blink
 const pt = await ev(async () => { const P = window.__palax, g = P.game, w = P.world; g.settings.paints = ['white']; g.settings.paint = 'white'; g.frozen = false; g.openMain();
   const item = g.menu.items.find((i) => i.label().startsWith('PAINT')); const l0 = item.label(); item.right(); const l1 = item.label(), shown = w.rig.paint, kept = g.settings.paint;
   const tint = (() => { const c = w.rig.tilt.children[0].geometry.attributes.color; let s = 0; for (let i = 0; i < c.count; i++) s += c.getX(i) + c.getY(i) + c.getZ(i); return s / c.count; })();
-  const t0 = w.turntable.rotation.y; await new Promise((r) => setTimeout(r, 1200)); const turned = w.turntable.rotation.y - t0, pad = w.level.padPos, onPad = w.flight.pos.distanceTo(pad) < 8, shipTurns = Math.abs(w.rig.root.rotation.y) >= 0, nero = w.neroMesh.visible && !w.rig.head.visible, camD = g.cam.position.distanceTo(pad), neroD = w.neroMesh.position.distanceTo(pad);
+  const t0 = w.turntable.rotation.y; await new Promise((r) => setTimeout(r, 1200)); await window.afterFrames(8); const turned = w.turntable.rotation.y - t0, pad = w.level.padPos, onPad = w.flight.pos.distanceTo(pad) < 8, shipTurns = Math.abs(w.rig.root.rotation.y) >= 0, nero = w.neroMesh.visible && !w.rig.head.visible, camD = g.cam.position.distanceTo(pad), neroD = w.neroMesh.position.distanceTo(pad);
   g.startMission(false); g.frozen = true; const flown = w.rig.paint, aboard = !w.neroMesh.visible && w.rig.head.visible;
   // earning them
   w.complete = true; w.stats.score = 100; w.stats.kills = 3; const win = g.earnPaints().join(); w.stats.score = 9000; const gold = g.earnPaints().join(); w.stats.kills = 60; const camo = g.earnPaints().join(), again = g.earnPaints().join(); w.complete = false;
-  g.frozen = false; g.openMain(); const it2 = g.menu.items.find((i) => i.label().startsWith('PAINT')); it2.right(); it2.right(); const chosen = g.settings.paint, saved = JSON.parse(localStorage.getItem('palax-settings-v1') || '{}');
+  g.frozen = false; g.openMain(); const it2 = g.menu.items.find((i) => i.label().startsWith('PAINT')); it2.right(); it2.right(); const chosen = g.settings.paint, saved = JSON.parse(localStorage.getItem('palax2-settings-v1') || '{}');
   g.startMission(false); g.frozen = true; const flown2 = w.rig.paint; const droneCol = (() => { const c = w.pw.wings[0].geometry.attributes.color; let s = 0; for (let i = 0; i < c.count; i++) s += c.getZ(i); return s / c.count; })();
   g.settings.paint = 'white'; g.frozen = false; g.openMain(); g.startMission(false); g.frozen = true;
   return { l0, l1, shown, kept, tint, turned, onPad, shipTurns, nero, camD, neroD, flown, aboard, win, gold, camo, again, chosen, savedPaint: saved.paint, savedN: saved.paints?.length, flown2, droneCol, back: w.rig.paint }; });
@@ -439,10 +446,10 @@ check('launch: fire skips it, and a restart goes straight into the canyon', ln.m
 // 0.34: the cockpit close-up before the launch (the fine detail goes on with the first picture drawn, so it is read after one)
 const seatA = await ev(() => { const P = window.__palax, g = P.game, w = P.world, f = w.flight, pad = w.level.padPos, r = w.rig, o = {}; w.skipLaunch = false; g.frozen = false; g.openMain(); g.startMission(false); g.frozen = true;
   o.on = !!w.seat && !w.launch; P.sim(0.5, {}); o.a = { canopy: w.look.canopy, visor: w.look.visorUp, fine: r.neroFine.every((m) => m.visible), head: r.head.visible, d: f.pos.distanceTo(pad), time: w.stats.time, radio: w.radioT > 0 }; return o; });
-await p.waitForTimeout(200);
+await frames(3);
 const seatB = await ev(() => { const P = window.__palax, g = P.game, w = P.world, f = w.flight, pad = w.level.padPos, o = {}; o.camD = g.cam.position.distanceTo(f.pos); o.fov = g.cam.fov;
   P.sim(1.4, {}); o.b = { canopy: w.look.canopy, visor: w.look.visorUp, seat: !!w.seat, fine: w.rig.neroFine.every((m) => m.visible) }; P.sim(0.2, {}); o.c = { visor: w.look.visorUp, flash: w.look.flash, d: f.pos.distanceTo(pad) }; return o; });
-await p.waitForTimeout(200);
+await frames(3);
 const seatC = await ev(() => { const P = window.__palax, g = P.game, w = P.world, f = w.flight, o = {}; o.camD = g.cam.position.distanceTo(f.pos); o.fov = g.cam.fov;
   let n = 0; while (w.seat && n++ < 400) P.sim(1 / 30, {}); o.len = 2.1 + n / 30; o.launch = !!w.launch && w.launch.t < 0.1; o.canopy = w.look.canopy; o.time = w.stats.time;
   g.frozen = false; g.openMain(); g.startMission(false); g.frozen = true; P.sim(0.3, { fire: true }); o.early = !!w.seat; P.sim(0.3, {}); P.sim(0.1, { fire: true }); P.sim(0.1, {}); o.skipped = !w.seat && !w.launch && f.mode === 'rail'; o.shut = w.look.canopy;
@@ -502,7 +509,7 @@ await fresh();
 const gh = await ev(() => { const P = window.__palax, w = P.world, f = w.flight; P.sim(1.2, {}); const at = (k) => f.pos.clone().addScaledVector(f.right, k * 60).addScaledVector(f.fwd, 80);
   w.hitCd = 0; w.damagePlayer(4, at(1)); const r = { ...w.hurtDir }; P.sim(1.2, {}); const faded = w.hurtDir.t; w.damagePlayer(4, at(-1)); const l = { ...w.hurtDir };
   const pk = w.pickups.find((q) => q.active && q.kind === 'cannon'); w.collect(pk); const got = { ...w.got };
-  const hud = document.getElementById('hud'), g = hud.getContext('2d'); P.game.frozen = false; return new Promise((res) => setTimeout(() => { const d = g.getImageData(hud.width - 96, hud.height - 44, 9, 34).data; let px = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) px++; P.game.frozen = true; res({ r, l, faded, got, px }); }, 250)); });
+  const hud = document.getElementById('hud'), g = hud.getContext('2d'); P.game.frozen = false; return window.afterFrames(2).then(() => { const k=Number(hud.dataset.factor); const d = g.getImageData(hud.width - 96*k, hud.height - 44*k, 9*k, 34*k).data; let px = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) px++; P.game.frozen = true; return { r, l, faded, got, px }; }); });
 check('HUD: a hit flashes on the side it came from, a pick-up shows its icon, and the weapons carry icons', gh.r.x > 0.9 && gh.r.t > 0.5 && gh.faded === 0 && gh.l.x < -0.9 && gh.got.kind === 'cannon' && gh.got.t > 1 && gh.px > 40, JSON.stringify(gh));
 await fresh();
 const gm = await ev(() => { const P = window.__palax, g = P.game, w = P.world, fx = w.fx; w.warp(5); w.god = true; P.sim(2.5, {}); for (const t of w.boss.turrets) t.hit(999, t.pos); P.sim(1.2, { throttle: -1 }); for (const q of w.boss.systems) q.hit(999, q.pos); P.sim(2.6, { throttle: -1 });
@@ -545,34 +552,34 @@ check('Settings has a sound test that plays each sound', /CANNONS/.test(st2.l0) 
 
 // 15 real input devices: mouse, controller (mocked Gamepad API) and touch
 await ev(() => { const P = window.__palax; P.game.startMission(false); P.game.frozen = false; P.world.god = true; });
-await p.waitForTimeout(300);
+await frames(3);
 const box = await p.locator('#hud').boundingBox();
 const fx0 = await ev(() => window.__palax.world.flight.fwd.x);
 await p.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
 await p.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.5, { steps: 4 });
-await p.mouse.down(); await p.waitForTimeout(900); await p.mouse.up();
+await p.mouse.down(); await frames(12); await p.mouse.up();
 const mouse = await ev(() => { const w = window.__palax.world; return { fx: w.flight.fwd.x, shots: w.stats.shots }; });
 check('mouse moves and aims, left click fires', mouse.fx < fx0 - 0.2 && mouse.shots > 2, JSON.stringify(mouse));
-await p.keyboard.down('KeyE'); await p.waitForTimeout(120); await p.keyboard.up('KeyE'); await p.waitForTimeout(100);
+await p.keyboard.down('KeyE'); await frames(2); await p.keyboard.up('KeyE'); await frames(2);
 check('keyboard: E barrel rolls', await ev(() => window.__palax.world.rolls === 1));
 await ev(() => { const P = window.__palax; P.input.centreCursor(); P.game.startMission(false); P.world.god = true;
   const pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
   window.__pad = pad; navigator.getGamepads = () => [pad]; });
 await ev(() => { window.__pad.axes[0] = -1; });
-await p.waitForTimeout(700);
+await frames(10);
 const padFx = await ev(() => { window.__pad.axes[0] = 0; window.__pad.axes[2] = 1; window.__pad.buttons[7] = { pressed: true, value: 1 }; window.__pad.buttons[5] = { pressed: true, value: 1 }; return window.__palax.world.flight.fwd.x; });
-await p.waitForTimeout(1200);
+await frames(13);
 const pad = await ev((padFx) => { const w = window.__palax.world; const r = { fx: padFx, shots: w.stats.shots, boosting: w.flight.boosting, roll: w.flight.bank, dev: window.__palax.input.device }; window.__pad.axes[0] = 0; window.__pad.axes[2] = 0; window.__pad.buttons[7] = { pressed: false, value: 0 }; window.__pad.buttons[5] = { pressed: false, value: 0 }; window.__pad.buttons[9] = { pressed: true, value: 1 }; return r; }, padFx);
 const inv = await (async () => {
-  const read = async (set) => { await ev((set) => { Object.assign(window.__palax.game.settings, set); window.__pad.axes[0] = 0.9; window.__pad.axes[1] = 0.9; window.__pad.axes[2] = 0.9; }, set); await p.waitForTimeout(150); return ev(() => { const c = window.__palax.input.controls(); return [Math.sign(c.yaw), Math.sign(c.pitch), Math.sign(c.roll)]; }); };
+  const read = async (set) => { await ev((set) => { Object.assign(window.__palax.game.settings, set); window.__pad.axes[0] = 0.9; window.__pad.axes[1] = 0.9; window.__pad.axes[2] = 0.9; }, set); await frames(2); return ev(() => { const c = window.__palax.input.controls(); return [Math.sign(c.yaw), Math.sign(c.pitch), Math.sign(c.roll)]; }); };
   const a = await read({ stickFlight: true, invertX: false, invertRoll: false });
   const b = await read({ stickFlight: false, invertX: true, invertRoll: true });
   await ev(() => { Object.assign(window.__palax.game.settings, { stickFlight: false, invertX: false, invertRoll: false }); window.__pad.axes[0] = 0; window.__pad.axes[1] = 0; window.__pad.axes[2] = 0; window.__pad.buttons[12] = { pressed: true, value: 1 }; });
-  await p.waitForTimeout(150);
+  await frames(2);
   const up = await ev(() => { const P = window.__palax; const d = JSON.parse(JSON.stringify(P.input.controls())); window.__pad.buttons[12] = { pressed: false, value: 0 }; window.__pad.buttons[13] = { pressed: true, value: 1 }; return d.pitch; });
-  await p.waitForTimeout(150);
+  await frames(2);
   const down = await ev(() => { const d = window.__palax.input.controls().pitch; window.__pad.buttons[13] = { pressed: false, value: 0 }; return d; });
-  const fresh = await ev(() => { let saved = null; try { saved = localStorage.getItem('palax-settings-v1'); } catch {} return saved; });
+  const fresh = await ev(() => { let saved = null; try { saved = localStorage.getItem('palax2-settings-v1'); } catch {} return saved; });
   return { a, b, up, down, fresh };
 })();
 check('settings reverse up/down, left/right and roll', inv.a.every((v, i) => v !== 0 && v === -inv.b[i]), JSON.stringify(inv));
@@ -580,18 +587,18 @@ check('default: D-pad up climbs, D-pad down dives', inv.up > 0.5 && inv.down < -
 check('controller: stick moves and aims, right stick banks, RT fires, RB boosts', pad.fx > 0.2 && pad.shots > 2 && pad.boosting && pad.roll > 0.5 && pad.dev === 'pad', JSON.stringify(pad));
 const padBtn = await (async () => {
   await ev(() => { window.__pad.buttons[9] = { pressed: false, value: 0 }; const P = window.__palax; P.game.startMission(false); P.world.god = true; window.__pad.buttons[4] = { pressed: true, value: 1 }; });
-  await p.waitForTimeout(900);
+  await frames(12);
   await p.waitForFunction(() => window.__palax.world.flight.speed < 60, null, { timeout: 4000 }).catch(() => {}); // (a slow test machine draws few frames in 900 ms)
   const braking = await ev(() => { const f = window.__palax.world.flight; const r = { braking: f.braking, sp: f.speed }; window.__pad.buttons[4] = { pressed: false, value: 0 }; window.__pad.buttons[3] = { pressed: true, value: 1 }; window.__pad.buttons[2] = { pressed: true, value: 1 }; return r; });
-  await p.waitForTimeout(200);
+  await frames(3);
   const bomb = await ev(() => { const w = window.__palax.world; const r = { active: w.bomb.active || w.flashT > 0, bombs: w.bombs, rolls: w.rolls }; window.__pad.buttons[3] = { pressed: false, value: 0 }; window.__pad.buttons[2] = { pressed: false, value: 0 }; window.__pad.buttons[9] = { pressed: true, value: 1 }; return r; });
   return { braking, bomb };
 })();
 check('controller: LB brakes, Y launches a plasma bomb and X barrel rolls', padBtn.braking.braking && padBtn.braking.sp < 60 && padBtn.bomb.active && padBtn.bomb.bombs === 0 && padBtn.bomb.rolls === 1, JSON.stringify(padBtn));
-await p.waitForTimeout(250);
+await frames(3);
 check('controller Start pauses', await ev(() => window.__palax.game.menu?.title === 'PAUSED'));
 await ev(() => { window.__pad.buttons[9] = { pressed: false, value: 0 }; navigator.getGamepads = () => []; const P = window.__palax; P.game.startMission(false); P.world.god = true; });
-await p.waitForTimeout(200);
+await frames(3);
 const touch = await ev(async () => {
   const P = window.__palax, h = document.getElementById('hud'), r = h.getBoundingClientRect();
   const at = (gx, gy) => ({ clientX: r.left + (gx / 456) * r.width, clientY: r.top + (gy / 248) * r.height });
@@ -599,18 +606,18 @@ const touch = await ev(async () => {
   const btn = (id) => P.input.buttons.find((b) => b.id === id);
   fire('pointerdown', 11, 60, 186); fire('pointermove', 11, 95, 186);
   fire('pointerdown', 12, btn('fire').x, btn('fire').y);
-  await new Promise((res) => setTimeout(res, 800));
+  await window.afterFrames(13);
   const out = { fx: P.world.flight.fwd.x, shots: P.world.stats.shots, dev: P.input.device };
   fire('pointerup', 11, 95, 186); fire('pointerup', 12, btn('fire').x, btn('fire').y);
   fire('pointerdown', 14, btn('brake').x, btn('brake').y); fire('pointerdown', 15, btn('bomb').x, btn('bomb').y);
-  await new Promise((res) => setTimeout(res, 1100));
+  await window.afterFrames(22);
   out.braking = P.world.flight.braking; out.sp = P.world.flight.speed; out.bombs = P.world.bombs;
   fire('pointerup', 14, btn('brake').x, btn('brake').y); fire('pointerup', 15, btn('bomb').x, btn('bomb').y);
   fire('pointerdown', 16, btn('rollR').x, btn('rollR').y); fire('pointerup', 16, btn('rollR').x, btn('rollR').y);
-  await new Promise((res) => setTimeout(res, 150));
+  await window.afterFrames(3);
   out.rolls = P.world.rolls; out.rollBtn = btn('rollR').label;
   fire('pointerdown', 13, btn('pause').x, btn('pause').y); fire('pointerup', 13, btn('pause').x, btn('pause').y);
-  await new Promise((res) => setTimeout(res, 200));
+  await window.afterFrames(3);
   out.paused = P.game.menu?.title === 'PAUSED';
   return out;
 });

@@ -21,6 +21,7 @@ export class VoxModel {
   }
   geometry(scale = 1): THREE.BufferGeometry {
     const n = this.boxes.length;
+    const uv = new Uint8Array(n * 48);
     const pos = new Float32Array(n * 72), nor = new Float32Array(n * 72), col = new Float32Array(n * 72), emi = new Float32Array(n * 24);
     const idx = new Uint32Array(n * 36);
     let p = 0, e = 0, ii = 0, vi = 0;
@@ -40,6 +41,7 @@ export class VoxModel {
             const val = (nrm[k] + u[k] * cu + v[k] * cv) * hs[k] + (k === 0 ? b.x : k === 1 ? b.y : b.z);
             pos[p + k] = val * scale; nor[p + k] = nrm[k];
           }
+          uv[2*e]=(cu+1)/2; uv[2*e+1]=(cv+1)/2;
           col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
           p += 3; emi[e++] = b.emi ? 1 : 0;
         }
@@ -49,6 +51,7 @@ export class VoxModel {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aEmi', new THREE.BufferAttribute(emi, 1));

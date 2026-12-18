@@ -168,6 +168,27 @@ const CSS = `
 #anime .foot .keys b { display: inline-flex; align-items: center; justify-content: center; min-width: ${U(1.9)}; height: ${U(1.9)}; padding: 0 ${U(0.45)}; box-sizing: border-box; border-radius: ${U(1)}; background: var(--pale); color: #0a1730; font: normal 700 ${U(1.05)}/1 'Palax', sans-serif; letter-spacing: 0; }
 #anime .stage.s-title .foot { background: none; justify-content: flex-end; height: ${U(2.6)}; font-size: ${U(1)}; }
 
+/* Remaster title and campaign menu */
+#anime .stage.s-title .dim, #anime .stage.s-main .dim {
+  background: linear-gradient(90deg,rgba(2,12,25,.85),transparent 58%),linear-gradient(0deg,#020b19aa,transparent 28%);
+}
+#anime .stage.s-title .dim::before, #anime .stage.s-main .dim::before {
+  content:'';position:absolute;top:30%;left:6%;width:34%;height:14%;
+  background:url('./assets/palax/hd/logo.svg') center/contain no-repeat;
+}
+#anime .stage.s-title .dim::after, #anime .stage.s-main .dim::after {
+  content:'FIRST FLIGHT  /  2.0';position:absolute;left:6%;top:45%;width:33%;
+  font:italic 700 ${U(1.68)} 'Palax', sans-serif;letter-spacing:.32em;text-align:center;color:white;
+  background:linear-gradient(#ff861d,#ff861d) left center/12% 9% no-repeat,linear-gradient(#ff861d,#ff861d) right center/12% 9% no-repeat;
+}
+#anime .stage.s-main .dim::before{top:4%;left:4%;width:24%;height:9%}
+#anime .stage.s-main .dim::after{top:14%;left:4%;width:23%;font-size:${U(1.17)}}
+#anime .stage.s-title .press {
+ top:62%;left:6%;right:auto;background:linear-gradient(110deg,#ffae40,#ff6d11);color:#081525;
+ width:23%;padding:${U(1.2)} 0;font-size:${U(1.85)};letter-spacing:.13em;text-shadow:none;
+ animation:none;clip-path:polygon(5% 0,100% 0,95% 100%,0 100%)
+}
+#anime .stage.s-title .press::before,#anime .stage.s-title .press::after{display:none}
 /* title */
 #anime .press { position: absolute; left: 0; right: 0; top: ${U(50.2)}; text-align: center; display: none; font: italic 700 ${U(2.5)}/1 'Palax', sans-serif; letter-spacing: .28em; color: #fff5e2; text-shadow: 0 0 ${U(1.2)} rgba(255, 122, 31, .9), 0 ${U(0.15)} 0 rgba(0, 0, 0, .8); animation: palax-blink 1.5s steps(1) infinite; }
 #anime .press::before, #anime .press::after { content: ''; display: inline-block; vertical-align: middle; width: ${U(7)}; height: ${U(0.16)}; margin: 0 ${U(1.6)}; background: linear-gradient(90deg, transparent, var(--orange)); }
@@ -292,7 +313,7 @@ export class AnimeUI {
     this.bgKey = k;
     const next = this.bgFlip ? this.bgA : this.bgB, prev = this.bgFlip ? this.bgB : this.bgA; this.bgFlip = !this.bgFlip;
     prev.classList.remove('show');
-    if (key) { next.src = ART[key].src; next.classList.add('show'); }
+    if (key) { next.src = key === 'title' || key === 'hangar' ? './assets/palax/hd/flight.webp' : ART[key].src; next.classList.add('show'); }
   }
 
   // Draw this menu (or take the painted screens away when there is none).

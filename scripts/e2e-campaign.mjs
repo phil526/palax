@@ -121,7 +121,7 @@ if (!only.length || only.includes('frame')) {
     s.salvage = 2000; m.items[0].act(); m.items[0].act(); m.items[5].act(); m.items[1].act(); o.fitted = { ...s.upgrades }; o.bank = s.salvage; o.row = m.items[0].label().replace(/\s+/g, ' ');
     o.ship = start(); o.shots1 = rate();
     m.items.find((i) => /^STRIP/.test(i.label())).act(); o.stripped = { n: Object.keys(s.upgrades).length, bank: s.salvage }; o.back = start();
-    let saved = null; try { saved = JSON.parse(localStorage.getItem('palax-settings-v1')); } catch { /* ignore */ } o.saved = saved ? saved.salvage : -1;
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('palax2-settings-v1')); } catch { /* ignore */ } o.saved = saved ? saved.salvage : -1;
     return o; });
   check('0.16 hangar: salvage buys upgrades level by level, the ship flies with them, and stripping it gives the salvage back', hangar.poor.armour === 0 && hangar.poor.bank === 150 && hangar.fitted.armour === 2 && hangar.fitted.bay === 1 && hangar.fitted.cooling === 1 && hangar.bank === 2000 - 200 - 400 - 200 - 200 && hangar.plain.max === 100 && hangar.ship.max === 120 && hangar.ship.hp === 120 && hangar.ship.bombs === hangar.plain.bombs + 1 && hangar.shots1 > hangar.shots0 && hangar.stripped.n === 0 && hangar.stripped.bank === 2000 && hangar.back.max === 100 && hangar.saved === 2000, JSON.stringify(hangar));
   const view = await p.evaluate(() => { const P = window.__palax, g = P.game, w = P.world, S = P.story, o = { keys: [], bad: [] }; g.frozen = false; g.openMain();
@@ -131,7 +131,7 @@ if (!only.length || only.includes('frame')) {
   const view2 = await p.evaluate(() => { const g = window.__palax.game, v = g.viewer; const o = { key: v.key, rot0: v.scene.children[1].rotation.y, camY: Math.round(v.cam.position.y) }; return o; });
   await p.waitForTimeout(500);
   const view3 = await p.evaluate(() => { const g = window.__palax.game, v = g.viewer; const o = { rot1: v.scene.children[1].rotation.y }; g.back(); return o; });
-  await p.waitForTimeout(400);
+  await p.waitForFunction(() => window.__palax.game.viewer.key === '');
   const view4 = await p.evaluate(() => { const g = window.__palax.game; const o = { key: g.viewer.key, n: g.viewer.scene.children[1].children.length }; g.settings.cleared = []; return o; });
   check('0.16 archive viewer: every ship and giant in the archive can be looked at on its own, turning, and leaving puts the game picture back', view.keys.length >= 10 && view.bad.length === 0 && view2.key === view.want && view3.rot1 !== view2.rot0 && view2.camY > 3000 && view4.key === '' && view4.n === 0 && errors.length === 0, JSON.stringify({ models: view.keys.length, bad: view.bad, shown: view2.key, rot: [view2.rot0, view3.rot1], after: view4 }));
   const words = await p.evaluate(() => { const S = window.__palax.story, bad = [], ids = ['koran', 'velta', 'draxis', 'nexus', 'lyria']; const fit = (name, lines) => { if (!lines || lines.length < 1 || lines.length > 3 || lines.some((l) => l.length > 22)) bad.push(name); };
@@ -286,7 +286,7 @@ if (!only.length || only.includes('frame') || only.includes('look')) {
   await p.keyboard.down('KeyV'); await p.waitForTimeout(350); await p.keyboard.up('KeyV'); await p.waitForTimeout(700);
   const v2 = await dist();
   check('V steps through three camera views: chase, further back, and the cockpit', v0.view === 0 && v1.view === 1 && v2.view === 2 && v1.d > v0.d * 1.4 && v2.d < 6 && v2.seat && !v0.seat && !v1.seat && /COCKPIT/.test(v2.note), JSON.stringify({ v0, v1, v2 }));
-  const seat = await p.evaluate(async () => { const P = window.__palax, g = P.game, w = P.world; await new Promise((r) => setTimeout(r, 300)); const o = { vis: w.rig.root.visible }; w.playerAlive = false; await new Promise((r) => setTimeout(r, 300)); o.dead = g.cockpit; w.playerAlive = true; return o; });
+  const seat = await p.evaluate(async () => { const P = window.__palax, g = P.game, w = P.world; await new Promise((r) => requestAnimationFrame(()=>requestAnimationFrame(r))); const o = { vis: w.rig.root.visible }; w.playerAlive = false; await new Promise((r) => requestAnimationFrame(()=>requestAnimationFrame(r))); o.dead = g.cockpit; w.playerAlive = true; return o; });
   check('in the cockpit view the ship is still in the world (only left out of the picture), and the view ends with the ship', seat.vis === true && seat.dead === false, JSON.stringify(seat));
   await p.close(); p = await open('?test&autostart&level=koran');
   await p.waitForFunction(() => window.__palax.world.rails && window.__palax.game.mode === 'play', null, { timeout: 60000 });
@@ -312,12 +312,12 @@ if (!only.length || only.includes('frame') || only.includes('look')) {
   const q = await c2.newPage(); q.on('pageerror', (e) => errors.push(e.message));
   await q.goto(BASE); await q.waitForFunction(() => document.getElementById('gl') && document.getElementById('gl').width > 0); await q.waitForTimeout(1500);
   const d0 = await q.evaluate(() => [document.getElementById('gl').width, document.getElementById('gl').height, document.getElementById('hud').width]);
-  await q.evaluate(() => { localStorage.setItem('palax-settings-v1', JSON.stringify({ res: 0, upIsUp: true })); }); await q.reload(); await q.waitForTimeout(1500);
-  const d1 = await q.evaluate(() => [document.getElementById('gl').width, JSON.parse(localStorage.getItem('palax-settings-v1')).sharp]);
-  await q.evaluate(() => { localStorage.setItem('palax-settings-v1', JSON.stringify({ res: 0, upIsUp: true, sharp: true })); }); await q.reload(); await q.waitForTimeout(1500);
+  await q.evaluate(() => { localStorage.setItem('palax2-settings-v1', JSON.stringify({ res: 0, upIsUp: true })); }); await q.reload(); await q.waitForTimeout(1500);
+  const d1 = await q.evaluate(() => [document.getElementById('gl').width, JSON.parse(localStorage.getItem('palax2-settings-v1')).sharp]);
+  await q.evaluate(() => { localStorage.setItem('palax2-settings-v1', JSON.stringify({ res: 0, upIsUp: true, sharp: true })); }); await q.reload(); await q.waitForTimeout(1500);
   const d2 = await q.evaluate(() => document.getElementById('gl').width);
   await c2.close();
-  check('the picture is 608 x 330 unless the player chose otherwise: new players, and an older save once; a choice made since is kept', d0.join() === '608,330,608' && d1[0] === 608 && d1[1] === true && d2 === 456 && size0.join() === '456,248', JSON.stringify({ d0, d1, d2, size0 }));
+  check('the picture is 1216 x 660 unless the player chose otherwise: new players, and an older save once; a choice made since is kept', d0.join() === '1216,660,1216' && d1[0] === 1216 && d1[1] === true && d2 === 456 && size0.join() === '456,248', JSON.stringify({ d0, d1, d2, size0 }));
   const r3 = await open('?test&res=3'); const big = await r3.evaluate(() => { const g = window.__palax.game; return [g.px.w, g.px.h, g.hud.w]; }); await r3.close();
   check('Settings offers a sharper 760 x 412 as well', big.join() === '760,412,760', big.join());
 }

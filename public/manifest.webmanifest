@@ -1,7 +1,7 @@
 {
-  "name": "PALAX: First Flight",
-  "short_name": "PALAX",
-  "description": "Voxel arcade flight shooter. Fly the Sunlance N-01 through the Koran canyons.",
+  "name": "Palax 2.0 — First Flight",
+  "short_name": "Palax 2.0",
+  "description": "Fly the Sunlance N-01 from the Koran frontier to Lyria in a five-world arcade campaign.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

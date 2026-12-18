@@ -24,7 +24,7 @@ export class Particles {
 
   constructor(max = 1400) {
     this.max = max;
-    const geo = unitCube();
+    const geo = new THREE.PlaneGeometry(1,1);
     this.alpha = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
     this.alpha.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aAlpha', this.alpha);
@@ -173,7 +173,9 @@ export class BoltRenderer {
   private col = new THREE.Color();
   // `glow` 0: lines that are not lit from within (speed lines, weather, far silhouettes) and so throw no halo (0.23)
   constructor(readonly max = 700, glow = 1, fogAmt = 0.35) {
-    this.mesh = new THREE.InstancedMesh(unitCube(), voxMaterial({ unlit: true, fogAmt, glow }), max);
+    const geo = glow > 0 ? new THREE.SphereGeometry(.5, 10, 6) : unitCube();
+    if (glow > 0) geo.setAttribute('aEmi',new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1),1));
+    this.mesh = new THREE.InstancedMesh(geo, voxMaterial({ unlit: true, fogAmt, glow }), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
     this.mesh.frustumCulled = false;

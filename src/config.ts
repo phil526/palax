@@ -5,9 +5,9 @@ import { ADDED, ARENA_ADD, ARENA_K, far } from './level/far';
 
 export const RES_PRESETS: [number, number, string][] = [
   [456, 248, '456X248'],
-  [608, 330, '608X330'],
+  [608, 330, '1216X660'],
   [304, 166, '304X166'],
-  [760, 412, '760X412'],
+  [760, 412, '1520X824'],
 ];
 export const RES_DEFAULT = 1; // 608 x 330: a third more lines than the first builds drew, for a sharper picture
 

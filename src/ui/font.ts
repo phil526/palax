@@ -35,6 +35,16 @@ export function textWidth(s: string, scale = 1): number { return s.length * 6 * 
 export function drawText(g: CanvasRenderingContext2D, s: string, x: number, y: number, colour: string, align = 0, scale = 1, shadow: string | null = '#081525', slant = false): void {
   s = s.toUpperCase();
   const w = textWidth(s, scale);
+  if (g.canvas.id === 'hud' && s.length) {
+    g.save();
+    g.font = (slant ? 'italic ' : '') + '700 ' + (10 * scale) + 'px Palax, sans-serif';
+    g.textBaseline = 'middle';
+    g.textAlign = align === 1 ? 'center' : align === 2 ? 'right' : 'left';
+    g.fillStyle = colour;
+    if (shadow) { g.shadowColor = shadow; g.shadowBlur = 3; g.shadowOffsetY = scale; }
+    g.fillText(s, x, y + scale * 3.7, w + scale);
+    g.restore(); return;
+  }
   let px = Math.round(align === 1 ? x - w / 2 : align === 2 ? x - w : x);
   y = Math.round(y);
   const pass = (col: string, ox: number, oy: number) => {

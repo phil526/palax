@@ -110,7 +110,7 @@ const edge = await p.evaluate(() => { const P = window.__palax, g = P.game, v = 
   const full = m(0), in4 = m(4), in8 = m(8); g.settings.margin = 0; g.applySettings(); return { full, in4, in8, w: innerWidth, h: innerHeight }; });
 check('SCREEN EDGE at 4% leaves at least that much of the television empty on every side, picture and menus alike', edge.in4.l >= edge.w * 0.04 - 1 && edge.in4.r >= edge.w * 0.04 - 1 && edge.in4.t >= edge.h * 0.04 - 1 && edge.in4.b >= edge.h * 0.04 - 1 && edge.in4.al >= edge.w * 0.04 - 1 && edge.in4.at >= edge.h * 0.04 - 1 && Math.abs(edge.in4.l - edge.in4.r) <= 2, JSON.stringify(edge.in4));
 check('at 8% it leaves more, and at FULL SCREEN the picture is as large as it was', edge.in8.l > edge.in4.l && edge.in8.t > edge.in4.t && edge.in8.al > edge.in4.al && edge.full.l < edge.in4.l && edge.full.al <= 1 && edge.full.at <= 1, JSON.stringify({ full: edge.full, in8: edge.in8 }));
-const saved = await p.evaluate(() => { const g = window.__palax.game; g.settings.margin = 6; g.applySettings(); const s = JSON.parse(localStorage.getItem('palax-settings-v1')); g.settings.margin = 0; g.applySettings(); return s.margin; });
+const saved = await p.evaluate(() => { const g = window.__palax.game; g.settings.margin = 6; g.applySettings(); const s = JSON.parse(localStorage.getItem('palax2-settings-v1')); g.settings.margin = 0; g.applySettings(); return s.margin; });
 check('the setting is saved', saved === 6, String(saved));
 const menu = await p.evaluate(() => { const g = window.__palax.game; const m = g.settingsMenu ? g.settingsMenu() : null; const labels = (m ? m.items : []).map((i) => i.label()); return labels.filter((l) => /SCREEN EDGE|AUTO GRAPHICS/.test(l)); });
 check('SCREEN EDGE and AUTO GRAPHICS are in Settings', menu.length === 2 && /FULL SCREEN/.test(menu[0]) && /LOWER WHEN SLOW/.test(menu[1]), JSON.stringify(menu));
@@ -133,7 +133,7 @@ await ctx.close();
   check('when the picture is slow for five seconds of flying, the costly graphics switch off and the game says so (or the picture was never slow)', a.fps >= 42 ? a.mirrors : !a.mirrors && !a.shadows, JSON.stringify(a));
   await c2.close();
   const c3 = await b.newContext({ viewport: { width: 1920, height: 1080 }, userAgent: UA });
-  await c3.addInitScript(() => { try { if (!localStorage.getItem('palax-settings-v1')) localStorage.setItem('palax-settings-v1', JSON.stringify({ autoGfx: false, upIsUp: true, sharp: true })); } catch { /* none */ } });
+  await c3.addInitScript(() => { try { if (!localStorage.getItem('palax2-settings-v1')) localStorage.setItem('palax2-settings-v1', JSON.stringify({ autoGfx: false, upIsUp: true, sharp: true })); } catch { /* none */ } });
   const r = await open(c3, '?test&autogfx&autostart');
   await r.evaluate(() => { window.__palax.world.god = true; });
   await r.waitForTimeout(8000);
