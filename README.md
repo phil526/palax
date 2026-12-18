@@ -12,6 +12,10 @@ Fly Nero’s Sunlance across five worlds in search of the missing Resistance squ
 | Nexus | Ringfall Assault | Obsidian Dreadnought |
 | Lyria | Icebound Signal | Signal Core |
 
+## Canyon Run
+
+Skim the river for spray and a wake, then follow the ore line under the rock arches. The centre span of the bridge falls away before you reach it. Watch for the cyan guide lights as the storm closes in. The trains, wildlife, transports and falling debris are scenery. The flight path, original obstacles and hidden life are unchanged.
+
 ## Koran boss practice
 
 [Start a practice fight](https://www.trocaderoarcade.com/palax-2.0/?practice=koran) or append `?practice=koran` to your local game URL. Select **Boss Practice** to start. Practice uses your current controls, difficulty and equipment. It leaves campaign saves unchanged. **Exit to Menu** returns to normal play.
@@ -69,6 +73,7 @@ With a Chromium executable and Playwright available, run the checks against a lo
 npm install --no-save --package-lock=false playwright
 export CHROMIUM_PATH=/usr/bin/chromium
 node scripts/e2e.mjs http://localhost:4173/
+node scripts/e2e-koran-life.mjs http://localhost:4173/
 node scripts/e2e-practice.mjs http://localhost:4173/
 node scripts/e2e-campaign.mjs http://localhost:4173/
 ```

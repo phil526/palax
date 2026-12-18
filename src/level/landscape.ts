@@ -375,7 +375,7 @@ export function landscape(group: THREE.Group, terrain: Terrain, material: THREE.
           p = routeAt(z);
         if (z < 268 || z > end || (style === 0 && z > 7540)) continue;
         const mid = style === 0 ? p.cx - 52 + Math.sin(z * 0.013) * 12 - 6 * Math.sin(z * 0.027) : riverX(z);
-        const x = mid + side * ((style === 0 ? 34 : style === 1 ? 40 : style === 2 ? 46 : 51) + rand() * 7);
+        const x = mid + side * ((style === 0 ? 52 : style === 1 ? 40 : style === 2 ? 46 : 51) + rand() * 7);
         for (let i = 0; i < 5; i++) {
           const xx = x + side * rand() * 9,
             zz = z + rand() * 15;

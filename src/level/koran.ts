@@ -252,7 +252,7 @@ export class Koran extends Scenery {
   // Everything below stands beside the lane, under it or over it. None of it can be hit, apart
   // from the outlying buildings, which are well clear of where the ship can go.
 
-  // The old ore railway down the canyon floor. Sleepers rushing under the ship are what make
+  // KoranLife animates the trains along the old ore railway. Sleepers rushing under the ship are what make
   // the flying feel fast.
   private trackX(z: number): number {
     const zn = this.Z(z), zo = old(zn); // the same line whichever way the place is given
@@ -273,14 +273,6 @@ export class Koran extends Scenery {
       }
     }
   }
-  // Ore wagons left standing on the line.
-  private wagons(at: (z: number) => VoxModel, list: number[][]): void {
-    for (const [z0, n] of list) for (let k = 0; k < n; k++) {
-      const z = z0 + k * 26, x = this.trackX(z), y = this.g(x, z) + 1.8, m = at(z), col = [C.rust2, C.darkred, C.desert2, C.gunmetal][k % 4];
-      m.box(x, y + 1.5, z, 9, 3, 22, C.graphite, false, false); m.box(x, y + 6.5, z, 8, 7, 20, col, false, false); m.box(x, y + 10.6, z, 6, 1.4, 17, C.desert2, false, false);
-    }
-  }
-
   // Loose rock on the canyon floor.
   private boulders(at: (z: number) => VoxModel): void {
     const h = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
@@ -357,7 +349,6 @@ export class Koran extends Scenery {
     const built = this.chunks(), rock = this.chunks(), at = built.at, rockAt = rock.at;
     const cx = (z: number) => routeAt(z).cx;
     this.now(() => { this.railway(at); this.boulders(rockAt); this.stretches(at); });
-    this.wagons(at, [[1560, 3], [3270, 3], [5080, 2]]);
     // on the rim, against the sky
     for (const [z, side] of [[420, 1], [980, -1], [1500, 1], [2280, -1], [2960, 1], [3460, -1], [4060, 1], [4480, -1]] as [number, number][]) this.turbine(at(z), z, side);
     for (const [z, side] of [[760, -1], [1900, 1], [3240, -1], [4330, 1]] as [number, number][]) this.refinery(at(z), z, side);
@@ -418,7 +409,6 @@ export class Koran extends Scenery {
       this.pipeline(at(ins(n, 200)), ins(n, 120), ins(n, 620), n % 2 ? 1 : -1, 32, n % 2 ? C.desert2 : C.rust2);
       this.pipeline(at(ins(n, 1000)), ins(n, 800), ins(n, 1380), n % 2 ? -1 : 1, 36);
     }
-    this.wagons(at, [[ins(0, 500), 3], [ins(1, 900), 4], [ins(2, 300), 2]]);
     // the last stretch is the edge of the raiders' settlement: huts, banners and wind pumps out by the walls
     for (let d = 110, i = 0; d < LEN - 80; d += 170, i++) {
       const z = ins(2, d), side = i % 2 ? 1 : -1, x = out(z, side * (0.72 + (i % 3) * 0.1)), m = at(z);

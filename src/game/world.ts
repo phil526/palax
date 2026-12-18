@@ -14,6 +14,7 @@ import { Wingman } from './wingman';
 import { Levels, level } from './upgrades';
 import { AABB, CHECKPOINT, EnemyKind, LevelDef, LevelId, START, STORM, TRIG_Z, WARP_Z, Wave, ZONE_Z } from '../level/level';
 import { KORAN, LEVELS, SCENES } from '../level/levels';
+import { KoranLife } from '../level/koranLife';
 import { Scenery } from '../level/scene';
 import { LANE, PILLARS, routeAt, setTerrain } from '../level/terrain';
 import { ARENAS, TURRET_SPOTS } from '../level/arenas';
@@ -57,6 +58,7 @@ export class World {
   scene = new THREE.Scene();
   def: LevelDef = KORAN;
   level!: Scenery;
+  life: KoranLife | null = null;
   onPalette: (p: number[]) => void = () => {}; // the renderer swaps its palette when the world changes
   flight = new Flight();
   rig: SunlanceRig = buildSunlance();
@@ -156,7 +158,7 @@ export class World {
     this.amb = new Ambient(this); this.scene.add(this.amb.dull.mesh, this.amb.scarMesh);
     this.look = new ShipLook(this);
     this.arms = new Arms(this);
-    this.particles.onBoom = (x, y, z, size, col) => { this.fx.boom(x, y, z, size, col); this.look.boom(x, y, z, size, col); };
+    this.particles.onBoom = (x, y, z, size, col) => { this.fx.boom(x, y, z, size, col); this.look.boom(x, y, z, size, col); this.life?.impact(x, y, z, size); };
     this.reset(false);
   }
 
@@ -172,6 +174,8 @@ export class World {
     shared.uStorm.value = 0; shared.uFogNear.value = t.fogNear; shared.uFogFar.value = t.fogFar; shared.uFogCol.value.copy(FOG_CLEAR);
     this.onPalette(t.palette);
     this.level = SCENES[def.id]!();
+    this.life = def.id === 'koran' ? new KoranLife(this) : null;
+    if (this.life) this.level.group.add(this.life.group);
     this.scene.add(this.level.group);
     this.boss = makeBoss(def.id, this);
     this.scene.add(this.boss.group, this.boss.field, ...this.boss.extras);
@@ -187,7 +191,7 @@ export class World {
     for (const e of this.enemies) this.scene.remove(e.group);
     this.enemies = []; this.targets.length = 0; this.lockTarget = null; this.locked = false;
     this.scene.remove(this.level.group, this.boss.group, this.boss.field, ...this.boss.extras, this.arena.group, this.props.group);
-    this.level.dispose(); this.boss.dispose(); this.arena.dispose(); this.props.dispose();
+    this.life?.dispose(); this.level.dispose(); this.boss.dispose(); this.arena.dispose(); this.props.dispose();
     this.build(def);
     this.fx.snapGrade();
     this.storm = 0;
@@ -283,7 +287,7 @@ export class World {
     this.enemies = [];
     for (const b of this.bolts) b.active = false;
     for (const m of this.missiles) m.active = false;
-    this.particles.clear(); this.fx.reset(); this.amb.reset(); this.arenaPart = -1;
+    this.particles.clear(); this.fx.reset(); this.amb.reset(); this.life?.reset(); this.arenaPart = -1;
     this.look.reset(); this.refit();
     const keep = fromCheckpoint && this.checkpoint;
     const labels = this.def.labels, trig = TRIG_Z, WAVES = this.waveList;
@@ -713,7 +717,7 @@ export class World {
     this.flashT = Math.max(0, this.flashT - dt * 2.4); this.got.t = Math.max(0, this.got.t - dt);
     this.mission(dt);
     this.effects(dt);
-    this.fx.update(dt); this.amb.update(dt);
+    this.life?.update(dt); this.fx.update(dt); this.amb.update(dt);
     this.particles.update(dt);
     this.syncShip(dt);
     this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioTick(dt);
@@ -914,7 +918,7 @@ export class World {
     if (ci.t > 0.7 && ci.t < ci.dur - 0.3 && (c.fire || c.missile || c.bomb)) ci.t = ci.dur;
     this.boss.intro(ci.t, dt);
     this.boss.update(dt);
-    this.fx.update(dt);
+    this.life?.update(dt); this.fx.update(dt);
     this.particles.update(dt);
     this.bannerT = Math.max(0, this.bannerT - dt); this.noticeT = Math.max(0, this.noticeT - dt); this.radioTick(dt);
     this.hurtFlash = 0;
@@ -1247,6 +1251,10 @@ export class World {
       if (b.life <= 0) { b.active = false; continue; }
       const sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 1;
       if (b.y < this.ground(b.x, b.z)) {
+        if (this.life && b.owner === 0) {
+          if (this.life.water(b.x, b.z)) this.life.splash(b.x, b.z, 2);
+          else this.amb.scar(b.x, b.z, 2.8);
+        }
         // a shot into the ground: sparks thrown back up the line of fire and a puff of dust
         b.active = false; this.particles.hit(px, py, pz, b.vx / sp, b.vy / sp, b.vz / sp, C.sand, 4);
         this.audio.impact(v4.set(px, py, pz));
@@ -1578,6 +1586,8 @@ export class World {
           const m = Math.min(10, Math.max(1, Math.ceil(a.distanceTo(b) / 0.8)));
           for (let i = 1; i <= m; i++) { const t = i / m; P.spawn({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, vx: fl.vel.x * 0.6, vy: fl.vel.y * 0.6, vz: fl.vel.z * 0.6, life: 0.6, s0: 0.3, s1: 0.08, c0: C.white, c1: C.cyan, a0: 1, a1: 0.2 }); }
         }
+      } else if (this.life && Math.abs(fl.bank) > 0.38) {
+        for (const [, b, on] of tips) if (on) P.spawn({ x:b.x, y:b.y, z:b.z, vx:fl.vel.x*.35,vy:fl.vel.y*.35,vz:fl.vel.z*.35,life:.55,s0:.43,s1:1.4,c0:0xffffff,c1:0xbcecf8,a0:.62,a1:0,glow:.08 });
       } else if (g > 0.7 || boost || Math.abs(fl.rollRate) > 300) {
         for (const [, b, on] of tips) if (on) P.spawn({ x: b.x, y: b.y, z: b.z, vx: fl.vel.x * 0.6, vy: fl.vel.y * 0.6, vz: fl.vel.z * 0.6, life: 0.4, s0: 0.3, s1: 0.1, c0: C.pale, a0: 1, a1: 0.2 });
       }
@@ -1735,7 +1745,7 @@ export class World {
     this.particles.update(dt);
   }
   // Clear the board for the menu scene.
-  menuReset(): void { this.particles.clear(); this.fx.reset(); this.amb.reset(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.amb.begin(); this.amb.dull.end(); this.menuPose(); }
+  menuReset(): void { this.particles.clear(); this.fx.reset(); this.amb.reset(); this.life?.reset(); this.particles.update(0); this.boltR.begin(); this.boltR.end(); this.amb.begin(); this.amb.dull.end(); this.menuPose(); }
 
   // ---- mission intro: the story, the briefing, a look at the world, and the drop onto the rail ----
   brief: Briefing | null = null;

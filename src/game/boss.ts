@@ -1433,6 +1433,7 @@ export class ScrapHauler {
     this.steps++;
     if (near) {
       this.dust(p, 10);
+      w.life?.foot(p);
       w.audio.step(p);
       if (w.flight.pos.distanceTo(p) < 420) w.shake(0.16);
     }
@@ -1550,6 +1551,7 @@ export class ScrapHauler {
           a0: 0.52,
           a1: 0,
         });
+        if (Math.random() < 0.42) w.life?.ripple(x, z, 130, 0.94);
         this.dust(v1.set(x, w.ground(x, z), z), 1, 1.8);
       }
     }
@@ -2282,6 +2284,7 @@ export class ScrapHauler {
     }
     if (this.t > 0) return;
     // final blast
+    w.life?.blast(o);
     this.state = 'dead';
     for (let i = 0; i < 14; i++) {
       this.wp(rand(-62, 62), rand(24, 96), rand(-112, 92));

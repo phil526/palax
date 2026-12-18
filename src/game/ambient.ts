@@ -86,6 +86,7 @@ export class Ambient {
   // Is this ground (and not the river, the lava or the sea)?
   dry(x: number, z: number): boolean {
     const w = this.w, g = w.ground(x, z), ch = w.def.terrain.channel;
+    if (w.life?.water(x,z)) return false;
     if (!w.rails) return g > w.arena.seaY + 0.5;
     return !ch || routeAt(z).floor - g < ch.depth * 0.35;
   }
@@ -130,6 +131,7 @@ export class Ambient {
       const f = this.falling[i]; f.t -= dt;
       if (f.t > 0) continue;
       this.falling.splice(i, 1);
+      if (w.life?.water(f.x,f.z)) { w.life.splash(f.x,f.z,f.r); continue; }
       if (!this.scar(f.x, f.z, f.r, f.burn)) continue;
       const y = w.ground(f.x, f.z);
       part.explosion(f.x, y + 2, f.z, 5, [C.orange, C.yellow, C.graphite]);

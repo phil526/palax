@@ -189,6 +189,10 @@ export class PixelRenderer {
     this.tris = this.renderer.info.render.triangles; this.calls = this.renderer.info.render.calls;
     this.renderer.setRenderTarget(null);
     const pu = this.post.uniforms;
+    // Direction of the solar disc baked into Koran's sky panorama.
+    vA.set(-.488,.096,.867).add(cam.position).project(cam);
+    const visible=!plain && shared.uStyle.value===0 && vA.z<1 && Math.max(Math.abs(vA.x),Math.abs(vA.y))<1;
+    pu.uSunScreen.value.set(.5+.5*vA.x,.5+.5*vA.y,visible ? 1-shared.uStorm.value : 0);
     pu.tScene.value = this.rt.textures[0];
     pu.tGlow.value = this.rt.textures[1] ?? null; pu.uGlowOn.value = this.rt.textures.length > 1 ? 1 : 0;
     pu.uTime.value = shared.uTime.value;

@@ -21,6 +21,7 @@ export const shared = {
   uHMo: { value: new THREE.Vector4(0, 0, 1, 1) },
   uShip: { value: new THREE.Vector3(0, -9999, 0) },
   uStorm: { value: 0 },
+  uRush: { value: 0 },
   // up to four moving lights (explosions, bolts, the bomb): xyz + radius, and colour
   uLP: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
   uLC: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
@@ -53,7 +54,7 @@ export function setTheme(t: { ramp: number[]; style: number; sky: number[]; skyS
 }
 
 const COMMON = /* glsl */ `
-uniform vec3 uLight; uniform vec3 uFogCol; uniform float uFogNear; uniform float uFogFar;
+uniform float uStyle; uniform vec3 uLight; uniform vec3 uFogCol; uniform float uFogNear; uniform float uFogFar;
 uniform float uTime; uniform float uStorm;
 uniform sampler2D uHM; uniform vec4 uHMo; uniform vec3 uShip;
 uniform vec4 uLP[4]; uniform vec3 uLC[4]; uniform float uBolt;
@@ -126,6 +127,13 @@ vec3 shadeVox(vec3 col, vec3 n, vec3 wp, float emi, float recvShip){
   vec3 eye = normalize(cameraPosition-wp);
   float spec = pow(max(dot(n, normalize(eye+uLight)),0.),28.);
   c += vec3(1.,.91,.77)*spec*lit*mix(.32,.065,recvShip);
+  if(uStyle<.5){
+    // Project the passing clouds onto the ground and the aircraft together.
+    vec2 p = wp.xz + wp.y * vec2(1.23,-.33) + uTime * vec2(9.,3.);
+    float canopy = smoothstep(.38,.71,vnoise(p*.004));
+    c *= mix(vec3(.67,.77,.92),vec3(1.09,1.04,.99),canopy);
+    c += col * uBolt * .56;
+  }
   return mix(c, col, emi);
 }
 // Light thrown on a surface by explosions, bolts and the bomb.
@@ -145,6 +153,17 @@ vec3 applyFog(vec3 c, vec3 wp, float amount){
   if (uStorm > 0.01) {
     float n = vnoise(wp.xz * 0.012 + vec2(uTime * 0.35, uTime * 0.12)) + 0.5 * vnoise(wp.xy * 0.03 - vec2(uTime * 0.6, 0.0));
     f = clamp(f + uStorm * (n - 0.7) * 0.45 * smoothstep(20.0, 160.0, d), 0.0, 1.0);
+  }
+  if(uStyle<.5 && d>48. && wp.z<8900.){
+    // Integrate the lit gaps along the eye ray. The end of each ray is the visible surface.
+    float light=0.;
+    for(int i=0;i<5;i++){
+      vec3 p=mix(cameraPosition,wp,(float(i)+.5)*.2);
+      float k=p.x+p.y*1.24+p.z*.29+uTime*3.;
+      float beam=sin(k*.041)+.35*sin(k*.129)+.23*sin(k*.204);
+      light+=smoothstep(.78,1.46,beam);
+    }
+    c+=vec3(1.,.77,.43)*light*.055*smoothstep(48.,370.,d)*(1.-uStorm);
   }
   f=mix(f,smoothstep(.06,1.,f),.42);
   return mix(c, mix(uFogCol, vec3(0.95, 0.94, 0.87), uBolt), clamp(f * amount, 0.0, 1.0));
@@ -193,7 +212,6 @@ uniform sampler2D uWear;
 #endif
 #ifdef LANDSCAPE
 uniform sampler2D uRelief;
-uniform float uStyle;
 #endif
 uniform float uFlash; uniform vec3 uFlashCol; uniform float uUnlit; uniform float uDither; uniform float uFogAmt; uniform float uRim; uniform float uInk; uniform float uGlowAmt; uniform float uHeat; uniform vec4 uUnder;
 varying vec3 vCol; varying vec3 vN; varying vec3 vW; varying float vEmi; varying vec2 vEdge;
@@ -340,7 +358,7 @@ export function terrainMaterial(): THREE.ShaderMaterial {
       }`,
     fragmentShader: `
       ${COMMON}
-      uniform vec3 uRamp[6]; uniform float uStyle;
+      uniform vec3 uRamp[6]; uniform sampler2D uHorizon;
       uniform sampler2D uRelief;
       varying vec3 vN,vW;
       varying vec2 vBank;
@@ -377,13 +395,15 @@ export function terrainMaterial(): THREE.ShaderMaterial {
           float seam=1.-smoothstep(.015,.085,abs(fract(layerY*.087+.18*bed)-.46));
           float cuts=texture2D(uRelief,vec2(wall.x*.043,layerY*.0032)).r;
           sandstone*=.78+.41*band+.39*chip-.18*seam+.15*cuts;
+          float fissure=abs(fract(wall.x*.031+.07*cuts+.08*bed+.012*grain)-.5);
+          sandstone*=1.-.43*(1.-smoothstep(.006,.028,fissure))*smoothstep(.29,.6,chip);
           sandstone+=vec3(.136,.081,.043)*smoothstep(.71,.85,band);
           float grit=texture2D(uRelief,q*.072+flatMap.gb*.036).r;
           float wind=sin(vW.z*1.7+vW.x*.46+flatMap.r*7.+grain*.9);
           sand*=.71+.27*flatMap.r+.29*grit+.047*wind*(1.-smoothstep(60.,310.,distance(vW,cameraPosition)));
           base=mix(sandstone,sand,topMix);
           if(vBank.y<18.){
-            float bank=abs(vBank.x+6.*sin(vW.z*.027)+3.*grain)-(25.+13.*broad);
+            float bank=abs(vBank.x+6.*sin(vW.z*.027)+3.*grain)-(41.+16.*broad);
             base*=mix(vec3(.60,.66,.65),vec3(1.),smoothstep(-1.,8.,bank+chip*4.));
           }
         }else if(uStyle<1.5){
@@ -429,7 +449,7 @@ export function terrainMaterial(): THREE.ShaderMaterial {
         if(uStyle>3.5) col+=vec3(.5,.75,1.)*nearby*pow(max(0.,dot(n,normalize(uLight+normalize(cameraPosition-vW)))),48.);
         if(uStyle<2.5 || uStyle>3.5) col*=.94+.12*field.r;
         if(uStyle<.5 && vW.z>80. && vW.z<7800.){
-          float bank=abs(vBank.x+6.*sin(vW.z*.027)+3.*grain)-(25.+13.*broad);
+          float bank=abs(vBank.x+6.*sin(vW.z*.027)+3.*grain)-(41.+16.*broad);
           float water=(1.-smoothstep(-.4,1.4,bank))*(1.-smoothstep(14.,24.,vBank.y))*topMix;
           water*=smoothstep(80.,230.,vW.z)*(1.-smoothstep(7550.,7800.,vW.z));
           vec3 view=normalize(cameraPosition-vW);
@@ -442,6 +462,18 @@ export function terrainMaterial(): THREE.ShaderMaterial {
           current+=vec3(.38,.53,.49)*smoothstep(-4.,.4,bank+eddy.r*2.)*wave;
           current*=.69+.43*eddy.r+.2*flatMap.r;
           current+=vec3(.76,.92,.93)*smoothstep(.76,.93,eddy.b)*nearby*shine;
+          vec3 reflected=reflect(-view,normalize(vec3((wave-.5)*.24,1.,(ripple-.5)*.27)));
+          vec2 sky=vec2(.5-atan(reflected.x,reflected.z)/3.141593,.355+asin(clamp(reflected.y,-1.,1.))*.93);
+          current=mix(current,texture2D(uHorizon,sky).rgb,.33*pow(1.-abs(view.y),2.));
+          float rapids=smoothstep(.57,.84,broad+.18*sin(q.y*.105+.8*grain));
+          float foam=smoothstep(.56,.77,eddy.r*.52+wave*.48+.16*rapids);
+          vec2 wake=uShip.xz-q;
+          float wakeLine=abs(abs(wake.x)-.34*wake.y-3.);
+          float trail=(1.-smoothstep(4.,35.,abs(uShip.y-vW.y)))*(1.-smoothstep(5.,13.,wakeLine))*
+                      smoothstep(-3.,6.,wake.y)*(1.-smoothstep(20.,82.,wake.y));
+          current+=vec3(.01,.065,.055);
+          current=mix(current,vec3(.84,1.,.99),clamp(foam*(rapids+smoothstep(-9.,0.,bank))+
+                      trail*(.32+wave)+.52*smoothstep(-3.,1.,bank+wave*2.),0.,.98));
           col=mix(col,current,water);
         }
         vec3 gl=glow(vW,n); col+=base*gl+gl*.1;
@@ -542,6 +574,7 @@ export function postMaterial(palette: number[]): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       tScene: { value: null },
+      uSunScreen: { value: new THREE.Vector3() }, uRush: shared.uRush,
       uPal: { value: pal.map((c) => new THREE.Vector3(c[0], c[1], c[2])) },
       uSpread: { value: 0.035 }, // lighter dithering now that each world has 48 colours to land on
       uTint: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -563,7 +596,7 @@ export function postMaterial(palette: number[]): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `
       uniform sampler2D tScene; uniform vec3 uPal[${n}]; uniform float uSpread; uniform vec4 uTint; uniform vec3 uMul; uniform vec3 uAdd; uniform float uSat; varying vec2 vUv;
       uniform vec2 uPx; uniform float uInk; uniform vec3 uInkCol; uniform float uRaw;
-      uniform sampler2D tGlow; uniform float uGlowOn; uniform float uGlowK; uniform float uTime; uniform float uAspect; uniform vec4 uWave[4]; uniform vec4 uImp;
+      uniform vec3 uSunScreen; uniform float uRush; uniform sampler2D tGlow; uniform float uGlowOn; uniform float uGlowK; uniform float uTime; uniform float uAspect; uniform vec4 uWave[4]; uniform vec4 uImp;
       vec2 uvS;
       // 1 where the pixel next door belongs to an outlined ship that stands clearly nearer than
       // this pixel does (fading out far away, where a line would only be noise)
@@ -622,6 +655,22 @@ export function postMaterial(palette: number[]): THREE.ShaderMaterial {
           c += max(g / 14.6 - g0 * 0.7, 0.0) * uGlowK;
         }
         c += vec3(0.07, 0.07, 0.06) * ring;
+        vec2 offset=uv-.5;
+        float edge=smoothstep(.30,.62,length(offset))*uRush;
+        if(edge>.01){
+          vec3 blur=vec3(0.);
+          for(int i=1;i<=5;i++) blur+=texture2D(tScene,uv-offset*(.009*float(i)*edge)).rgb;
+          c=mix(c,blur*.2,edge*.72);
+        }
+        if(uSunScreen.z>0.){
+          // The sky has depth code 255. Fade the flare behind a rim, bridge or ship.
+          float vis=smoothstep(.96,1.,texture2D(tScene,uSunScreen.xy).a)*uSunScreen.z;
+          vec2 axis=vec2(uAspect,1.);
+          vec2 v=(uv-uSunScreen.xy)*axis;
+          vec2 ghost=(offset+(uSunScreen.xy-.5)*.65)*axis;
+          c+=vis*(vec3(1.,.72,.32)*(.14*exp(-7.*length(v))+.12*exp(-110.*abs(v.y)-7.*abs(v.x)))+
+                 vec3(.20,.78,1.)*(.06*exp(-420.*dot(ghost,ghost))+.04*exp(-180.*abs(length(ghost)-.061))));
+        }
         // colour grade for the zone, before the picture is snapped to the palette
         float lum = dot(c, vec3(0.3, 0.5, 0.2));
         c = mix(vec3(lum), c, uSat) * uMul + uAdd;
