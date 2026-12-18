@@ -1,3 +1,4 @@
+import { PANEL_INDICES } from '../render/voxel';
 import * as THREE from 'three';
 import { TUNE, WEAPON } from '../config';
 import { BOMB_BOXES, POWER_SEGS, SUNLANCE_SCALE } from '../entities/sunlance';
@@ -103,14 +104,14 @@ export class ShipLook {
     }
     r.hotMat.uniforms.uDither.value = 0.15 + hk * 0.85; r.hotMat.uniforms.uFlash.value = Math.max(0, hk - 0.6) * 1.6;
     (r.hotMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.pale);
-    r.bombs.geometry.setDrawRange(0, clamp(w.bombs, 0, 3) * BOMB_BOXES * 36);
+    r.bombs.geometry.setDrawRange(0, clamp(w.bombs, 0, 3) * BOMB_BOXES * PANEL_INDICES);
 
     // S3 and S8: the coils' lights and the strips along the nose fill as the blast charges
     const ch = alive ? pw.charge : 0, full = ch >= 1;
     r.coilMat.uniforms.uFlash.value = full ? 0.55 + Math.sin(t * 30) * 0.3 : ch * 0.35;
     (r.coilMat.uniforms.uFlashCol.value as THREE.Color).setHex(C.pale);
     r.power.visible = ch > 0.04;
-    r.power.geometry.setDrawRange(0, Math.ceil(ch * POWER_SEGS) * 2 * 36);
+    r.power.geometry.setDrawRange(0, Math.ceil(ch * POWER_SEGS) * 2 * PANEL_INDICES);
     // 0.25 (W3): the second stage: the strips beat faster as it builds and burn white when it is ready
     const c2 = alive ? pw.charge2 : 0;
     r.powerMat.uniforms.uFlash.value = c2 >= 1 ? 0.85 + Math.sin(t * 50) * 0.15 : full ? 0.5 + Math.sin(t * (30 + c2 * 30)) * 0.4 : 0;
@@ -206,7 +207,7 @@ export class ShipLook {
     for (const m of r.fine) m.visible = true; for (const m of r.neroFine) m.visible = true;
     r.torso.visible = false; r.land.visible = true;
     r.brakeL.rotation.y = r.brakeR.rotation.y = 0;
-    r.bombs.geometry.setDrawRange(0, clamp(WEAPON.bombStart + level(w.up, 'bay'), 0, 3) * BOMB_BOXES * 36);
+    r.bombs.geometry.setDrawRange(0, clamp(WEAPON.bombStart + level(w.up, 'bay'), 0, 3) * BOMB_BOXES * PANEL_INDICES);
     (r.mat.uniforms.uUnder.value as THREE.Vector4).set(0, 0, 0, 0);
     r.coilMat.uniforms.uFlash.value = 0;
   }

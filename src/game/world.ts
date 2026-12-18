@@ -1556,7 +1556,7 @@ export class World {
         const t = i / n;
         for (const [a, b] of [[this.trailL, v1], [this.trailR, v2]] as [THREE.Vector3, THREE.Vector3][]) {
           // they drift after the ship, so the ribbon stays in view instead of rushing past the camera
-          P.spawn({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, vx: fl.vel.x * 0.6, vy: fl.vel.y * 0.6, vz: fl.vel.z * 0.6, life: boost ? 0.5 : 0.4, s0: boost ? 0.85 : 0.5, s1: 0.08, c0: boost ? C.pale : C.cyan, c1: C.blue, a0: 1, a1: 0.12 });
+          P.spawn({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, vx: fl.vel.x * 0.6, vy: fl.vel.y * 0.6, vz: fl.vel.z * 0.6, life: boost ? 0.5 : 0.4, s0: boost ? 1.15 : 0.76, s1: 0.25, c0: boost ? C.pale : C.cyan, c1: C.blue, a0: 0.55, a1: 0, glow: 1 });
         }
       }
       this.trailL.copy(v1); this.trailR.copy(v2);

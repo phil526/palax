@@ -280,11 +280,10 @@ export function nero(): VoxModel {
 
 // Power-ups: a glowing cube frame with a homing missile or a plasma core inside.
 export function pickupFrame(m: VoxModel, r: number, col: number): void {
-  for (const a of [-1, 1]) for (const b of [-1, 1]) {
-    m.box(0, a * r, b * r, 2 * r + 1, 1, 1, col, true, false);
-    m.box(a * r, 0, b * r, 1, 2 * r + 1, 1, col, true, false);
-    m.box(a * r, b * r, 0, 1, 1, 2 * r + 1, col, true, false);
-  }
+  m.shape(new THREE.TorusGeometry(r*1.18,.35,8,48),0,col,true);
+  const tilted=new THREE.TorusGeometry(r*1.18,.21,6,48);
+  tilted.rotateY(Math.PI/2);tilted.rotateZ(.42);
+  m.shape(tilted,0,col,true);
 }
 export function pickupMissile(): VoxModel {
   const m = new VoxModel();

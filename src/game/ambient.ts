@@ -190,7 +190,7 @@ export class Ambient {
         const rel = v1.length(); if (rel < 1e-3) continue; v1.divideScalar(rel);
         if (i % 3 === 0 && y < w.ground(x, z) + 1) continue;
         const c = K.dust[i % K.dust.length];
-        R.add(x, y, z, v1, clamp(rel * 0.034, K.min, 9), K.wid, c < 4 ? dust[c] : c);
+        R.add(x, y, z, v1, clamp(rel * 0.034, K.min, 9), K.wid*.5, c < 4 ? dust[c] : c);
         this.drawn.weather++;
       }
     }

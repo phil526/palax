@@ -1,11 +1,11 @@
 // The painted screens: title, menus, mission select, briefing, results, gallery and cutscenes, in
 // the approved 1990s cel-anime look. They are ordinary page elements laid over the game's picture,
-// so the lettering is real text and stays sharp at any size, while flying keeps its low-resolution
-// voxel picture and pixel HUD underneath.
+// so the lettering is real text and stays sharp at any size.
 //
 // Nothing here decides what a menu does. The game still builds a Menu (title, items, lines), and
 // keyboard, controller, mouse and touch still go through updateMenu(); this file only draws that
 // Menu, and tells it where on screen each item ended up so the pointer can find it.
+import flight from './flight.woff2?inline';
 import f600i from '@fontsource/chakra-petch/files/chakra-petch-latin-600-italic.woff2?inline';
 import { room } from '../render/fit';
 import { XBOX } from '../xbox';
@@ -38,6 +38,7 @@ const CUT = (c: number) => `polygon(${U(c)} 0, 100% 0, 100% calc(100% - ${U(c)})
 const SLANT = (c: number) => `polygon(${U(c)} 0, 100% 0, calc(100% - ${U(c)}) 100%, 0 100%)`;
 
 const CSS = `
+@font-face { font-family: 'Flight'; font-style: italic; font-weight: 800; src: url(${flight}) format('woff2'); font-display: swap; }
 @font-face { font-family: 'Palax'; font-style: italic; font-weight: 600; src: url(${f600i}) format('woff2'); font-display: swap; }
 @font-face { font-family: 'Palax'; font-style: italic; font-weight: 700; src: url(${f700i}) format('woff2'); font-display: swap; }
 @font-face { font-family: 'Palax'; font-style: normal; font-weight: 500; src: url(${f500}) format('woff2'); font-display: swap; }

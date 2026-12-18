@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { C, V, VELTA_PALETTE } from '../palette';
 import { VERDANT } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
@@ -121,17 +122,18 @@ export class Velta extends Scenery {
   }
 
   // ---- pieces --------------------------------------------------------------------------
-  // A tree the size of a tower: buttressed trunk in tapering sections, a crown of leaf slabs,
+  // A tree the size of a tower: tapering trunk, a crown of leaves,
   // vines hanging from it. Trunks stand well clear of the lane.
   private tree(m: VoxModel, x: number, z: number, r: number, h: number, seed: number, y0 = this.g(x, z) - 6): void {
-    let y = y0;
-    const n = 5;
-    for (let i = 0; i < n; i++) {
-      const rr = r * (1 - i * 0.1), sh = h / n, col = i % 2 ? V.earth1 : V.root;
-      m.box(x, y + sh / 2, z, rr * 2, sh, rr * 1.3, col, false, false); m.box(x, y + sh / 2, z, rr * 1.3, sh, rr * 2, col, false, false);
-      if (rnd(seed + i * 3.1) > 0.4) m.box(x + (rnd(seed + i) - 0.5) * rr, y + sh * 0.5, z - rr * 1.02, rr * 0.9, sh * 0.5, 1.4, V.moss, false, false);
-      y += sh;
+    const y=y0+h;
+    const trunk=new THREE.CylinderGeometry(r*.56,r,h,12,6);
+    const pos=trunk.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const t=pos.getY(i)/h+.5;
+      pos.setX(i,pos.getX(i)+.25*r*Math.sin(t*6+seed));
     }
+    trunk.computeVertexNormals();trunk.translate(x,y0+h/2,0);
+    m.shape(trunk,z,V.root);
     for (let k = 0; k < 4; k++) { // buttress roots
       const a = k * 1.5708 + seed, dx = Math.cos(a), dz = Math.sin(a);
       for (let s = 0; s < 4; s++) m.box(x + dx * r * (1.1 + s * 0.5), y0 + (4 - s) * r * 0.42, z + dz * r * (1.1 + s * 0.5), r * 0.7, (4 - s) * r * 0.84, r * 0.7, V.earth1, false, false);
@@ -141,9 +143,18 @@ export class Velta extends Scenery {
     for (let k = 0; k < 4; k++) {
       const a = seed * 3 + k * 1.7, ox = Math.cos(a) * cw * 0.3, oz = Math.sin(a) * cw * 0.3, w = cw * (0.7 + rnd(seed + k * 7) * 0.5);
       m.box(x + ox * 0.5, y - 10 + k * 5, z + oz * 0.5, Math.abs(ox) + r, r * 0.5, Math.abs(oz) + r, V.root, false, false);
-      m.box(x + ox, y + k * 13, z + oz, w, 10, w * 0.8, [V.moss, V.leaf, V.emerald, V.leaf][k], false, false);
-      m.box(x + ox + w * 0.12, y + k * 13 + 7, z + oz - w * 0.1, w * 0.6, 5, w * 0.5, k % 2 ? V.leafHi : V.leaf, false, false);
+      this.crown(m,x+ox,y+k*13,z+oz,w);
       for (let v = 0; v < 2; v++) { const vl = 24 + rnd(seed + k * 11 + v) * 60; m.box(x + ox + (rnd(seed + k + v * 5) - 0.5) * w * 0.9, y + k * 13 - 5 - vl / 2, z + oz - w * 0.38, 1.4, vl, 1.4, V.moss, false, false); }
+    }
+  }
+
+  private crown(m:VoxModel,x:number,y:number,z:number,w:number){
+    for(let i=0;i<6;i++){
+      const angle=2.4*i+x;
+      const a=i?.28*w:0, r=i?.25*w:.42*w;
+      const leaf=new THREE.SphereGeometry(1,9,6);
+      leaf.scale(r,r*.51,r*.86).translate(x+a*Math.cos(angle),y+(i%3)*w*.052,a*Math.sin(angle));
+      m.shape(leaf,z,[V.moss,V.leaf,V.leafHi][i%3]);
     }
   }
 
@@ -221,7 +232,7 @@ export class Velta extends Scenery {
       const m = at(z), p = routeAt(z), x = p.cx + side * (LANE + 44 + w / 2);
       // a bough reaching in from the forest with a deck of leaves on it
       m.box(x + side * w * 0.9, y - 12, z, w * 2.6, 9, 11, V.root, false, false);
-      m.box(x, y, z, w, 8, w * 0.9, V.moss, false, false); m.box(x + side * 8, y + 6, z + 6, w * 0.7, 6, w * 0.6, V.leaf, false, false); m.box(x - side * 4, y + 11, z - 4, w * 0.4, 5, w * 0.36, V.leafHi, false, false);
+      this.crown(m,x,y,z,w);
       for (let k = 0; k < 4; k++) { const l = 30 + rnd(z + k) * 50; m.box(x - side * w * 0.45 + k * side * w * 0.2, y - 4 - l / 2, z - w * 0.4 + k * 9, 1.4, l, 1.4, V.moss, false, false); }
       this.bulb(m, x - side * w * 0.3, z + 10, 8, V.violetHi, y + 4);
     }

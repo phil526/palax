@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { C, L, LYRIA_PALETTE } from '../palette';
 import { FROST } from '../entities/factions';
 import { VoxModel } from '../render/voxel';
@@ -124,9 +125,22 @@ export class Lyria extends Scenery {
   }
 
   // ---- pieces ---------------------------------------------------------------------------------------
-  // A spire of ice: stacked blocks tapering to a point, pale on the lit faces.
+  // A spire of ice: tapering to a point, pale on the lit faces.
   private spire(m: VoxModel, x: number, z: number, h: number, w: number, seed: number, solid = false, y = this.g(x, z) - 5): void {
     const n = 6;
+    if (!solid){
+      const spire=new THREE.CylinderGeometry(w*.045,w*.55,h,9,6);
+      const pos=spire.attributes.position;
+      m.shape(spire,z,L.ice2);
+      for(let i=0;i<pos.count;i++){
+        const t=pos.getY(i)/h+.5, lean=t*t*w*.6*(rnd(seed)-.5)*2;
+        pos.setXYZ(i,x+pos.getX(i)+lean,y+h*t,pos.getZ(i)+lean*.5);
+        const c=new THREE.Color(L.ice1).lerp(new THREE.Color(L.snowHi),t);
+        spire.attributes.color.setXYZ(i,c.r,c.g,c.b);
+      }
+      spire.computeVertexNormals();
+      return;
+    }
     for (let k = 0; k < n; k++) {
       const q = k / n, ww = w * (1 - q * 0.86), lean = q * q * w * 0.6 * (rnd(seed) - 0.5) * 2;
       m.box(x + lean, y + h * (q + 0.5 / n), z + lean * 0.5, ww, h / n + 1, ww * (0.8 + rnd(seed + k) * 0.4), [L.ice1, L.ice2, L.ice3, L.ice2, L.ice3, L.snow][k], false, solid && k < 4);

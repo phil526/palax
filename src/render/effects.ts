@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { C } from '../palette';
 import { particleMaterial, voxMaterial } from './materials';
-import { unitCube } from './voxel';
 
 const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
 
@@ -81,7 +80,6 @@ export class Particles {
       f[o + 3] *= dr; f[o + 5] *= dr; f[o + 4] = f[o + 4] * dr - f[o + 18] * dt;
       f[o] += f[o + 3] * dt; f[o + 1] += f[o + 4] * dt; f[o + 2] += f[o + 5] * dt;
       const t = 1 - f[o + 6] / f[o + 7];
-      const tq = Math.floor(t * 4) / 3 > 1 ? 1 : Math.floor(t * 4) / 3;
       const s = f[o + 8] + (f[o + 9] - f[o + 8]) * t;
       const mo = i * 16;
       if (f[o + 20] !== 0) { // tumbling debris
@@ -89,9 +87,9 @@ export class Particles {
         m[mo] = ca; m[mo + 1] = 0; m[mo + 2] = -sa; m[mo + 4] = sa * sb; m[mo + 5] = cb * s; m[mo + 6] = ca * sb; m[mo + 8] = sa * cb; m[mo + 9] = -sb * s; m[mo + 10] = ca * cb;
       } else { m[mo] = s; m[mo + 1] = 0; m[mo + 2] = 0; m[mo + 4] = 0; m[mo + 5] = s; m[mo + 6] = 0; m[mo + 8] = 0; m[mo + 9] = 0; m[mo + 10] = s; }
       m[mo + 12] = f[o]; m[mo + 13] = f[o + 1]; m[mo + 14] = f[o + 2];
-      col[i * 3] = f[o + 10] + (f[o + 13] - f[o + 10]) * tq;
-      col[i * 3 + 1] = f[o + 11] + (f[o + 14] - f[o + 11]) * tq;
-      col[i * 3 + 2] = f[o + 12] + (f[o + 15] - f[o + 12]) * tq;
+      col[i * 3] = f[o + 10] + (f[o + 13] - f[o + 10]) * t;
+      col[i * 3 + 1] = f[o + 11] + (f[o + 14] - f[o + 11]) * t;
+      col[i * 3 + 2] = f[o + 12] + (f[o + 15] - f[o + 12]) * t;
       al[i] = f[o + 16] + (f[o + 17] - f[o + 16]) * t; gw[i] = f[o + 22];
       i++;
     }
@@ -165,7 +163,7 @@ function rnd(a: number): number { return (Math.random() * 2 - 1) * a; }
 const FIRE = [C.yellow, C.orange, C.red];
 export const PLASMA = [C.pale, C.teal, C.blue], BLUE = [C.white, C.cyan, C.blue];
 
-// Instanced, stretched cubes for bolts and missiles.
+// Tapered projectiles and atmospheric streaks.
 export class BoltRenderer {
   mesh: THREE.InstancedMesh;
   private i = 0;
@@ -173,8 +171,8 @@ export class BoltRenderer {
   private col = new THREE.Color();
   // `glow` 0: lines that are not lit from within (speed lines, weather, far silhouettes) and so throw no halo (0.23)
   constructor(readonly max = 700, glow = 1, fogAmt = 0.35) {
-    const geo = glow > 0 ? new THREE.SphereGeometry(.5, 10, 6) : unitCube();
-    if (glow > 0) geo.setAttribute('aEmi',new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1),1));
+    const geo = new THREE.SphereGeometry(.5, glow>0?10:6, glow>0?6:4);
+    geo.setAttribute('aEmi',new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(glow>0?1:0),1));
     this.mesh = new THREE.InstancedMesh(geo, voxMaterial({ unlit: true, fogAmt, glow }), max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);

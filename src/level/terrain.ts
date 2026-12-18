@@ -190,7 +190,7 @@ export class Terrain {
       }
     }
     const tex = new THREE.DataTexture(this.H, NX, NZ, THREE.RedFormat, THREE.UnsignedByteType);
-    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.unpackAlignment = 1;
     tex.needsUpdate = true;
@@ -219,7 +219,7 @@ export class Terrain {
     }
     if (hi < 0) return;
     this.tex.needsUpdate = true;
-    for (const c of this.chunks) if (c.k1 >= lo && c.k0 <= hi + 1) { c.mesh.geometry.dispose(); c.mesh.geometry = this.strip(c.k0, c.k1); }
+    for (const c of this.chunks) if (c.k1 >= lo - 1 && c.k0 <= hi + 2) { c.mesh.geometry.dispose(); c.mesh.geometry = this.strip(c.k0, c.k1); }
   }
 
   // Top of the voxel column under a point.
@@ -249,47 +249,46 @@ export class Terrain {
     return true;
   }
 
-  private hc(i: number, k: number): number {
-    if (i < 0 || i >= NX || k < 0 || k >= NZ) return -1;
-    return this.H[k * NX + i];
-  }
-
-  // One strip of the ground, rows k0 to k1.
+  // Draw a continuous quadratic B-spline through the original collision samples.
+  // The extra row on each side keeps normals identical across streaming boundaries.
   private strip(k0: number, k1: number): THREE.BufferGeometry {
-    const pos: number[] = [], nor: number[] = [], idx: number[] = [];
-    let v = 0;
-    const quad = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, nx: number, ny: number, nz: number) => {
-      pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
-      for (let q = 0; q < 4; q++) nor.push(nx * 127, ny * 127, nz * 127);
-      // pick the winding that faces along the normal
-      const ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
-      const fx = uy * wz - uz * wy, fy = uz * wx - ux * wz, fz = ux * wy - uy * wx;
-      if (fx * nx + fy * ny + fz * nz >= 0) idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
-      else idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
-      v += 4;
+    const W = NX * 2 + 1, rows = (k1 - k0) * 2 + 1, step = CS / 2;
+    const pos = new Float32Array(W * rows * 3), nor = new Float32Array(pos.length);
+    const uv = new Float32Array(W * rows * 2), idx = new Uint16Array((W-1)*(rows-1)*6);
+    const heights = new Float32Array(W * (rows + 2));
+    const sample = (x: number, z: number) => this.H[clamp(z,0,NZ-1) * NX + clamp(x,0,NX-1)] * VOX;
+    const along = (i:number,k:number) => {
+      const x = i >> 1, sum = sample(x-1,k) + sample(x,k);
+      return i%2 ? (sum + 5*sample(x,k) + sample(x+1,k)) / 8 : sum / 2;
     };
-    for (let k = k0; k < k1; k++) {
-      for (let i = 0; i < NX; i++) {
-        const h = this.H[k * NX + i];
-        const x0 = X0 + i * CS, x1 = x0 + CS, z0 = Z0 + k * CS, z1 = z0 + CS, y = h * VOX;
-        quad(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, 0, 1, 0);
-        // sides, one quad per voxel step so neighbours share vertices
-        const side = (nh: number, sx: number, sz: number) => {
-          if (nh < 0 || nh >= h) return;
-          for (let s = nh; s < h; s++) {
-            const ya = s * VOX, yb = ya + VOX;
-            if (sx !== 0) { const x = sx > 0 ? x1 : x0; quad(x, ya, z0, x, ya, z1, x, yb, z1, x, yb, z0, sx, 0, 0); }
-            else { const z = sz > 0 ? z1 : z0; quad(x0, ya, z, x1, ya, z, x1, yb, z, x0, yb, z, 0, 0, sz); }
-          }
-        };
-        side(this.hc(i + 1, k), 1, 0); side(this.hc(i - 1, k), -1, 0);
-        side(this.hc(i, k + 1), 0, 1); side(this.hc(i, k - 1), 0, -1);
+    for(let r=-1; r<=rows; r++){
+      const j=2*k0+r, k=j>>1;
+      for(let i=0;i<W;i++){
+        const sum=along(i,k-1)+along(i,k);
+        heights[(r+1)*W+i] = j%2 ? (sum+5*along(i,k)+along(i,k+1))/8 : sum/2;
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(pos), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(nor), 3, true));
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    let t=0;
+    for(let r=0;r<rows;r++){
+      const z=Z0+k0*CS+r*step, stream=routeAt(z).cx - 52 + Math.sin(z*.013)*12, floor=routeAt(z).floor;
+      for(let i=0;i<W;i++){
+        const x=X0+i*step, v=r*W+i, b=v+W, y=heights[b];
+        const dx=heights[b-Number(i>0)]-heights[b+Number(i<W-1)], dz=heights[b-W]-heights[b+W];
+        const inv=1/Math.hypot(dx,CS,dz);
+        pos[3*v]=x; pos[3*v+1]=y; pos[3*v+2]=z;
+        nor[3*v]=dx*inv; nor[3*v+1]=CS*inv; nor[3*v+2]=dz*inv;
+        uv[2*v]=x-stream; uv[2*v+1]=y-floor;
+        if(i<W-1 && r<rows-1){
+          idx[t++]=v; idx[t++]=v+W; idx[t++]=v+1;
+          idx[t++]=v+1; idx[t++]=v+W; idx[t++]=v+W+1;
+        }
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+    g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+    g.setIndex(new THREE.BufferAttribute(idx,1));
     g.computeBoundingSphere();
     return g;
   }
@@ -313,6 +312,7 @@ export class Terrain {
     skirt.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sp), 3));
     const sn = new Float32Array(sp.length); for (let i = 1; i < sn.length; i += 3) sn[i] = 1;
     skirt.setAttribute('normal', new THREE.BufferAttribute(sn, 3));
+    skirt.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(sp.length/3*2).fill(1000),2));
     skirt.setIndex(si);
     const sm = new THREE.Mesh(skirt, mat);
     sm.frustumCulled = false;

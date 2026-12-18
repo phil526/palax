@@ -1025,10 +1025,10 @@ class Game {
           const l = d === 'pad' ? ['LEFT STICK MOVES AND AIMS   LB BRAKE   RB BOOST', 'RT FIRE   A MISSILE   Y BOMB   X / B BARREL ROLL']
             : d === 'touch' ? ['LEFT THUMB MOVES AND AIMS   BRK SLOWS DOWN', 'FIRE AT RED BRACKETS   TAP ROLL TO BARREL ROLL']
             : ['MOUSE OR ARROWS MOVE AND AIM   S BRAKE   SHIFT BOOST', 'CLICK OR J FIRE   SPACE MISSILE   ' + this.input.keyLabel('dodgeL') + ' / ' + this.input.keyLabel('dodgeR') + ' BARREL ROLL'];
-          const y = d==='touch' ? h.h-56 : h.h-37;
+          const y = d==='touch' ? h.h-56 : h.h-26;
           const span = Math.min(h.w-10, Math.max(l[0].length,l[1].length)*5+12, d==='touch'?280:h.w-244);
           if(span>150){
-            h.rect((h.w-span)/2,y-4,span,25,'rgba(3,14,27,.79)');
+            h.plate((h.w-span)/2,y-4,span,25,COL.cyan,0);
             h.g.save(); h.g.translate(h.w/2,y);
             h.g.scale(Math.min(1,(span-9)/(Math.max(l[0].length,l[1].length)*6)),1);
             h.text(l[0],0,0,COL.white,1); h.text(l[1],0,10,COL.cyan,1);

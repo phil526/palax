@@ -47,9 +47,13 @@ Controls and Settings support remapping, inverted axes, touch, controllers and c
 
 ## Presentation
 
-This branch builds on the original campaign at [2ea8de0](https://github.com/phil526/palax/commit/2ea8de06253c94810056c0768752e7ce8e740fe4). It carries over the campaign simulation, encounters, cutscenes, recordings, collision maps, progression and boss logic. The playable flight model uses a newly panelled Sunlance with swept wings, twin turbines and animated exhaust on the existing rig. Artwork in `public/assets/palax/hd/` includes the generated title background and five sky paintings. Existing model assemblies, crew art and story illustrations are reused.
+![Koran gameplay](docs/screenshots/koran.jpg)
 
-The default 1216 × 660 image uses a 608 × 330 logical HUD and input grid. Settings also include 1520 × 824 and two low-resolution options. Auto Graphics can reduce reflection, shadow, glow or resolution costs.
+![Velta gameplay](docs/screenshots/velta.jpg)
+
+This branch builds on the original campaign at [2ea8de0](https://github.com/phil526/palax/commit/2ea8de06253c94810056c0768752e7ce8e740fe4). It carries over the campaign simulation, encounters, cutscenes, recordings, collision maps, progression and boss logic. The playable flight model uses a newly panelled Sunlance with swept wings, twin turbines and animated exhaust on the existing rig. Artwork in `public/assets/palax/hd/` includes the generated title background and five sky paintings. The renderer draws continuous terrain over the original collision map, with curved root and ice tunnels, bevelled vehicles, luminous pickup rings and a vector flight HUD. The shallow stream in Koran is a visual landmark alongside the ore railway. Crew portraits, story illustrations and the underlying enemy and boss assemblies carry over from First Flight. The HUD uses Barlow Condensed under the [SIL Open Font License](public/assets/palax/hd/Barlow-OFL.txt).
+
+The default 1216 × 660 image uses a 608 × 330 logical HUD and input grid. Settings also include 1520 × 824, 912 × 496 and 608 × 332. Auto Graphics can reduce reflection, shadow, glow or resolution costs.
 
 ## Verification
 

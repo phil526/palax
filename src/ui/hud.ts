@@ -17,7 +17,7 @@ export const COL = {
 };
 
 // The approved interface colours (the UI kit): navy plates, thin cyan lines, orange marks, warm white lettering.
-// The HUD stays pixel art at the game's own resolution: plates and bars are cut on a slant of one pixel in two rows.
+// Draw the HUD in logical units, independently of the scene resolution.
 export const UI = { plate: 'rgba(10,23,48,0.84)', solid: '#0a1730', edge: '#36d9ff', line: '#2587b8', orange: '#ff7a1f', pale: '#f6ecd4', back: '#1b3767', red: '#ef4a3a' };
 const lean = (h: number, r: number) => (h - 1 - r) >> 1; // how far row r of a slanted shape h rows high sits to the right
 
@@ -60,23 +60,29 @@ export class Hud {
   panel(x: number, y: number, w: number, h: number, border = COL.cyan): void { this.rect(x, y, w, h, COL.navy); this.frame(x, y, w, h, border); this.frame(x + 2, y + 2, w - 4, h - 4, COL.shadow); }
   text(s: string, x: number, y: number, col = COL.white, align = 0, scale = 1): void { drawText(this.g, s, x, y, col, align, scale); }
 
-  // A lettered label in pixel italics.
+  // A lettered label in flight italics.
   label(s: string, x: number, y: number, col: string = UI.pale, align = 0): void { drawText(this.g, s, x, y, col, align, 1, '#081525', true); }
 
-  // A slanted plate: navy, a thin line round it, and an orange mark at one end (-1 left, 1 right, 0 none).
-  plate(x: number, y: number, w: number, h: number, edge: string = UI.edge, mark = -1): void {
+  plate(x:number,y:number,w:number,h:number,edge:string=UI.edge,mark=-1):void{
     const g=this.g;
-    g.save();g.translate(x,y);g.transform(1,0,-.29,1,h*.29,0);
-    g.fillStyle='rgba(4,19,36,.84)';g.fillRect(0,0,w,h);
-    g.strokeStyle=edge;g.globalAlpha=.62;g.lineWidth=.45;g.strokeRect(0,0,w,h);
-    if(mark){g.fillStyle=UI.orange;g.globalAlpha=1;g.fillRect(mark<0?0:w-2,0,2,h)}
+    g.save();
+    g.beginPath(); g.roundRect(x,y,w,h,Math.min(5,h/2));
+    const bg=g.createLinearGradient(x,y,x+w,y);
+    bg.addColorStop(0,'rgba(5,17,31,.83)'); bg.addColorStop(1,'rgba(5,17,31,.56)');
+    g.fillStyle=bg; g.fill(); g.lineWidth=.45; g.strokeStyle=edge; g.globalAlpha=.26; g.stroke();
+    if(mark){
+      g.globalAlpha=1; g.fillStyle=UI.orange;
+      g.beginPath();g.arc(mark<0?x+5:x+w-5,y+h/2,1.3,0,Math.PI*2);g.fill();
+    }
     g.restore();
   }
 
-  sbar(x: number, y: number, w: number, h: number, frac: number, col: string, back: string = UI.back): void {
-    const g=this.g, segs=Math.floor(w/4), on=Math.round(segs*clamp(frac,0,1));
-    g.save();g.translate(x,y);g.transform(1,0,-.29,1,h*.29,0);
-    for(let i=0;i<segs;i++){g.fillStyle=i<on?col:back;g.fillRect(i*4,1,3.35,h-2)}
+  sbar(x:number,y:number,w:number,h:number,frac:number,col:string,back:string=UI.back):void{
+    const g=this.g;
+    g.save(); g.beginPath();g.roundRect(x,y+1,w,h-2,h*.5);g.clip();
+    g.fillStyle=back;g.fillRect(x,y,w,h);
+    g.fillStyle=col;g.fillRect(x,y,w*clamp(frac,0,1),h);
+    g.fillStyle='rgba(255,255,255,.23)';g.fillRect(x,y+1,w,.8);
     g.restore();
   }
 
@@ -108,19 +114,43 @@ export class Hud {
   // A pick-up's icon on a dark tile.
   icon(kind: string, x: number, y: number, col: string, back = true): void {
     const rows = ICON[kind]; if (!rows) return;
-    x = Math.round(x); y = Math.round(y);
-    if (back) this.rect(x - 1, y - 1, 9, 9, COL.navy);
-    this.g.fillStyle = col;
-    for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (rows[r][c] === '#') this.g.fillRect(x + c, y + r, 1, 1);
+    const g=this.g;
+    g.save();g.translate(x+3.5,y+3.5);
+    if(back){
+      g.fillStyle=UI.solid;g.beginPath();g.arc(0,0,5.2,0,Math.PI*2);g.fill();
+    }
+    g.lineCap='round';g.lineJoin='round';g.strokeStyle=col;g.lineWidth=1.15;
+    const paths:Record<string,string>={
+      cannon:'M-2.5 2L-2.5 -1M0 2L0 -3M2.5 2L2.5 -1',
+      missile:'M0 -3L2 2L0 1L-2 2Z',
+      alt:'M1 -3L-2 0H2L-1 3',
+      bomb:'M1 -1.5Q-3 -3 -3 1Q-2 4 1 3Q4 1 1 -1.5L2 -3H3',
+      charge:'M-2.8 1L0 -2L2.8 1M-2.8 3L0 0L2.8 3',
+    };
+    if(paths[kind]) g.stroke(new Path2D(paths[kind]));
+    else {
+      g.fillStyle=col;
+      for(let r=0;r<7;r++) for(let c=0;c<7;c++) if(rows[r][c]==='#'){
+        g.beginPath();g.arc(c-3,r-3,.68,0,Math.PI*2);g.fill();
+      }
+    }
+    g.restore();
   }
 
-  private brackets(x: number, y: number, s: number, col: string, len = 3): void {
-    x = Math.round(x); y = Math.round(y); s = Math.round(s);
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      const cx = x + sx * s, cy = y + sy * s;
-      this.rect(sx < 0 ? cx : cx - len + 1, cy, len, 1, col);
-      this.rect(cx, sy < 0 ? cy : cy - len + 1, 1, len, col);
+  private brackets(x:number,y:number,s:number,col:string,len=3):void{
+    const g=this.g;
+    g.save();g.translate(x,y);g.lineCap='round';g.lineJoin='round';
+    g.shadowColor='#04111e';g.shadowBlur=2;g.shadowOffsetY=1;
+    g.strokeStyle=col;g.lineWidth=1.1;
+    if(len===2){
+      g.beginPath();g.moveTo(-3.1,-s-2);g.lineTo(0,-s);g.lineTo(3.1,-s-2);g.stroke();
+    }else{
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI/2+Math.PI/4;
+        g.beginPath();g.arc(0,0,s,a-.39,a+.39);g.stroke();
+      }
     }
+    g.restore();
   }
 
   flight(w: World, cam: THREE.PerspectiveCamera, inp: Input, t: number): void {
@@ -243,10 +273,18 @@ export class Hud {
     const ch = this.project(v, cam);
     const cx = Math.round(ch.x), cy = Math.round(ch.y);
     const cc = w.locked ? COL.amber : COL.cyan;
-    for (const [dx, dy, ww, hh] of [[-6, 0, 4, 1], [3, 0, 4, 1], [0, -6, 1, 4], [0, 3, 1, 4]] as number[][]) { this.rect(cx + dx + 1, cy + dy + 1, ww, hh, COL.navy); this.rect(cx + dx, cy + dy, ww, hh, cc); }
-    this.rect(cx, cy, 1, 1, COL.white);
-    // the orange corner marks of the approved reticle (white while a lock is held)
-    this.brackets(cx + 1, cy + 1, 9, COL.navy, 3); this.brackets(cx, cy, 9, w.locked ? COL.white : UI.orange, 3);
+    g.save();g.translate(cx,cy);g.lineCap='round';
+    const reticle=new Path2D();
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2;
+      reticle.moveTo(6.6*Math.cos(a+.13),6.6*Math.sin(a+.13));
+      reticle.arc(0,0,6.6,a+.13,a+1.44);
+      reticle.moveTo(8.5*Math.cos(a),8.5*Math.sin(a));reticle.lineTo(13*Math.cos(a),13*Math.sin(a));
+    }
+    g.lineWidth=2.3;g.strokeStyle='rgba(4,20,35,.87)';g.stroke(reticle);
+    g.lineWidth=1;g.strokeStyle=w.locked?cc:'#80fbff';g.stroke(reticle);
+    g.fillStyle='#fff';g.beginPath();g.arc(0,0,1.6,0,Math.PI*2);g.fill();
+    g.strokeStyle=COL.navy;g.lineWidth=.72;g.stroke();g.restore();
     // 0.25 (W1): the hit marker: four slanted ticks round the crosshair when a shot of the ship's lands,
     // amber on a weak spot, and a wider white-and-red set on a kill
     const am = w.arms;
@@ -283,11 +321,11 @@ export class Hud {
     }
 
     // --- top left: title and armour
-    this.label('PALAX / ' + w.def.name, 6, 4, COL.cyan);
+    this.label('PALAX   /   ' + w.def.name, 10, 5, COL.white);
     const hpF = w.hp / w.maxHp, lowHp = w.hp < 30, hpW = Math.round(80 * w.maxHp / 100); // a longer bar once ring chains have extended it
-    this.plate(2, 14, 56 + hpW, 13, lowHp ? UI.red : UI.edge);
-    this.label('ARMOUR', 12, 17, lowHp && blink ? COL.red : UI.pale);
-    this.sbar(52, 17, hpW, 7, hpF, lowHp ? COL.red : w.hp < 60 ? COL.amber : COL.cyan);
+    this.plate(6, 16, 53 + hpW, 13, lowHp ? UI.red : UI.edge);
+    this.label('ARMOUR', 17, 19, lowHp && blink ? COL.red : UI.pale);
+    this.sbar(52, 19, hpW, 7, hpF, lowHp ? COL.red : w.hp < 60 ? COL.amber : COL.cyan);
     this.text('SCORE ' + String(w.stats.score).padStart(6, '0'), W / 2, 5, COL.pale, 1);
     // 0.22: the kill chain beside the score: the multiplier, the kills toward the next step, and under the score the time left to make one
     const kc = w.chain, kx = W / 2 + 40;
@@ -314,10 +352,10 @@ export class Hud {
     // 0.22: a volley being marked
     // 0.22: a volley being marked: its own line under the notices, where nothing else is written
     if (w.marks.length > 0 && w.playerAlive) this.text('VOLLEY ' + w.marks.length + ' / ' + MULTI.max + '  LET GO TO FIRE', W / 2, 132, blink ? COL.white : COL.amber, 1);
-    this.plate(W - 126, 1, 119, 11, UI.edge, 1);
-    this.label('OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 15, 3, UI.pale, 2);
+    this.plate(W - 106, 3, 99, 11, UI.edge, 1);
+    this.label('OBJECTIVE ' + String(w.zone + 1).padStart(2, '0') + ' / 06', W - 15, 5, UI.pale, 2);
     const left = w.objectiveLeft;
-    this.text(w.objectiveText + (left > 0 && w.zone < 5 && !w.encounters[w.zone].cleared && w.encounters[w.zone].active ? '  ' + left + ' LEFT' : ''), W - 6, 15, COL.pale, 2);
+    this.text(w.objectiveText + (left > 0 && w.zone < 5 && !w.encounters[w.zone].cleared && w.encounters[w.zone].active ? '  ' + left + ' LEFT' : ''), W - 10, 16, COL.pale, 2);
     if (w.lockTarget && (w.locked || w.lockProgress > 0)) {
       const tg = w.lockTarget, tn = 'TARGET ' + tg.name + ((tg as { shielded?: boolean }).shielded ? ' / SHIELDED' : ''), tw = tn.length * 6 + 16;
       this.plate(W - 8 - tw, 25, tw, 11, UI.red, 1);
@@ -338,24 +376,29 @@ export class Hud {
       this.rect(bx + 1, 45, Math.round((bw - 2) * sm), 1, st ? (blink ? COL.white : COL.cyan) : sm > 0.7 ? COL.yellow : COL.amber);
       if (st && w.bannerT <= 0) this.text('STUNNED  HIT THE CORE', W / 2, 50, blink ? COL.white : COL.cyan, 1);
     }
-    // --- bottom left: speed and boost (moved up on touch so thumbs do not cover them)
-    const by = touch ? 32 : H - 47, bxl = 12, bb = 70; // three plates, one under another
-    const stalled = fl.stalled;
-    const rails = w.rails, top = rails ? TUNE.railBoost : TUNE.boostSpeed;
-    for (let i = 0; i < 3; i++) this.plate(2, by - 3 + i * 14, 142, 13, i === 0 && stalled ? UI.red : UI.edge);
-    this.label((fl.braking ? 'BRAKE ' : 'SPEED ') + String(Math.round(fl.speed)).padStart(3, ' '), bxl, by, stalled && blink ? COL.red : fl.braking ? COL.amber : COL.cyan);
-    this.sbar(bb, by, 68, 7, fl.speed / top, stalled ? COL.red : fl.boosting ? COL.white : fl.braking ? COL.amber : COL.cyan);
-    if (!rails) this.rect(bb + 3 + Math.round((TUNE.stall / TUNE.boostSpeed) * 68), by - 2, 1, 2, COL.red);
-    const od = pw.overT > 0;
-    this.label(od ? 'OVERDRIVE' : 'BOOST', bxl, by + 14, od ? (blink ? COL.white : COL.amber) : fl.boostLock ? COL.red : UI.pale);
-    this.sbar(bb, by + 14, 68, 7, od ? pw.overT / POWER.overdriveTime : fl.boost / TUNE.boostMax, od ? COL.amber : fl.boosting ? COL.white : COL.blue);
-    const rollK = 1 - clamp(fl.barrelCd / (TUNE.barrelCooldown + TUNE.barrelTime), 0, 1);
-    this.label('ROLL', bxl, by + 28, fl.barrel > 0 ? COL.white : rollK >= 1 ? COL.cyan : COL.steel);
-    this.sbar(bb, by + 28, 68, 7, rollK, fl.barrel > 0 ? COL.white : COL.cyan);
+    // Throttle and roll cooldown share the circular gauge. The inner
+    // arc shows speed, the outer arc shows when another roll is ready.
+    const by=touch?49:H-28, stalled=fl.stalled, rails=w.rails;
+    const top=rails?TUNE.railBoost:TUNE.boostSpeed, od=pw.overT>0;
+    const rollK=1-clamp(fl.barrelCd/(TUNE.barrelCooldown+TUNE.barrelTime),0,1);
+    g.save();g.translate(30,by);
+    g.fillStyle='rgba(4,17,34,.73)';g.beginPath();g.arc(0,0,23,0,Math.PI*2);g.fill();
+    const arc=(r:number,k:number,c:string,weight:number)=>{
+      g.beginPath();g.arc(0,0,r,-Math.PI/2,(2*clamp(k,0,1)-.5)*Math.PI);
+      g.lineWidth=weight;g.strokeStyle=c;g.stroke();
+    };
+    arc(20,1,UI.back,1.7);arc(20,rollK,rollK>=1?'#92ffff':COL.blue,1.7);
+    arc(16,1,UI.back,1);arc(16,fl.speed/top,stalled?COL.red:COL.cyan,1.4);
+    if(!rails)arc(16,TUNE.stall/TUNE.boostSpeed,COL.red,.7);
+    this.label('ROLL',0,-3.6,rollK>=1?COL.white:COL.steel,1);
+    g.restore();
+    this.label((fl.braking?'BRAKE  ':'')+Math.round(fl.speed)+' M/S',60,by-14,stalled?COL.red:COL.white);
+    this.label(od?'OVERDRIVE':'BOOST',60,by-2,fl.boostLock?COL.red:COL.cyan);
+    this.sbar(60,by+8,55,5,od?pw.overT/POWER.overdriveTime:fl.boost/TUNE.boostMax,od?COL.amber:COL.cyan);
     // --- bottom right: weapons
     const wy = touch ? 49 : H - 33, wx = W - 10;
     const bby = touch ? wy + 26 : wy - 13, aby = touch ? wy + 39 : wy - 26; // 0.25 (W7): the second weapon has a plate of its own
-    for (const ry of [wy, wy + 13, bby, aby]) this.plate(wx - 97, ry - 2, 100, 11, UI.edge, 0);
+    this.plate(wx-96,Math.min(wy,aby)-4,102,54,UI.edge,0);
     { const rdy = am.altCd <= 0; this.icon('alt', wx - 89, aby, COL.cyan, false); this.label(ALT.short[am.alt], wx - 78, aby, COL.cyan);
       if (rdy) this.text('READY', wx, aby, COL.cyan, 2); else this.sbar(wx - 38, aby, 36, 7, 1 - am.altCd / am.altCool, COL.cyan); }
     this.icon('cannon', wx - 89, wy, COL.amber, false); this.icon('missile', wx - 89, wy + 13, COL.amber, false); this.icon('bomb', wx - 89, bby, COL.teal, false);
@@ -408,7 +451,7 @@ export class Hud {
     if (w.hurtFlash > 0.4 || (lowHp && blink && w.playerAlive)) { this.frame(0, 0, W, H, COL.red); this.frame(1, 1, W - 2, H - 2, COL.red); if (w.hurtFlash > 0.7) this.frame(2, 2, W - 4, H - 4, COL.darkred); }
 
     if (touch) this.touch(inp);
-    else this.text(inp.device === 'pad' ? (XBOX ? 'MENU OR BOTH STICKS: PAUSE' : 'START: PAUSE') : 'ESC MENU', W / 2, H - 10, COL.steel, 1);
+    else if(w.stats.time>11) this.text(inp.device === 'pad' ? (XBOX ? 'MENU OR BOTH STICKS: PAUSE' : 'START: PAUSE') : 'ESC MENU', W / 2, H - 10, COL.steel, 1);
     void g;
   }
 

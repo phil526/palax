@@ -37,7 +37,7 @@ export function drawText(g: CanvasRenderingContext2D, s: string, x: number, y: n
   const w = textWidth(s, scale);
   if (g.canvas.id === 'hud' && s.length) {
     g.save();
-    g.font = (slant ? 'italic ' : '') + '700 ' + (10 * scale) + 'px Palax, sans-serif';
+    g.font = 'italic 800 ' + ((slant ? 10.2 : 9.5) * scale) + 'px Flight, Palax, sans-serif';
     g.textBaseline = 'middle';
     g.textAlign = align === 1 ? 'center' : align === 2 ? 'right' : 'left';
     g.fillStyle = colour;

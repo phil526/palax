@@ -4,9 +4,9 @@ import { ADDED, ARENA_ADD, ARENA_K, far } from './level/far';
 // starting points taken from the build brief and adjusted in playtests.
 
 export const RES_PRESETS: [number, number, string][] = [
-  [456, 248, '456X248'],
+  [456, 248, '912X496'],
   [608, 330, '1216X660'],
-  [304, 166, '304X166'],
+  [304, 166, '608X332'],
   [760, 412, '1520X824'],
 ];
 export const RES_DEFAULT = 1; // 608 x 330: a third more lines than the first builds drew, for a sharper picture

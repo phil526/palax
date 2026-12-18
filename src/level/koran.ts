@@ -458,10 +458,23 @@ export class Koran extends Scenery {
     for (const z of [1490, 1960]) {
       const xl = this.wallX(z, 1, 150) + 14, xr = this.wallX(z, -1, 150) - 14;
       const cx = (xl + xr) / 2, w = xl - xr;
-      rock.box(cx, 174, z, w, 24, 36, 0);
-      rock.box(cx + w * 0.3, 158, z + 3, w * 0.4, 12, 30, 0);
-      rock.box(cx - w * 0.32, 160, z - 2, w * 0.36, 12, 28, 0);
-      rock.box(cx, 190, z + 2, w * 0.7, 10, 24, 0);
+      // Keep the original four collision volumes independent of the eroded surface.
+      for(const [x,y,cz,width,height,depth] of [
+        [cx,174,z,w,24,36],[cx+w*.3,158,z+3,w*.4,12,30],
+        [cx-w*.32,160,z-2,w*.36,12,28],[cx,190,z+2,w*.7,10,24]
+      ])this.addSolid({x0:x-width/2,x1:x+width/2,y0:y-height/2,y1:y+height/2,z0:cz-depth/2,z1:cz+depth/2});
+      const arch=new THREE.CylinderGeometry(1,1,w,24,96,true);
+      const pos=arch.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const t=pos.getY(i)/w, a=pos.getX(i), b=pos.getZ(i);
+        const x=cx+t*w;
+        const lo=162-9.5*THREE.MathUtils.smoothstep(Math.abs(t),.074,.135);
+        const hi=195-9*THREE.MathUtils.smoothstep(Math.abs(t),.31,.38);
+        const y=(lo+hi)/2+Math.sign(a)*Math.pow(Math.abs(a),.68)*(hi-lo)/2;
+        pos.setXYZ(i,x,y+1.2*Math.sin(.17*x)+.6*Math.sin(.59*x+b),b*(17+2*Math.sin(.09*x))+.9*Math.sin(y*.66));
+      }
+      arch.computeVertexNormals();
+      rock.shape(arch,z,C.desert);
     }
     this.commit(rock, true);
     const m = new VoxModel();

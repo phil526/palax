@@ -1,4 +1,4 @@
-import {airframe,exhaust} from './airframe';
+import {airframe,exhaust,nozzleLight} from './airframe';
 import * as THREE from 'three';
 import { C } from '../palette';
 import { VoxModel } from '../render/voxel';
@@ -562,15 +562,18 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
     return { g, t };
   };
   const L = mkWing(1), R = mkWing(-1);
-  L.g.add(P(sunlanceMark()).mesh(mat, s));
-  const em = P(sunlanceEmblem()).mesh(mat, s); em.scale.x = -1; R.g.add(em);
+  L.g.add(new THREE.Mesh(shellParts.port,mat));
+  const lance=new THREE.Mesh(shellParts.starboard,mat);
+  lance.scale.x=-1; R.g.add(lance);
   const stubL = P(sunlanceStub()).mesh(mat, s); stubL.visible = false; L.g.add(stubL);
   const fg = P(sunlanceFlap()).geometry(s);
   const flapL = new THREE.Mesh(fg, mat), flapR = new THREE.Mesh(fg, mat);
   // hinged along the swept trailing edge
   flapL.rotation.order = flapR.rotation.order = 'YXZ';
-  flapL.position.set(3.1 * s, 0, -6.3 * s); flapR.position.set(-3.1 * s, 0, -6.3 * s);
-  flapL.rotation.y = 0.46; flapR.rotation.y = -0.46;
+
+  flapL.rotation.y = 0.04; flapR.rotation.y = -0.04;
+  flapL.position.set(4.1*s,-.045*s,-6.26*s); flapR.position.set(-4.1*s,-.045*s,-6.26*s);
+  flapL.scale.y=flapR.scale.y=.4;
   L.g.add(flapL); R.g.add(flapR);
   // cockpit: Nero, then the glass over him. He has a material of his own, so the panel can light him (S5).
   const neroMat = voxMaterial({ ink: true });
@@ -587,10 +590,38 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
   const HINGE = [0, 1.8 * s, 2.2 * s];
   const canopy = new THREE.Group(); canopy.position.set(HINGE[0], HINGE[1], HINGE[2]); tilt.add(canopy);
   const inCanopy = (m: THREE.Mesh) => { m.position.set(-HINGE[0], -HINGE[1], -HINGE[2]); canopy.add(m); return m; };
-  const glassMat = voxMaterial({ unlit: true, glow: 0.3 });
-  glassMat.uniforms.uDither.value = 0.3;
-  const glass = inCanopy(sunlanceGlass(paint).mesh(glassMat, s));
-  inCanopy(P(sunlanceFrame()).mesh(mat, s));
+  const glassMat = new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false,
+    uniforms:{uDither:{value:.3},tint:{value:new THREE.Color(glassCol(paint))}},
+    vertexShader:`varying vec3 vN,vEye;
+      void main(){
+        vN=normalMatrix*normal;
+        vec4 eye=modelViewMatrix*vec4(position,1.);
+        vEye=-eye.xyz;
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`varying vec3 vN,vEye;
+      uniform float uDither; uniform vec3 tint;
+      layout(location=1) out highp vec4 gGlow;
+      void main(){
+        vec3 n=normalize(vN), e=normalize(vEye), r=reflect(-e,n);
+        float rim=pow(1.-max(0.,dot(n,e)),2.);
+        vec3 c=mix(vec3(.045,.09,.15),tint,.47*smoothstep(.15,.94,r.y));
+        c+=vec3(.6,.78,.98)*(.48*rim+.37*exp(-abs(r.y-.27)*21.));
+        c+=vec3(1.,.94,.8)*pow(max(0.,dot(r,normalize(vec3(.49,.65,.63)))),53.);
+        gl_FragColor=vec4(c,min(1.,uDither*2.83+rim*.35));
+        gGlow=vec4(0.);
+      }`
+  });
+  const dome=new THREE.SphereGeometry(1,40,24);
+  dome.scale(1.36*s,1.67*s,3.77*s); dome.translate(0,1.67*s,4.23*s);
+  const glass=inCanopy(new THREE.Mesh(dome,glassMat));
+  const sill=new THREE.TorusGeometry(1,.07,8,52);
+  sill.rotateX(Math.PI/2); sill.scale(1.39*s,s,3.75*s); sill.translate(0,1.77*s,4.23*s);
+  const count=sill.attributes.position.count;
+  sill.setAttribute('color',new THREE.BufferAttribute(new Float32Array(3*count).fill(.18),3));
+  sill.setAttribute('aEmi',new THREE.BufferAttribute(new Float32Array(count),1));
+  inCanopy(new THREE.Mesh(sill,mat));
   // lights: red to port, green to starboard, a white strobe on the spine
   const lmat = voxMaterial({ unlit: true, fogAmt: 0.3 });
   const crack = hide(inCanopy(sunlanceCrack().mesh(lmat, s)));
@@ -619,7 +650,8 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
   const lamp = (col: number, size: number) => new THREE.Mesh(new VoxModel().box(0, 0, 0, size, size, size, col, true, false).geometry(s), lmat);
   const e = wingAt(WING.n - 1);
   const navL = lamp(C.red, 0.7), navR = lamp(C.green, 0.7), strobe = lamp(C.pale, 0.6);
-  navL.position.set((e.x + 0.3) * s, 1.7 * s, (e.zc - 0.6) * s); navR.position.set(-(e.x + 0.3) * s, 1.7 * s, (e.zc - 0.6) * s);
+  navL.position.set(11.87*s,-.18*s,-6.03*s); navR.position.set(-11.87*s,-.18*s,-6.03*s);
+  navL.scale.setScalar(.58); navR.scale.setScalar(.58);
   L.g.add(navL); R.g.add(navR);
   strobe.position.set(0, 2.4 * s, -8 * s); tilt.add(strobe);
   const land = hide(landingLamps().mesh(lmat, s)); tilt.add(land);
@@ -640,7 +672,8 @@ export function buildSunlance(paint: Paint = 'white', fit: Fit = NO_FIT): Sunlan
   const flameGeo=flame.geometry, coreGeo=core.geometry;
   const mk = (g: THREE.BufferGeometry, x: number) => { const f = new THREE.Mesh(g, g === flameGeo ? flame.material : g===coreGeo ? core.material : emat); f.position.set(x * s, 0, -12.3 * s); tilt.add(f); return f; };
   const flameL = mk(flameGeo, 2.7), flameR = mk(flameGeo, -2.7), coreL = mk(coreGeo, 2.7), coreR = mk(coreGeo, -2.7);
-  const burnGeo = burnerCone().geometry(1);
+  flameL.add(nozzleLight()); flameR.add(nozzleLight());
+  const burnGeo = flameGeo;
   const burnL = hide(mk(burnGeo, 2.7)), burnR = hide(mk(burnGeo, -2.7));
   // moving parts (S6): air brakes on the engine cheeks, vanes at the nozzles, canards by the nose, the gear
   const bg = P(airBrake()).geometry(s), brakeL = new THREE.Mesh(bg, mat), brakeR = new THREE.Mesh(bg, mat);

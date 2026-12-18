@@ -280,10 +280,16 @@ if (!only.length || only.includes('frame') || only.includes('look')) {
   await p.evaluate(() => { const P = window.__palax; P.world.god = true; P.game.setView(0); });
   await p.waitForTimeout(700);
   const dist = () => p.evaluate(() => { const P = window.__palax, g = P.game; return { view: g.settings.view, d: +g.cam.position.distanceTo(P.world.flight.pos).toFixed(1), seat: g.cockpit, fov: Math.round(g.cam.fov), note: P.world.notice }; });
+  const changeView = async () => {
+    // A slow software renderer can take longer than a short press to present a frame.
+    const frame = () => p.evaluate(() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await p.keyboard.down('KeyV'); await frame();
+    await p.keyboard.up('KeyV'); await frame();
+  };
   const v0 = await dist();
-  await p.keyboard.down('KeyV'); await p.waitForTimeout(350); await p.keyboard.up('KeyV'); await p.waitForTimeout(700);
+  await changeView();
   const v1 = await dist();
-  await p.keyboard.down('KeyV'); await p.waitForTimeout(350); await p.keyboard.up('KeyV'); await p.waitForTimeout(700);
+  await changeView();
   const v2 = await dist();
   check('V steps through three camera views: chase, further back, and the cockpit', v0.view === 0 && v1.view === 1 && v2.view === 2 && v1.d > v0.d * 1.4 && v2.d < 6 && v2.seat && !v0.seat && !v1.seat && /COCKPIT/.test(v2.note), JSON.stringify({ v0, v1, v2 }));
   const seat = await p.evaluate(async () => { const P = window.__palax, g = P.game, w = P.world; await new Promise((r) => requestAnimationFrame(()=>requestAnimationFrame(r))); const o = { vis: w.rig.root.visible }; w.playerAlive = false; await new Promise((r) => requestAnimationFrame(()=>requestAnimationFrame(r))); o.dead = g.cockpit; w.playerAlive = true; return o; });
@@ -304,7 +310,7 @@ if (!only.length || only.includes('frame') || only.includes('look')) {
   });
   check('ink outlines: the ship is marked for a dark outline, the scenery is not, and Settings turns the lines off and on', ink.inked > 150 && ink.plain > ink.inked * 4 && ink.ship > 3 && ink.on === 1 && ink.off === 0 && ink.back === 1 && Math.abs(ink.px[0] - 1) < 1e-6 && Math.abs(ink.px[1] - 1) < 1e-6, JSON.stringify(ink));
   const pal = await p.evaluate(() => { const g = window.__palax.game, o = {}; for (const id of ['koran', 'velta', 'draxis', 'nexus', 'lyria']) { g.level = id; const pl = g.world.def.id === id ? g.world.def.theme.palette : null; o[id] = pl ? [pl.length, new Set(pl).size] : null; } g.level = 'koran'; return { o, uni: g.px.post.uniforms.uPal.value.length, spread: g.px.post.uniforms.uSpread.value }; });
-  check('each picture is snapped to 48 colours, none of them twice, with lighter dithering than before', pal.uni === 48 && pal.o.koran[0] === 48 && pal.o.koran[1] === 48 && pal.spread < 0.05, JSON.stringify(pal));
+  check('the original 48 distinct art palette entries are available to the renderer', pal.uni === 48 && pal.o.koran[0] === 48 && pal.o.koran[1] === 48 && pal.spread < 0.05, JSON.stringify(pal));
   const size0 = await p.evaluate(() => [window.__palax.game.px.w, window.__palax.game.px.h]);
   await p.close();
   // the default picture, on a page that is not a test page, with nothing saved; and an older save moved up once
@@ -317,7 +323,7 @@ if (!only.length || only.includes('frame') || only.includes('look')) {
   await q.evaluate(() => { localStorage.setItem('palax2-settings-v1', JSON.stringify({ res: 0, upIsUp: true, sharp: true })); }); await q.reload(); await q.waitForTimeout(1500);
   const d2 = await q.evaluate(() => document.getElementById('gl').width);
   await c2.close();
-  check('the picture is 1216 x 660 unless the player chose otherwise: new players, and an older save once; a choice made since is kept', d0.join() === '1216,660,1216' && d1[0] === 1216 && d1[1] === true && d2 === 456 && size0.join() === '456,248', JSON.stringify({ d0, d1, d2, size0 }));
+  check('the picture is 1216 x 660 unless the player chose otherwise: new players, and an older save once; a choice made since is kept', d0.join() === '1216,660,1216' && d1[0] === 1216 && d1[1] === true && d2 === 912 && size0.join() === '456,248', JSON.stringify({ d0, d1, d2, size0 }));
   const r3 = await open('?test&res=3'); const big = await r3.evaluate(() => { const g = window.__palax.game; return [g.px.w, g.px.h, g.hud.w]; }); await r3.close();
   check('Settings offers a sharper 760 x 412 as well', big.join() === '760,412,760', big.join());
 }

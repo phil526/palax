@@ -83,7 +83,7 @@ export class PixelRenderer {
     this.w = w; this.h = h;
     this.rt.dispose();
     // Keep original logical units for reticles, controller navigation and touch hit boxes.
-    const factor = w >= 608 ? 2 : 1;
+    const factor = 2;
     this.rt = this.makeTarget(w * factor, h * factor, this.glow ? 2 : 1);
     this.refl.dispose(); this.refl = this.makeTarget(Math.round(w / 2), Math.round(h / 2)); shared.uRefl.value = this.refl.texture;
     shared.uRes.value.set(w * factor, h * factor); this.post.uniforms.uAspect.value = w / h;
@@ -170,6 +170,10 @@ export class PixelRenderer {
 
   // `plain`: a picture with none of the world's extras (the model viewer, the model sheet).
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, plain = false): void {
+    // Cull distant chunks already hidden by the atmosphere. Keep the
+    // camera's original projection for the input and targeting code.
+    const far=cam.far;
+    if(!plain){cam.far=Math.min(far,shared.uFogFar.value+360);cam.updateProjectionMatrix();}
     cam.updateMatrixWorld();
     if (this.sky.parent !== scene) scene.add(this.sky);
     this.passes.shadow = 0; this.passes.mirror = 0;
@@ -181,6 +185,7 @@ export class PixelRenderer {
     this.aimSky(cam);
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(scene, cam);
+    if(!plain){cam.far=far;cam.updateProjectionMatrix();}
     this.tris = this.renderer.info.render.triangles; this.calls = this.renderer.info.render.calls;
     this.renderer.setRenderTarget(null);
     const pu = this.post.uniforms;

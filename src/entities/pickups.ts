@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { C } from '../palette';
 import { wingDroneModel } from './sunlance';
 import { VoxModel } from '../render/voxel';
@@ -143,14 +144,11 @@ export function pickupModel(kind: PickupKind): VoxModel {
 export const WING_SCALE = 0.62;
 const wingDrone = wingDroneModel;
 
-// Score ring: a chunky gold hoop, flown through along Z.
+// Score ring: the glowing core and the polished outer hoop share the original radius.
 export const RING_RADIUS = 14;
 export function scoreRing(): VoxModel {
-  const m = new VoxModel(), n = 16, r = RING_RADIUS;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const x = Math.round(Math.cos(a) * r), y = Math.round(Math.sin(a) * r);
-    m.box(x, y, 0, 3, 3, 2, i % 2 ? C.amber : C.yellow, true, false);
-  }
+  const m=new VoxModel();
+  m.shape(new THREE.TorusGeometry(RING_RADIUS,1.16,12,64),0,C.amber,true);
+  m.shape(new THREE.TorusGeometry(RING_RADIUS+1.65,.24,8,64),0,C.yellow,true);
   return m;
 }

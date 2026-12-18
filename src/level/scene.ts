@@ -188,9 +188,15 @@ export class Scenery {
   }
 
   protected commit(m: VoxModel, rock = false, mat?: THREE.Material): void {
-    if (!m.boxes.length) return;
+    if (!m.boxes.length && !m.shapes.length) return;
+    if (!NOW) for(const shape of m.shapes) shape.z=far(shape.z);
     if (!NOW) for (const b of m.boxes) b.z = far(b.z); // each box goes to where its middle lies now
-    const mesh = m.mesh(mat ?? (rock ? this.rockMat : this.mat), 1);
+    const mesh = m.mesh(mat ?? (rock ? this.rockMat : this.mat), 1, rock);
+    if(rock){
+      const bank=new Float32Array(mesh.geometry.attributes.position.count*2);
+      bank.fill(1000);
+      mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(bank,2));
+    }
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
     for (const b of m.boxes) {
@@ -240,12 +246,29 @@ export class Scenery {
     const kk = Math.pow(Math.min(0.9, (LANE + 26) / half), pow);
     top = Math.max(top, 34 + (CLEAR - 34 + thick) / (1 - kk));
     const yAt = (k: number) => f + 34 + (top - 34) * (1 - Math.pow(Math.abs(k), pow));
-    for (let i = 0; i < n; i++) {
-      const k0 = (i / n) * 2 - 1, k1 = ((i + 1) / n) * 2 - 1, ya = yAt(k0), yb = yAt(k1), y = (ya + yb) / 2, h = thick + Math.abs(ya - yb);
-      const x = p.cx + ((k0 + k1) / 2) * half, w = (half * 2) / n + 0.6;
-      m.box(x, y, z, w, h, depth, col, false, false);
-      if (cap >= 0) m.box(x, y + h / 2 + 0.8, z, w, 1.8, depth * 0.8, cap, false, false);
-      if (under >= 0 && i % 2 === 0) m.box(x, y - h / 2 - 0.6, z, w * 0.5, 1.4, depth * 0.5, under, false, false);
+    // Follow the same clearance curve with an elliptical cross-section.
+    // Join each section to its neighbours so there are no steps at the shoulders.
+    const radial=16, segments=n*3;
+    const positions:number[]=[], indices:number[]=[];
+    for(let j=0;j<=segments;j++){
+      const k=j/segments*2-1, y=yAt(k)-58*Math.pow(Math.abs(k),32);
+      for(let i=0;i<radial;i++){
+        const angle=i*Math.PI*2/radial;
+        const v=j*radial+i, w=j*radial+(i+1)%radial;
+        const rise=Math.cos(angle);
+        positions.push(p.cx+k*half, y+rise*(thick*.5+Math.max(rise,0)*1.8),Math.sin(angle)*depth*.5);
+        if(j<segments)indices.push(v,w,v+radial,w,w+radial,v+radial);
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);
+    geo.computeVertexNormals();m.shape(geo,z,col);
+    const c=new THREE.Color();
+    for(let i=0;i<positions.length/3;i++){
+      const h=Math.cos(i%radial*Math.PI*2/radial), stripe=Math.sin(i*.18);
+      c.set(h>.62+.09*stripe && cap>=0?cap:h<-.8 && under>=0?under:col);
+      c.multiplyScalar(.91+.065*stripe+.045*Math.sin(i*.73));
+      geo.attributes.color.setXYZ(i,c.r,c.g,c.b);
     }
   }
   // Height of the underside of such an arch above the floor at k (-1 wall, 0 middle, 1 wall).
