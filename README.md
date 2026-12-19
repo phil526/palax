@@ -54,7 +54,7 @@ For a release build, run `npm run build` and serve the complete `dist/` director
 
 | Action | Keyboard and mouse | Controller | Touch |
 | --- | --- | --- | --- |
-| Move and aim, up is up | Mouse, or arrow keys | Left stick or D-pad | Left stick |
+| Move and aim, up climbs by default | Mouse, or arrow keys | Left stick or D-pad | Left stick |
 | Bank and slide (roll in free flight) | A / D | Right stick | R< and R> |
 | Brake, to line up a shot | S | LB | BRK |
 | Faster / boost | W / Shift | RB boosts | BST |
@@ -70,7 +70,7 @@ For a release build, run `npm run build` and serve the complete `dist/` director
 | Restart | Hold R | Pause menu | Pause menu |
 
 
-Controls and Settings support remapping, inverted axes, touch, controllers and camera changes. Switch between chase, far and cockpit with **V**. Change paint and fit upgrades between sorties. The 2.0 save slot is separate from First Flight, so a new pilot starts on Koran.
+From the main or pause menu, choose **Settings → Invert Vertical**. Turn it on to pull down to climb and push up to dive with a mouse, arrow keys, controller or touch controls. With it off, pushing up makes the ship climb. The two rows below let you set mouse and stick directions separately. If they differ, the first row shows **Custom**. Changes save automatically during normal play. Boss practice uses temporary settings. Switch between chase, far and cockpit with **V**. Change paint and fit upgrades between sorties. The 2.0 save slot is separate from First Flight, so a new pilot starts on Koran.
 
 ## Presentation
 
@@ -91,6 +91,7 @@ npm install --no-save --package-lock=false playwright
 export CHROMIUM_PATH=/usr/bin/chromium
 node scripts/e2e.mjs http://localhost:4173/
 node scripts/e2e-fleet.mjs http://localhost:4173/
+node scripts/e2e-vertical.mjs http://localhost:4173/
 node scripts/e2e-koran-combat.mjs http://localhost:4173/
 node scripts/e2e-koran-life.mjs http://localhost:4173/
 node scripts/e2e-practice.mjs http://localhost:4173/

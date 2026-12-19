@@ -602,7 +602,16 @@ class Game {
       left: () => { set(Math.max(min, +(get() - step).toFixed(2))); this.applySettings(); },
       right: () => { set(Math.min(max, +(get() + step).toFixed(2))); this.applySettings(); },
     });
+    // Use the existing device preferences so previously saved mixed controls stay intact.
+    const vertical = () => s.stickFlight !== s.mouseInvert ? 'CUSTOM' : s.stickFlight ? 'ON' : 'OFF';
+    const toggleVertical = () => {
+      const inverted = !(s.stickFlight && s.mouseInvert);
+      s.stickFlight = inverted;
+      s.mouseInvert = inverted;
+      this.applySettings();
+    };
     return new Menu('SETTINGS', [
+      { label: () => 'INVERT VERTICAL'.padEnd(19, ' ') + vertical(), left: toggleVertical, right: toggleVertical },
       tog('STICK AND ARROWS', () => !s.stickFlight, (v) => (s.stickFlight = !v), 'UP = CLIMB', 'DOWN = CLIMB'),
       tog('MOUSE UP / DOWN', () => !s.mouseInvert, (v) => (s.mouseInvert = !v), 'MOUSE UP = CLIMB', 'MOUSE DOWN = CLIMB'),
       tog('LEFT / RIGHT', () => !s.invertX, (v) => (s.invertX = !v), 'NORMAL', 'REVERSED'),
