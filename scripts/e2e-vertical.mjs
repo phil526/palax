@@ -52,9 +52,20 @@ try {
       i.centreCursor();
       return [keyboard, pad, dpad, touch, mouse];
     });
+  const openSettings = async (key) => {
+    // The public build includes an extra link back to the arcade.
+    for (let step = 0; step < 10; step++) {
+      const selected = await p.evaluate(() => {
+        const m = window.__palax.game.menu;
+        return m.items[m.sel].label();
+      });
+      if (selected === 'SETTINGS') return press('Enter');
+      await press(key);
+    }
+    assert.fail('Settings menu item missing');
+  };
   await load();
-  await press('ArrowUp');
-  await press('Enter');
+  await openSettings('ArrowUp');
   assert.deepEqual(await state(), ['INVERT VERTICAL', 'OFF']);
   assert.deepEqual(await read(), [1, 1, 1, 1, 1]);
   await press('ArrowRight');
@@ -67,8 +78,7 @@ try {
     g.pause();
     window.tick();
   });
-  for (let i = 0; i < 3; i++) await press('ArrowDown');
-  await press('Enter');
+  await openSettings('ArrowDown');
   assert.deepEqual(await state(), ['INVERT VERTICAL', 'ON']);
   await press('ArrowDown');
   await press('ArrowLeft');
