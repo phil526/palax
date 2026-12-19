@@ -1,3 +1,5 @@
+import { displayHull } from './fleet';
+import type { LevelId } from '../level/level';
 import * as THREE from 'three';
 import { C } from '../palette';
 import { VoxModel } from '../render/voxel';
@@ -305,18 +307,13 @@ export function pickupBomb(): VoxModel {
 }
 
 // Every ship model by name, for the developer model sheet (?test, __palax.sheet).
-export function modelByName(name: string): THREE.Object3D | null {
+export function modelByName(name: string, world: LevelId = 'koran'): THREE.Object3D | null {
+  const aircraft = displayHull(name, world);
+  if (aircraft) return aircraft;
   const mat = voxMaterial({ ink: true });
   const one = (m: VoxModel, sc: number) => m.mesh(mat, sc);
   switch (name) {
     case 'sunlance': { const r = buildSunlance(); for (const m of r.fine) m.visible = true; return r.root; } // the close-up detail is shown (0.24)
-    case 'razorwing': return one(razorwing(), RAZOR_SCALE);
-    case 'drone': return one(hunterDrone(), DRONE_SCALE);
-    case 'sandsting': return one(sandsting(), SANDSTING_SCALE);
-    case 'shielder': return one(shieldDrone(), SHIELDER_SCALE);
-    case 'skiff': return one(sandSkiff(), SKIFF_SCALE);
-    case 'gunship': return one(gunship(), GUNSHIP_SCALE);
-    case 'turret': { const g = new THREE.Group(); g.add(one(turretBase(), TURRET_SCALE)); const h = one(turretHead(), TURRET_SCALE); h.position.y = 4 * TURRET_SCALE; g.add(h); return g; }
     case 'nero': return one(nero(), 1);
     case 'pickupMissile': return one(pickupMissile(), 1.15);
     case 'pickupBomb': return one(pickupBomb(), 1.15);

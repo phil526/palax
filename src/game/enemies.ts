@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { ARENA, ENEMY, EnemyStats, LEADER } from '../config';
 import { C, V } from '../palette';
-import { PHASE_SCALE, SCYTHE_SCALE, phaseHunter, scythe } from '../entities/factions';
+import { hull, fragments, fleetMaterial, barrier, shields } from '../entities/fleet';
 import type { BoltRenderer } from '../render/effects';
-import { DRONE_SCALE, GUNSHIP_SCALE, RAZOR_SCALE, SANDSTING_SCALE, SHIELDER_SCALE, SKIFF_SCALE, TURRET_SCALE, gunship, hunterDrone, razorwing, sandSkiff, sandsting, shieldDrone, turretBase, turretHead } from '../entities/models';
+import { TURRET_SCALE } from '../entities/models';
 import { voxMaterial } from '../render/materials';
-import { VoxModel } from '../render/voxel';
 import { D2R, Target, clamp, ease, faceAlong, rand, turnToward } from './types';
 import { FEEL, FIRE, MOVE } from '../config';
 import { ROOM } from '../level/far';
@@ -24,30 +23,6 @@ export type Entry = 'side' | 'top' | 'rise' | 'ground' | 'arc';
 // how far round its place it circles on the way in (radians, either way), and how far ahead it starts, as a share of
 // the distance it will hold. That share is never above 1: it never starts beyond its place and comes back at the ship.
 export interface EntryHow { a: number; sweep: number; near: number }
-
-type Build = () => VoxModel;
-const geoCache = new Map<string, { geo: THREE.BufferGeometry; colours: number[] }>();
-function geo(key: string, build: Build, scale: number) {
-  let g = geoCache.get(key);
-  if (!g) { const m = build(); g = { geo: m.geometry(scale), colours: m.colours() }; geoCache.set(key, g); }
-  return g;
-}
-// The same model after taking damage: the outer part of one wing (or one side) is gone and plates
-// are scorched; at the second stage more is missing on both sides.
-export function damaged(m: VoxModel, stage: number): VoxModel {
-  const o = new VoxModel();
-  let maxX = 0; for (const b of m.boxes) maxX = Math.max(maxX, Math.abs(b.x) + b.w / 2);
-  m.boxes.forEach((b, i) => {
-    const h = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1;
-    if (b.x - b.w / 2 > maxX * (stage > 1 ? 0.4 : 0.58)) return;
-    if (stage > 1 && b.x + b.w / 2 < -maxX * 0.72) return;
-    let col = b.col, emi = b.emi;
-    if (!b.emi && h < (stage > 1 ? 0.36 : 0.18)) col = h < 0.09 ? C.shadow : C.smoke; // scorched
-    else if (b.emi && stage > 1 && h < 0.5) { col = C.shadow; emi = false; } // lamps out
-    o.boxes.push({ ...b, col, emi });
-  });
-  return o;
-}
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), des = new THREE.Vector3();
 const muzzle = new THREE.Vector3(), carry = new THREE.Vector3(); // shoot() keeps its own, as callers pass the shared ones in
@@ -99,7 +74,9 @@ export class Enemy implements Target {
   size = 1; // drawn and hit this much bigger than the model (formation enemies sit a long way off)
   // damage states: 0 whole, 1 smoking with a piece gone, 2 burning
   stage = 0; private smokeT = 0;
-  private body: THREE.Mesh; private gk: string; private gb: Build; private gs: number;
+  private body: THREE.Mesh;
+  private distant = false;
+  private barrier: THREE.Mesh | null = null;
   // after the killing shot some go down as a burning wreck before they blow up
   wreck = 0; private wt = 0; private wSide = 1;
   // Scythe: 0 waiting, 1 charging (a thin red line shows where the beam will go), 2 firing
@@ -109,37 +86,24 @@ export class Enemy implements Target {
   cloakS = 0; cloakT = 0; cloaked = false; private shots = 0;
   private shotCol: number | null = null; // a faction's own colour of fire
 
-  // A turret that belongs to something bigger wears that thing's colours: the same shapes, drawn by other builders.
-  reskin(key: string, base: Build, head: Build): void {
-    if (this.kind !== 'turret' || !this.head) return;
-    const b = geo(key + 'b', base, TURRET_SCALE), h = geo(key + 'h', head, TURRET_SCALE);
-    (this.group.children[0] as THREE.Mesh).geometry = b.geo; this.head.geometry = h.geo;
-    this.colours = h.colours; this.gk = key + 'h'; this.gb = head;
-  }
   constructor(public kind: EnemyKind, public enc: number, private w: World) {
     const sk = w.def.skins[kind];
     this.stats = sk ? { ...ENEMY[kind], name: sk.name } : ENEMY[kind];
     this.hp = this.maxHp = this.stats.hp; this.radius = this.stats.radius; this.name = this.stats.name;
-    this.mat = voxMaterial({ ink: true });
+    this.mat = fleetMaterial();
     this.shotCol = sk?.shot ?? (kind === 'phase' ? V.violetHi : null);
+    this.colours = fragments(w.def.id);
+    this.body = new THREE.Mesh(hull(kind, w.def.id), this.mat);
     if (kind === 'turret') {
-      const b = geo(sk ? sk.key + 'b' : 'tb', sk ? sk.build : turretBase, TURRET_SCALE), h = geo(sk ? sk.key + 'h' : 'th', sk?.head ?? turretHead, TURRET_SCALE);
-      this.group.add(new THREE.Mesh(b.geo, this.mat));
-      this.head = new THREE.Mesh(h.geo, this.mat);
+      this.group.add(new THREE.Mesh(hull('foot', w.def.id), this.mat));
+      this.head = this.body;
       this.head.position.y = 4 * TURRET_SCALE;
-      this.group.add(this.head);
-      this.colours = h.colours;
-      this.body = this.head; this.gk = sk ? sk.key + 'h' : 'th'; this.gb = sk?.head ?? turretHead; this.gs = TURRET_SCALE;
-    } else {
-      const [key, build, scale]: [string, Build, number] = sk ? [sk.key, sk.build, sk.scale] : kind === 'razorwing' ? ['rz', razorwing, RAZOR_SCALE] : kind === 'sandsting' ? ['ss', sandsting, SANDSTING_SCALE]
-        : kind === 'gunship' ? ['gs', gunship, GUNSHIP_SCALE] : kind === 'shielder' ? ['sh', shieldDrone, SHIELDER_SCALE]
-        : kind === 'skiff' ? ['sk', sandSkiff, SKIFF_SCALE] : kind === 'scythe' ? ['sc', scythe, SCYTHE_SCALE] : kind === 'phase' ? ['ph', phaseHunter, PHASE_SCALE] : ['dr', hunterDrone, DRONE_SCALE];
-      const g = geo(key, build, scale);
-      this.body = new THREE.Mesh(g.geo, this.mat);
-      this.group.add(this.body);
-      this.colours = g.colours;
-      this.gk = key; this.gb = build; this.gs = scale;
     }
+    this.group.add(this.body);
+  }
+
+  private selectHull(): void {
+    if (!this.body.userData.castArmour) this.body.geometry = hull(this.kind, this.w.def.id, this.stage, this.distant);
   }
 
   // Pieces come off as the armour goes: at 60% and again at 30%.
@@ -147,7 +111,7 @@ export class Enemy implements Target {
     const f = this.hp / this.maxHp, st = f < 0.3 ? 2 : f < 0.6 ? 1 : 0;
     if (st <= this.stage) return;
     this.stage = st;
-    if (!this.body.userData.castArmour) this.body.geometry = geo(this.gk + st, () => damaged(this.gb(), st), this.gs).geo;
+    this.selectHull();
     const P = this.w.particles, p = this.pos, r = this.radius;
     for (let i = 0; i < 5 + st * 2; i++) {
       P.spawn({ x: p.x + rand(-r, r) * 0.6, y: p.y + rand(-r, r) * 0.4, z: p.z + rand(-r, r) * 0.6, vx: this.vel.x * 0.7 + rand(-34, 34), vy: this.vel.y * 0.7 + rand(-6, 30), vz: this.vel.z * 0.7 + rand(-34, 34), life: rand(0.8, 1.5), s0: rand(0.9, 1.3 + r * 0.16), s1: 0.5, c0: this.colours[i % this.colours.length], grav: 60, drag: 0.5, spin: rand(4, 13) });
@@ -183,8 +147,9 @@ export class Enemy implements Target {
     this.leader = true; this.wing = wing;
     this.stats = { ...this.stats, score: Math.round(this.stats.score * 1.5), name: this.stats.name + ' LEADER' }; this.name = this.stats.name;
     // a gold crest over its back so that it can be picked out of the formation
-    const r = this.stats.radius, m = new VoxModel(); m.box(0, r * 0.95, 0, r * 0.22, r * 0.5, r * 1.1, C.yellow, true, false); m.box(0, r * 1.3, -r * 0.2, r * 0.9, r * 0.2, r * 0.5, C.amber, true, false);
-    this.crest = m.mesh(voxMaterial({ unlit: true, fogAmt: 0.4, ink: true }), 1); this.group.add(this.crest);
+    this.crest = new THREE.Mesh(hull('crest'), voxMaterial({ unlit: true, fogAmt: 0.4, ink: true }));
+    this.crest.position.y = this.stats.radius * .8;
+    this.group.add(this.crest);
   }
   shake(sec: number, dir: number): void { this.shaken = sec; this.shakeDir = dir || 1; this.vol = 0; this.fireT = Math.max(this.fireT, sec + rand(0.2, 0.9)); this.beamS = 0; }
   heavy = false;
@@ -240,7 +205,7 @@ export class Enemy implements Target {
       // A stricken fighter loses thrust, even if it was pulling up in an evasive climb.
       if (this.w.combat && !huge) this.vel.y = Math.min(this.vel.y, 24);
       this.ahead = this.pos.z - this.w.flight.pos.z;
-      if (this.stage < 2) { this.stage = 2; this.body.geometry = geo(this.gk + 2, () => damaged(this.gb(), 2), this.gs).geo; }
+      if (this.stage < 2) { this.stage = 2; this.selectHull(); }
       (this.mat.uniforms.uFlashCol.value as THREE.Color).setHex(C.orange);
       this.w.particles.explosion(this.pos.x, this.pos.y, this.pos.z, huge ? 9 : 5, this.colours, this.vel.x, this.vel.y, this.vel.z);
       this.w.audio.explosion(false, this.pos); this.w.audio.spiral(this.pos);
@@ -304,6 +269,19 @@ export class Enemy implements Target {
   flinch = 0; flinches = 0; private flinchK = 0; private flinchDir = new THREE.Vector3(); private flinchSide = 1;
   update(dt: number): void {
     this.move(dt);
+    if (this.alive && this.kind !== 'turret') {
+      const range = (this.kind === 'gunship' ? 310 : 165) * this.size;
+      const far = this.pos.distanceToSquared(this.w.flight.pos) > (range * (this.distant ? .9 : 1.1)) ** 2;
+      if (far !== this.distant) { this.distant = far; this.selectHull(); }
+    }
+    if (this.shielded && !this.barrier) {
+      this.barrier = barrier(this.stats.radius * 1.52);
+      this.group.add(this.barrier);
+    }
+    if (this.barrier) {
+      this.barrier.visible = this.alive && this.shielded;
+      this.barrier.material = shields[this.shieldFlash > .3 ? 1 : 0];
+    }
     if (this.flinch <= 0) return;
     this.flinch = Math.max(0, this.flinch - dt);
     if (!this.alive || this.kind === 'turret') return;
@@ -646,7 +624,24 @@ export class Enemy implements Target {
 
   // Lines drawn for the Scythe's beam and its warning (between the bolt renderer's begin and end).
   drawFx(R: BoltRenderer): void {
-    if (this.kind !== 'scythe' || this.beamS === 0 || !this.alive) return;
+    if (!this.alive) return;
+    // Low thrust in formation, long exhaust plumes when the engines spool up on entry.
+    if (this.pos.distanceToSquared(this.w.flight.pos) < 540 ** 2 && this.w.def.id !== 'velta') {
+      const single = this.kind === 'sandsting', heavy = this.kind === 'gunship';
+      if (single || heavy || this.kind === 'razorwing' || (this.kind === 'drone' && this.stage === 0)) {
+        const length = this.size * (heavy ? 9 : this.state === 'enter' ? 8 : 4) * (1 + .19 * Math.sin(this.w.time * 29 + this.slot));
+        const col = single && this.w.def.id === 'koran' ? C.cyan : this.w.def.id === 'lyria' ? C.teal : C.orange;
+        const x = single || heavy ? 0 : this.kind === 'drone' ? 4.46 : 1.83;
+        const z = single ? 7.5 : heavy ? 18.9 : this.kind === 'drone' ? 4 : 6.61;
+        v2.set(0,0,-1).applyQuaternion(this.group.quaternion);
+        for (let i = 0; i < (x ? 2 : 1); i++) {
+          v1.set(i ? -x : x, .12, -z).multiplyScalar(this.size).applyQuaternion(this.group.quaternion)
+            .add(this.group.position).addScaledVector(v2, length * .36);
+          R.add(v1.x, v1.y, v1.z, v2, length, (heavy ? 3.1 : 1.08) * this.size, col);
+        }
+      }
+    }
+    if (this.kind !== 'scythe' || this.beamS === 0) return;
     const w = this.w, P = w.flight.pos, e = this.emit;
     v1.set(this.aim.x - e.x, this.aim.y - e.y, P.z - e.z); const gap = v1.length(); v1.divideScalar(gap || 1);
     const len = gap + 160, cx = e.x + v1.x * len / 2, cy = e.y + v1.y * len / 2, cz = e.z + v1.z * len / 2;

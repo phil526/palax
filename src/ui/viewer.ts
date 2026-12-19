@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { PHASE_SCALE, SCYTHE_SCALE, phaseHunter, scythe } from '../entities/factions';
 import { modelByName } from '../entities/models';
 import { makeBoss, Boss } from '../game/bosses';
 import type { World } from '../game/world';
 import type { LevelId } from '../level/level';
 import { LEVELS } from '../level/levels';
 import { C } from '../palette';
-import { flatMaterial, shared, voxMaterial } from '../render/materials';
+import { flatMaterial, shared } from '../render/materials';
 
 // The archive's model viewer: one ship or one of the giants, turning slowly against a dark
 // backdrop. Keys are 'ship:<name>:<world whose colours it is shown in>' and 'boss:<world>'.
@@ -40,9 +39,7 @@ export class Viewer {
     if (p[0] === 'boss') {
       const b = makeBoss(p[1] as LevelId, w); b.reset(true); this.boss = b;
       o = new THREE.Group(); o.add(b.group, ...b.extras);
-    } else if (p[1] === 'scythe') o = scythe().mesh(voxMaterial({ ink: true }), SCYTHE_SCALE);
-    else if (p[1] === 'phase') o = phaseHunter().mesh(voxMaterial({ ink: true }), PHASE_SCALE);
-    else o = modelByName(p[1]);
+    } else o = modelByName(p[1], Viewer.world(key));
     if (!o) return;
     // stand it on its own middle
     const box = new THREE.Box3().setFromObject(o), mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());

@@ -20,6 +20,18 @@ Keep firing while you pick a temporary weapon. Choose **1** or **2** on the keyb
 
 A roll just before impact can send a shot or missile back at an enemy. A perfect parry awards 250 points and restores a fifth of the boost tank. Near misses, rapid kills and streaks without damage earn extra points. Every three kills raise the multiplier by one, up to **10×**. Taking hull damage breaks the chain.
 
+The oasis has shaded riverbanks, drifting spray and jumping fish. Watch for sand plumes in the dry stretch beyond the river. The plants, animals and weather effects are scenery.
+
+## Enemy fleet
+
+Open **Archive** to turn the new models and see the engines and armor up close. Fighters, gunships, drones, skiffs and turrets across all five worlds share Blender meshes with faction finishes. Two levels of detail and two breakaway stages keep the moving formations readable.
+
+The editable collection is in [art/Jackal-Fleet.blend](art/Jackal-Fleet.blend). The procedural source is [art/fleet.py](art/fleet.py). Running the following command from the project root with Blender 4.3 recreates both the Blender file and the compact indexed meshes in `src/entities/fleet.bin`. Save manual edits to a separate file first. The web build embeds the meshes in the game.
+
+```sh
+blender -b --factory-startup -P art/fleet.py
+```
+
 ## Koran boss practice
 
 [Start a practice fight](https://www.trocaderoarcade.com/palax-2.0/?practice=koran) or append `?practice=koran` to your local game URL. Select **Boss Practice** to start. Practice uses your current controls, difficulty and equipment. It leaves campaign saves unchanged. **Exit to Menu** returns to normal play.
@@ -78,6 +90,7 @@ With a Chromium executable and Playwright available, run the checks against a lo
 npm install --no-save --package-lock=false playwright
 export CHROMIUM_PATH=/usr/bin/chromium
 node scripts/e2e.mjs http://localhost:4173/
+node scripts/e2e-fleet.mjs http://localhost:4173/
 node scripts/e2e-koran-combat.mjs http://localhost:4173/
 node scripts/e2e-koran-life.mjs http://localhost:4173/
 node scripts/e2e-practice.mjs http://localhost:4173/

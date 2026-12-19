@@ -74,6 +74,15 @@ export class Batch {
   ring(x: number, y: number, z: number, r: number, col: number, glow = 0, rx = 0) {
     this.shape(rim, x, y, z, r, r, r, col, glow, rx);
   }
+  spray(x: number,y: number,z: number,a: number,r: number,col: number) {
+    const c = Math.cos(a), s = Math.sin(a);
+    const k = this.vertex(x-c*r,y-.4*r,z-s*r,0x15432d);
+    this.vertex(x-.56*s*r,y-.13*r,z+.56*c*r,col);
+    this.vertex(x+.56*s*r,y-.23*r,z-.56*c*r,col);
+    this.vertex(x+c*r,y+.32*r,z+s*r,col);
+    this.vertex(x,y+.28*r,z,col);
+    this.i.push(k,k+1,k+4,k,k+4,k+2,k+4,k+1,k+3,k+2,k+4,k+3);
+  }
   leaf(angle: number, len: number, width: number, h: number, lift: number, drop: number, col: number) {
     let k = this.light.length;
     for (let j = 0; j <= 5; j++) {

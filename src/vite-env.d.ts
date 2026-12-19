@@ -3,3 +3,4 @@ declare module '*?worker&inline' {
   export default WorkerFactory;
 }
 declare module '*.woff2?inline' { const src: string; export default src; }
+declare module '*.bin?base64' { const src: string; export default src; }

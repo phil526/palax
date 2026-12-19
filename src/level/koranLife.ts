@@ -4,6 +4,7 @@ import { shared, voxMaterial } from '../render/materials';
 import { reliefTexture } from '../render/relief';
 import { routeAt } from './terrain';
 import { BOSS_POS, STORM } from './level';
+import { oasis } from './oasis';
 import { airMaterial } from './koranAir';
 import { Batch, black, steel, iron, ochre, gold, cream, blue, palm, glider, freighter, wagon } from './koranModels';
 
@@ -61,6 +62,7 @@ export class KoranLife {
     this.incidents();
     this.weather();
     this.pit();
+    oasis(w, this.place.bind(this), stream, track, this.splash.bind(this));
     this.debris.frustumCulled = false;
     this.debris.count = 0;
     this.finale.visible = false;
@@ -111,7 +113,7 @@ export class KoranLife {
       birds = glider();
     for (let start = 180; start < 7500; start += 450) {
       for (const tall of [true, false]) {
-        const grove = new T.InstancedMesh(tall ? trees : shrubs, this.vegetation, tall ? 35 : 105);
+        const grove = new T.InstancedMesh(tall ? trees : shrubs, this.vegetation, tall ? 20 : 74);
         let count = 0;
         for (let i = 0; i < grove.count; i++) {
           const z = start + 450 * this.random(),

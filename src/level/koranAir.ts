@@ -4,17 +4,47 @@ import { reliefTexture } from '../render/relief';
 
 // Transparent geometry uses the depth buffer, but leaves Palax's packed outline/depth
 // channel intact. Motion is continuous in world time, including when a sector is culled.
-export function airMaterial(effect: 'cascade' | 'front' | 'vortex' | 'wash') {
+export function airMaterial(effect: 'mist' | 'sun' | 'sand' | 'cascade' | 'front' | 'vortex' | 'wash') {
   const shaders = {
+    sun: `
+   vec2 q=vec2(uv.x+.0015*wp.z,uv.y);
+   float stripe=noise(vec2(q.x*.74-t*.012,.32+q.y*.014));
+   float fine=noise(vec2(q.x*3.6+t*.016,.36+q.y*.018));
+   float cloud=noise(q*.65+vec2(.044*t,.02*t));
+   float fade=smoothstep(0.,.38,uv.y)*(1.-smoothstep(.75,1.,uv.y));
+   fade*=smoothstep(0.,.22,uv.x)*(1.-smoothstep(.78,1.,uv.x));
+   alpha=fade*smoothstep(34.,160.,dist)*(.07+.30*smoothstep(.34,.74,stripe)*fine)*cloud;
+   col=vec3(1.,.81,.47);
+   bloom=vec3(.42,.28,.15);
+   `,
+   mist: `
+   vec2 v=uv*vec2(1.,.42);
+   float curl=noise(v+vec2(wp.z*.001-.036*t,-t*.024));
+   float grain=noise(v*2.65+curl*.13+vec2(-.11*t,.03*t));
+   float r=length((uv-.5)*vec2(1.93,2.4));
+   alpha=(1.-smoothstep(.12,1.,r+.45*(.5-grain)))*smoothstep(.14,.83,curl)*.56*smoothstep(12.,71.,dist);
+   col=mix(vec3(.3,.63,.66),vec3(.94,1.,.96),grain);
+   `,
+   sand: `
+   float billow=noise(uv*vec2(.87,.62)-vec2(t*.095,.038*t));
+   float gust=noise(uv*vec2(2.,1.32)+billow*.21-vec2(.23*t,.016*t));
+   float r=length((uv-.5)*vec2(2.,2.14));
+   alpha=(1.-smoothstep(.17,1.,r+.48*(.5-gust)))*smoothstep(.17,.8,billow)*.62*smoothstep(24.,120.,dist);
+   col=mix(vec3(.4,.14,.052),vec3(1.,.69,.38),gust);
+   `,
     cascade: `
    float fall=uv.y;
+   float threads=noise(vec2(uv.x*4.3,fall*.34-t*.38));
    float grain=noise(vec2(uv.x*1.8,fall*.49-t*.32));
    float strand=noise(vec2(uv.x*6.,fall*.7-t*.42));
    float edge=abs(uv.x-.5)*2.+.25*grain;
    float mist=smoothstep(.66,1.,fall);
    alpha=(1.-smoothstep(.69,.97,edge))*(.66+.32*strand)*smoothstep(.0,.035,fall);
    col=mix(vec3(.075,.53,.61),vec3(.96,1.,.95),clamp(.63*grain+.46*strand+.58*mist+.14*sin(78.*uv.x+grain),0.,1.));
+   col*=.69+.46*threads;
    col+=vec3(.28,.22,.13)*smoothstep(.62,.8,strand);
+   col=mix(col,vec3(.9,1.,1.),mist*.55);
+   alpha*=.7+.3*smoothstep(.09,.62,threads);
    bloom=col*.15;
  `,
     front: `

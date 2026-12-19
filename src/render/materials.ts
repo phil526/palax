@@ -171,7 +171,7 @@ vec3 applyFog(vec3 c, vec3 wp, float amount){
 `;
 
 const VOX_VERT = /* glsl */ `
-#ifdef SALVAGE
+#if defined(SALVAGE) || defined(FLEET)
 varying vec3 vPlate;
 #endif
 attribute float aEmi;
@@ -191,7 +191,7 @@ void main(){
   #endif
   wp = modelMatrix * wp;
   vN = normalize(mat3(modelMatrix) * n);
-  #ifdef SALVAGE
+  #if defined(SALVAGE) || defined(FLEET)
   vPlate=position;
   #endif
   vW = wp.xyz; vCol = c; vEmi = aEmi; vEdge = uv;
@@ -203,10 +203,10 @@ ${COMMON}
 #ifdef SUNLANCE
 uniform sampler2D uLivery;
 #endif
-#if defined(SUNLANCE) || defined(SALVAGE)
+#if defined(SUNLANCE) || defined(SALVAGE) || defined(FLEET)
 uniform sampler2D uHorizon;
 #endif
-#ifdef SALVAGE
+#if defined(SALVAGE) || defined(FLEET)
 varying vec3 vPlate;
 uniform sampler2D uWear;
 #endif
@@ -222,6 +222,23 @@ void main(){
   if(dot(n,cameraPosition-vW)<0.)n=-n;
   float emi = max(vEmi, uUnlit);
   vec3 paint=vCol;
+  #ifdef FLEET
+  // Lock the grain and the angled panel joints to the local fuselage.
+  vec2 panel=vec2(abs(vPlate.x)+.19*vPlate.y,vPlate.z-.34*vPlate.y);
+  vec4 patina=texture2D(uWear,panel*vec2(.172,.057));
+  vec2 grid=vec2(panel.x*.52+.08*panel.y,(panel.y+.41*panel.x)*.35);
+  vec2 gap=abs(fract(grid)-.5);
+  vec2 filterWidth=max(fwidth(grid),vec2(.0001));
+  vec2 joint=(1.-smoothstep(vec2(.001),.009+filterWidth,gap))*.017/(.017+filterWidth);
+  float weather=(1.-step(.96,vEdge.x))*(1.-emi);
+  float scuff=smoothstep(.68,.93,patina.r)*smoothstep(.3,.81,patina.a);
+  float shells=max(joint.x,joint.y);
+  float dotLine=length((gap-vec2(.038,.043))*vec2(1.,.67));
+  float bolt=(1.-smoothstep(.008,.019+filterWidth.x,dotLine))*.017/(filterWidth.x+.017);
+  paint*=1.+weather*(.31*(patina.r-.58)-.72*shells-.82*bolt);
+  paint=mix(paint,vec3(.59,.54,.47),.44*weather*scuff);
+  n=normalize(n+(patina.gba-.5)*weather*.049);
+  #endif
   #ifdef SALVAGE
   // Lines of fasteners, windblown grit and chips, locked to each moving part.
   vec2 p = vPlate.xy + vec2(.66,.39)*vPlate.z;
@@ -272,11 +289,21 @@ void main(){
   #ifndef LANDSCAPE
   col += (1.-emi)*(.13*gloss+vec3(.05,.07,.11)*sky);
   #endif
-  #if defined(SUNLANCE) || defined(SALVAGE)
+  #if defined(SUNLANCE) || defined(SALVAGE) || defined(FLEET)
   vec2 env=vec2(.5-atan(reflection.x,reflection.z)/3.14159,.355+asin(clamp(reflection.y,-1.,1.))*.93);
   vec3 skyLight=textureLod(uHorizon,env,4.).rgb;
   float metal=1.-smoothstep(.22,.8,paint.r);
   col=col*(.86-.08*metal)+(.085+.18*gloss+.13*metal)*skyLight*(1.-emi);
+  #endif
+  #ifdef FLEET
+  // Reflections change with the canyon skyline, bank angle and paint finish.
+  float glassMask=step(.96,vEdge.x);
+  vec3 clearcoat=textureLod(uHorizon,env,mix(3.,.7,glassMask)).rgb;
+  float hot=max(dot(reflection,uLight),0.);
+  vec3 glint=vec3(1.,.87,.69)*(pow(hot,94.)*.58+pow(hot,15.)*.115);
+  col=mix(col,col*.89+clearcoat*(.021+.24*vEdge.y)+glint,1.-emi);
+  col=mix(col,paint*.63+clearcoat*(.45+.43*gloss)+glint*1.24,glassMask);
+  col+=vCol*emi*(.28+.19*sin(9.*uTime+dot(vW,vec3(.063))));
   #endif
   #ifdef SALVAGE
   col*=mix(.78,1.,smoothstep(-.12,.65,n.y)+emi*.22);
@@ -401,10 +428,19 @@ export function terrainMaterial(): THREE.ShaderMaterial {
           float grit=texture2D(uRelief,q*.072+flatMap.gb*.036).r;
           float wind=sin(vW.z*1.7+vW.x*.46+flatMap.r*7.+grain*.9);
           sand*=.71+.27*flatMap.r+.29*grit+.047*wind*(1.-smoothstep(60.,310.,distance(vW,cameraPosition)));
+          // Dark mineral stains below the rim, damp moss and sand at water level.
+          float grooves=smoothstep(.23,.72,texture2D(uRelief,vec2(wall.x*.016+bed*.012,wall.y*.002)).r);
+          sandstone*=mix(vec3(.55,.47,.48),vec3(1.,.92,.89),grooves);
+          float damp=(1.-smoothstep(4.,89.,vBank.y+24.*chip))*smoothstep(120.,330.,vW.z)*(1.-smoothstep(7130.,7700.,vW.z));
+          float scrub=smoothstep(.36,.76,field.r*.56+.35*broad+grain*.21+.12*cuts)*damp;
+          sandstone=mix(sandstone,vec3(.08,.143,.044)*(1.+grain),scrub*.8);
           base=mix(sandstone,sand,topMix);
           if(vBank.y<18.){
             float bank=abs(vBank.x+6.*sin(vW.z*.027)+3.*grain)-(41.+16.*broad);
-            base*=mix(vec3(.60,.66,.65),vec3(1.),smoothstep(-1.,8.,bank+chip*4.));
+            float roots=damp*(1.-smoothstep(8.,55.,bank+chip*17.));
+            vec3 earth=mix(vec3(.025,.049,.018),vec3(.22,.26,.042),smoothstep(.28,.81,grain*.5+field.r*.6));
+            base=mix(base,earth,roots*(.66+.32*broad));
+            base*=mix(vec3(.41,.63,.65),vec3(1.),smoothstep(-1.,8.,bank+chip*4.));
           }
         }else if(uStyle<1.5){
           float moss=smoothstep(.35,.76,n.y+.63*(broad-.5)+.35*(fine-.5));
@@ -457,8 +493,8 @@ export function terrainMaterial(): THREE.ShaderMaterial {
           float wave=mix(eddy.r,vnoise(q*vec2(.23,.86)+vec2(.2,-.75)*uTime),.66);
           float ripple=vnoise(q*vec2(.07,.35)-vec2(.23,.65)*uTime);
           float shine=pow(max(0.,1.-abs(view.x-.15+.26*(ripple-.5))),6.);
-          vec3 current=mix(vec3(.015,.22,.28),vec3(.13,.67,.69),.46*ripple+.28*wave+.26*smoothstep(-26.,0.,bank));
-          current+=vec3(1.,.84,.52)*shine*(.15+1.2*smoothstep(.56,.83,.6*wave+.4*ripple));
+          vec3 current=mix(vec3(.005,.072,.103),vec3(.046,.48,.41),.46*ripple+.28*wave+.26*smoothstep(-26.,0.,bank));
+          current+=vec3(1.,.84,.52)*shine*(.06+.83*smoothstep(.56,.83,.6*wave+.4*ripple));
           current+=vec3(.38,.53,.49)*smoothstep(-4.,.4,bank+eddy.r*2.)*wave;
           current*=.69+.43*eddy.r+.2*flatMap.r;
           current+=vec3(.76,.92,.93)*smoothstep(.76,.93,eddy.b)*nearby*shine;
@@ -471,8 +507,14 @@ export function terrainMaterial(): THREE.ShaderMaterial {
           float wakeLine=abs(abs(wake.x)-.34*wake.y-3.);
           float trail=(1.-smoothstep(4.,35.,abs(uShip.y-vW.y)))*(1.-smoothstep(5.,13.,wakeLine))*
                       smoothstep(-3.,6.,wake.y)*(1.-smoothstep(20.,82.,wake.y));
-          current+=vec3(.01,.065,.055);
-          current=mix(current,vec3(.84,1.,.99),clamp(foam*(rapids+smoothstep(-9.,0.,bank))+
+          // Reflected light is strongest along the length of the river. Tree cover
+          // interrupts it near the banks. Small intersecting ripples catch the sun.
+          float shadows=smoothstep(-33.,2.,bank+9.*ripple)*smoothstep(.26,.64,broad+.23*chip);
+          float rippleMask=smoothstep(.54,.83,abs(eddy.b-.47)+.46*wave);
+          current*=mix(vec3(1.),vec3(.32,.54,.5),shadows);
+          current+=vec3(1.,.88,.49)*rippleMask*shine*nearby*(1.-shadows);
+          current+=vec3(.012,.057,.044)*(1.-shadows);
+          current=mix(current,vec3(.84,1.,.99),clamp(foam*(.75*rapids+smoothstep(-9.,0.,bank))+
                       trail*(.32+wave)+.52*smoothstep(-3.,1.,bank+wave*2.),0.,.98));
           col=mix(col,current,water);
         }
@@ -547,6 +589,10 @@ export function skyMaterial(): THREE.ShaderMaterial {
         float az0=atan(d.x,d.z);
         vec3 zen=uSky[0];
         vec2 skyUV = vec2(.5 - az0 / 3.141593, .355 + asin(clamp(d.y,-1.,1.)) * .93);
+        if (uStyle<.5) {
+          float breeze=smoothstep(.03,.48,d.y);
+          skyUV.x+=breeze*(.021*sin(uTime*.054)+.003*sin(skyUV.y*34.+uTime*.136));
+        }
         vec3 panorama = texture2D(uHorizon, skyUV).rgb;
         panorama = mix(panorama,zen,smoothstep(.88,1.1,skyUV.y));
         vec3 col = mix(uFogCol, panorama, smoothstep(-.19,.048,d.y));

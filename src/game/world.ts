@@ -748,19 +748,10 @@ export class World {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.kind === 'skiff' && e.pos.z - P.z < 430 && e.pos.z > P.z) this.radio('skiff', 'nero', RADIO.skiff);
-      if (e.kind === 'scythe' || e.kind === 'phase') e.drawFx(R);
+      e.drawFx(R);
       if (e.kind !== 'shielder' || !e.ward || !e.ward.alive) continue;
       const wd = e.ward, c = wd.pos;
       if (c.z - P.z < 520 && c.z > P.z) this.radio('shield', 'nero', RADIO.shield);
-      const hit = wd.shieldFlash > 0.3, col = hit ? C.pale : C.teal, wid = hit ? 1.2 : 0.7;
-      const s = wd.radius * 1.3 + 3, a = this.time * 1.4;
-      for (let k = 0; k < 4; k++) {
-        const a0 = a + (k * Math.PI) / 2, a1 = a0 + Math.PI / 2;
-        const x0 = Math.cos(a0) * s * 1.2, z0 = Math.sin(a0) * s * 1.2, x1 = Math.cos(a1) * s * 1.2, z1 = Math.sin(a1) * s * 1.2;
-        R.add(c.x + x0, c.y, c.z + z0, UPV, s * 2, wid, col);
-        v1.set(x1 - x0, 0, z1 - z0); const len = v1.length(); v1.divideScalar(len);
-        for (const sy of [-1, 1]) R.add(c.x + (x0 + x1) / 2, c.y + sy * s, c.z + (z0 + z1) / 2, v1, len, wid, col);
-      }
       // projector beam from the drone
       v1.copy(c).sub(e.pos); const d = v1.length();
       if (d > 1 && Math.sin(this.time * 38) > -0.6) { v1.divideScalar(d); R.add((c.x + e.pos.x) / 2, (c.y + e.pos.y) / 2, (c.z + e.pos.z) / 2, v1, d, 0.6, C.teal); }
