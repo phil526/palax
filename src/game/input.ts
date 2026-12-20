@@ -223,7 +223,7 @@ export class Input {
     this.padNow = [];
     this.padAxes = [0, 0, 0, 0]; this.padActive = false;
     let pads: (Gamepad | null)[] = [];
-    try { pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : []; } catch { pads = []; }
+    try { pads = navigator.getGamepads ? Array.from(((globalThis as typeof globalThis & { TrocaderoPad?: { read(): ReturnType<Navigator['getGamepads']> } }).TrocaderoPad?.read() ?? navigator.getGamepads())) : []; } catch { pads = []; }
     for (const p of pads) {
       if (!p || !p.connected) continue;
       this.padConnected = true;
