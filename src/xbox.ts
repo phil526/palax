@@ -82,6 +82,6 @@ export class XboxHelp {
  * (add ?arcade to the address to show it anywhere).
  */
 export const ARCADE = /^(phil526\.github\.io|(www\.)?trocaderoarcade\.com)$/.test(location.hostname) || new URLSearchParams(location.search).has('arcade');
-export const ARCADE_URL = 'https://phil526.github.io/';
+export const ARCADE_URL = (/trocaderoarcade\.com$/.test(location.hostname) ? location.origin + '/' : 'https://www.trocaderoarcade.com/');
 /** Leaves for the arcade's home page, a moment after the menu tick has started. */
 export function goToArcade(): void { setTimeout(() => { location.href = ARCADE_URL; }, 200); }
